@@ -7637,6 +7637,10 @@
       "description": "Per-inbound override endpoints. Each enabled host renders one extra subscription link/proxy with its own address/port/TLS, superseding the legacy externalProxy array. All endpoints under /panel/api/hosts."
     },
     {
+      "name": "Telegram shop",
+      "description": "Settings, plans and orders of the Telegram bot shop. A plan carries an optional category, its traffic in gigabytes, its duration in days and its price. Approving an order creates the client and delivers the links; all endpoints under /panel/api/shop."
+    },
+    {
       "name": "REALITY watch",
       "description": "Spare targets per REALITY inbound. Every 10 minutes the panel checks each watched target from this server; after 3 failed checks in a row, an inbound with auto switch on moves to the first spare that passes the same check and a real REALITY connection through a throwaway Xray server and client. Inbounds on nodes, and targets on this machine or the LAN (a bare port, a unix socket, a private address), are not checked."
     },
@@ -19418,6 +19422,237 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/shop/config": {
+      "get": {
+        "tags": [
+          "Telegram shop"
+        ],
+        "summary": "Read the shop settings and its plans.",
+        "operationId": "get_panel_api_shop_config",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "Enable": true,
+                    "CardNumber": "6037-0000-0000-0000",
+                    "CardHolder": "Ali",
+                    "InboundId": 1,
+                    "Plans": [
+                      {
+                        "id": "30gb-30d-0",
+                        "category": "Monthly",
+                        "trafficGb": 30,
+                        "days": 30,
+                        "price": 120000
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Telegram shop"
+        ],
+        "summary": "Save the shop settings and the whole plan list.",
+        "operationId": "post_panel_api_shop_config",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "enable": true,
+                "cardNumber": "6037-0000-0000-0000",
+                "cardHolder": "Ali",
+                "inboundId": 1,
+                "plans": [
+                  {
+                    "id": "30gb-30d-0",
+                    "category": "Monthly",
+                    "trafficGb": 30,
+                    "days": 30,
+                    "price": 120000
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "msg": "Shop settings saved.",
+                  "obj": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/shop/orders": {
+      "get": {
+        "tags": [
+          "Telegram shop"
+        ],
+        "summary": "List the newest shop orders.",
+        "operationId": "get_panel_api_shop_orders",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "id": 1,
+                      "tgUserId": 8494425182,
+                      "planTitle": "30GB/30d",
+                      "price": 120000,
+                      "status": "pending",
+                      "email": ""
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/shop/orders/{id}/approve": {
+      "post": {
+        "tags": [
+          "Telegram shop"
+        ],
+        "summary": "Approve a pending order, create its client and deliver the links.",
+        "operationId": "post_panel_api_shop_orders_id_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Order ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/shop/orders/{id}/reject": {
+      "post": {
+        "tags": [
+          "Telegram shop"
+        ],
+        "summary": "Reject a pending order and tell the buyer.",
+        "operationId": "post_panel_api_shop_orders_id_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Order ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response",

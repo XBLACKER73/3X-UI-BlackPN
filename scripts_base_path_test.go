@@ -149,9 +149,10 @@ fail2ban_mode=install
 `
 	driver += scriptFunction(t, script, "gen_random_string") + scriptFunction(t, script, function)
 	if script == "install.sh" {
-		for _, helper := range []string{"is_port_in_use", "normalize_panel_port", "select_panel_port"} {
+		for _, helper := range []string{"is_port_in_use", "normalize_panel_port", "select_panel_port", "step", "step_finish"} {
 			driver += scriptFunction(t, script, helper)
 		}
+		driver += "XUI_QUIET=\nLAST_STEP=\n"
 	}
 	if continueSetup {
 		parent := "update_x-ui"

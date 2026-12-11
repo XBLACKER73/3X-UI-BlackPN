@@ -30,16 +30,6 @@ func (a *ShopController) initRouter(g *gin.RouterGroup) {
 	g.POST("/orders/:id/reject", a.reject)
 }
 
-// shopConfigRequest is the settings payload the panel sends. Plans carry their
-// own id, so a rename of the traffic or the days keeps the order history valid.
-type shopConfigRequest struct {
-	Enable     bool              `json:"enable" form:"enable"`
-	CardNumber string            `json:"cardNumber" form:"cardNumber"`
-	CardHolder string            `json:"cardHolder" form:"cardHolder"`
-	InboundId  int               `json:"inboundId" form:"inboundId"`
-	Plans      []service.ShopPlan `json:"plans" form:"plans"`
-}
-
 func (a *ShopController) getConfig(c *gin.Context) {
 	cfg, err := a.shopService.GetConfig()
 	if err != nil {
@@ -50,24 +40,18 @@ func (a *ShopController) getConfig(c *gin.Context) {
 }
 
 func (a *ShopController) saveConfig(c *gin.Context) {
-	var body shopConfigRequest
+	// The payload is the shop's own settings type: the panel edits the same
+	// fields the bot reads, so no second shape can drift from it.
+	var body service.ShopConfig
 	if err := c.ShouldBindJSON(&body); err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.save"), err)
 		return
 	}
-	cfg, err := a.shopService.GetConfig()
-	if err != nil {
-		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.save"), err)
-		return
+	if body.Plans == nil {
+		body.Plans = []service.ShopPlan{}
 	}
-	cfg.Enable = body.Enable
-	cfg.CardNumber = body.CardNumber
-	cfg.CardHolder = body.CardHolder
-	cfg.InboundId = body.InboundId
-	if body.Plans != nil {
-		cfg.Plans = body.Plans
-	}
-	if err := a.shopService.SaveConfig(cfg); err != nil {
+	cfg := body
+	if err := a.shopService.SaveConfig(&cfg); err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.save"), err)
 		return
 	}

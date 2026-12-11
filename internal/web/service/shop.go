@@ -27,13 +27,14 @@ type ShopPlan struct {
 	Price     int64  `json:"price"`
 }
 
-// ShopConfig is the shop's settings with its plans decoded.
+// ShopConfig is the shop's settings with its plans decoded. The panel edits
+// this exact shape, so its JSON names stay stable.
 type ShopConfig struct {
-	Enable     bool
-	CardNumber string
-	CardHolder string
-	InboundId  int
-	Plans      []ShopPlan
+	Enable     bool       `json:"enable"`
+	CardNumber string     `json:"cardNumber"`
+	CardHolder string     `json:"cardHolder"`
+	InboundId  int        `json:"inboundId"`
+	Plans      []ShopPlan `json:"plans"`
 }
 
 const shopConfigRowID = 1
