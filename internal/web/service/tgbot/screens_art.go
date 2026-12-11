@@ -208,4 +208,5 @@ func resetScreenArt() {
 var screenKinds = []string{
 	"main", "status", "inbounds", "clients", "client", "links", "qr",
 	"wizard", "reports", "backup", "onlines", "deplete", "commands", "broadcast", "guide",
+	"shop", "shopOrders",
 }

@@ -8,16 +8,18 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MHSanaei/3x-ui/releases"><img src="https://img.shields.io/github/v/release/mhsanaei/3x-ui" alt="Release"></a>
-  <a href="https://github.com/MHSanaei/3x-ui/actions"><img src="https://img.shields.io/github/actions/workflow/status/mhsanaei/3x-ui/release.yml.svg" alt="Build"></a>
-  <a href="#"><img src="https://img.shields.io/github/go-mod/go-version/mhsanaei/3x-ui.svg" alt="GO Version"></a>
-  <a href="https://github.com/MHSanaei/3x-ui/releases/latest"><img src="https://img.shields.io/github/downloads/mhsanaei/3x-ui/total.svg" alt="Downloads"></a>
+  <a href="https://github.com/XBLACKER73/3X-UI-BlackPN/releases"><img src="https://img.shields.io/github/v/release/XBLACKER73/3X-UI-BlackPN" alt="Release"></a>
+  <a href="https://github.com/XBLACKER73/3X-UI-BlackPN/actions"><img src="https://img.shields.io/github/actions/workflow/status/XBLACKER73/3X-UI-BlackPN/release.yml.svg" alt="Build"></a>
+  <a href="#"><img src="https://img.shields.io/github/go-mod/go-version/XBLACKER73/3X-UI-BlackPN.svg" alt="GO Version"></a>
+  <a href="https://github.com/XBLACKER73/3X-UI-BlackPN/releases/latest"><img src="https://img.shields.io/github/downloads/XBLACKER73/3X-UI-BlackPN/total.svg" alt="Downloads"></a>
   <a href="https://www.gnu.org/licenses/gpl-3.0.en.html"><img src="https://img.shields.io/badge/license-GPL%20V3-blue.svg?longCache=true" alt="License"></a>
   <a href="https://pkg.go.dev/github.com/mhsanaei/3x-ui/v3"><img src="https://pkg.go.dev/badge/github.com/mhsanaei/3x-ui/v3.svg" alt="Go Reference"></a>
   <a href="https://docs.sanaei.dev"><img src="https://img.shields.io/badge/docs-docs.sanaei.dev-22d3ee" alt="Documentation"></a>
 </p>
 
-**3X-UI** یک پنل کنترل وب پیشرفته و متن‌باز برای مدیریت سرورهای [Xray-core](https://github.com/XTLS/Xray-core) است. این پنل یک رابط کاربری تمیز و چندزبانه برای استقرار، پیکربندی و نظارت بر طیف گسترده‌ای از پروتکل‌های پراکسی و VPN ارائه می‌دهد — از یک VPS تکی تا استقرارهای چندنودی.
+**3X-UI BlackPN** یک فورک از [3X-UI](https://github.com/MHSanaei/3x-ui) است که فروش خودکار کانفیگ را به ربات تلگرام اضافه می‌کند. همه‌ی امکانات 3X-UI و دقیقاً همان شماره‌ی نسخه‌ی پروژه‌ی اصلی را دارد.
+
+‏3X-UI یک پنل کنترل وب پیشرفته و متن‌باز برای مدیریت سرورهای [Xray-core](https://github.com/XTLS/Xray-core) است. این پنل یک رابط کاربری تمیز و چندزبانه برای استقرار، پیکربندی و نظارت بر طیف گسترده‌ای از پروتکل‌های پراکسی و VPN ارائه می‌دهد — از یک VPS تکی تا استقرارهای چندنودی.
 
 ‏3X-UI که به‌عنوان یک فورک بهبودیافته از پروژه‌ی اصلی X-UI ساخته شده است، پشتیبانی گسترده‌تر از پروتکل‌ها، پایداری بهتر، حسابداری ترافیک به‌ازای هر کلاینت و بسیاری از ویژگی‌های رفاهی را اضافه می‌کند.
 
@@ -43,6 +45,49 @@
 - **ذخیره‌سازی منعطف** — SQLite (پیش‌فرض) یا PostgreSQL.
 - **‏۱۴ زبان رابط کاربری** با تم‌های تیره و روشن.
 - **یکپارچگی با Fail2ban** برای اعمال محدودیت IP به‌ازای هر کلاینت.
+- **فروشگاه کانفیگ در ربات تلگرام** (افزوده‌ی BlackPN) — مشتری با چند دکمه کانفیگ می‌خرد و مدیر فقط پرداخت را تأیید می‌کند.
+
+## افزوده‌های BlackPN
+
+همه‌ی موارد زیر روی 3X-UI اصلی اضافه شده است. شماره‌ی نسخه‌ی پنل دقیقاً مانند پروژه‌ی اصلی است (`internal/config/version`).
+
+### فروشگاه کانفیگ در ربات تلگرام
+
+ربات حالا بدون دخالت مدیر در پنل، کانفیگ می‌فروشد:
+
+1. مشتری که کلاینتش به تلگرامش وصل است، در ربات دکمه‌ی **🛒 فروشگاه** را می‌زند.
+2. ربات پلن‌ها (حجم، روز، قیمت) و شماره کارت را نشان می‌دهد.
+3. مشتری **✅ پرداخت کردم** را می‌زند و سفارش با وضعیت «در انتظار» ذخیره می‌شود.
+4. برای همه‌ی مدیرها سفارش با دکمه‌های **تأیید** و **رد** فرستاده می‌شود.
+5. با تأیید، ربات کلاینت را در اینباند فروش با حجم و انقضای پلن می‌سازد و لینک اشتراک و لینک‌های اپ را برای مشتری می‌فرستد.
+
+**صفحه‌های مدیر در ربات**
+
+- `👥 Clients → 🛒 سفارش‌های فروشگاه` — سفارش‌های در انتظار، هر کدام با تأیید و رد.
+- `⚙️ Maintenance → 🛒 تنظیمات فروشگاه` — روشن/خاموش کردن فروشگاه، شماره کارت، نام دارنده، انتخاب اینباند فروش و ویرایش پلن‌ها.
+
+**پلن‌ها** از داخل ربات ویرایش می‌شوند؛ هر خط یک پلن: `گیگابایت, روز, قیمت`. پلن‌های پیش‌فرض ۳۰GB/۳۰روز، ۶۰GB/۳۰روز و ۱۰۰GB/۶۰روز هستند.
+
+**قاعده‌های ایمنی**
+
+- برای هر خریدار فقط یک سفارش در انتظار باز است؛ یک پرداخت نمی‌تواند دو کانفیگ رزرو کند.
+- سفارش با یک دستور دیتابیس «تصاحب» می‌شود؛ دو مدیر نمی‌توانند یک سفارش را دو بار تأیید کنند.
+- اگر ساخت کانفیگ شکست بخورد، سفارش به حالت در انتظار برمی‌گردد و به مدیرها اطلاع داده می‌شود.
+- فروشگاه در ابتدا خاموش است و فقط خریدارانی که کلاینتشان به تلگرامشان وصل است می‌توانند آن را باز کنند.
+
+**دیتابیس و ترجمه‌ها**
+
+- دو جدول جدید `shop_configs` و `shop_orders` با AutoMigrate پنل ساخته می‌شوند.
+- همه‌ی متن‌های جدید ربات در هر ۱۴ فایل زبان هست؛ فارسی ترجمه شده است.
+
+### ساخت این فورک
+
+فایل‌های آماده و اسکریپت نصب یک‌خطی، 3X-UI اصلی را نصب می‌کنند نه این فورک را. برای اجرای BlackPN آن را از همین مخزن با Go 1.27.5 و یک کامپایلر C (درایور SQLite به cgo نیاز دارد) یا با Docker بسازید:
+
+```bash
+make dist-stub   # یک بار، روی کلون تازه
+make build
+```
 
 ## اسکرین‌شات‌ها
 

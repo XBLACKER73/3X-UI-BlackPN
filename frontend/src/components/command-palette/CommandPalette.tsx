@@ -758,7 +758,7 @@ export default function CommandPalette() {
                 {t('close')}
               </span>
             </div>
-            <span>3x-ui Command Palette</span>
+            <span>3X-UI BlackPN Command Palette</span>
           </div>
         </div>
       </div>

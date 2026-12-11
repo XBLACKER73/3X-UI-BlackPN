@@ -173,6 +173,9 @@ func (t *Tgbot) OnReceive() {
 					t.handleBroadcastInput(&message, actor)
 					return nil
 				}
+				if t.handleShopInput(&message, actor, userState) {
+					return nil
+				}
 				// Only a wizard step touches the draft, so only it takes the lock.
 				draft := addClientDrafts.forActor(actor)
 				draft.Lock()
@@ -927,6 +930,27 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 				}
 				t.answerSilent(callbackQuery.ID)
 				t.screenInboundClients(chatId, inboundIdInt)
+			case shopCallbackApprove:
+				orderID, err := strconv.Atoi(dataArray[1])
+				if err != nil {
+					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.errorOperation"))
+					return
+				}
+				t.approveShopOrder(chatId, orderID, callbackQuery.ID)
+			case shopCallbackReject:
+				orderID, err := strconv.Atoi(dataArray[1])
+				if err != nil {
+					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.errorOperation"))
+					return
+				}
+				t.rejectShopOrder(chatId, orderID, callbackQuery.ID)
+			case shopCallbackPick:
+				inboundID, err := strconv.Atoi(dataArray[1])
+				if err != nil {
+					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.errorOperation"))
+					return
+				}
+				t.setShopInbound(chatId, inboundID, callbackQuery.ID)
 			case "add_client_to":
 				inboundIdInt, err := strconv.Atoi(dataArray[1])
 				if err != nil {
@@ -1003,6 +1027,29 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 		t.screenCategory(chatId, "maintenance")
 	case "hide":
 		t.hideMessage(callbackQuery)
+	case cbShop:
+		t.screenShop(chatId)
+	case cbShopOrders:
+		if isAdmin {
+			t.screenShopOrders(chatId)
+		} else {
+			t.screenMyOrders(chatId, callbackQuery.From.ID)
+		}
+	case cbShopSettings:
+		t.screenShopSettings(chatId)
+	case cbShopInbound:
+		t.screenShopInboundPicker(chatId)
+	case cbShopToggle:
+		t.toggleShop(chatId, callbackQuery.ID)
+	case cbShopSetCard:
+		t.askShopValue(actor, shopStateCard, "tgbot.messages.shopAskCard")
+		t.answerSilent(callbackQuery.ID)
+	case cbShopSetHolder:
+		t.askShopValue(actor, shopStateHolder, "tgbot.messages.shopAskHolder")
+		t.answerSilent(callbackQuery.ID)
+	case cbShopSetPlans:
+		t.askShopPlans(actor)
+		t.answerSilent(callbackQuery.ID)
 	case "pg:next":
 		t.turnPage(callbackQuery, 1)
 	case "pg:prev":
@@ -1235,6 +1282,16 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 		// only button being the one just pressed.
 		t.screenHome(chatId, callbackQuery.From.ID)
 	default:
+		if action, planID, ok := splitShopCallback(callbackQuery.Data); ok {
+			switch action {
+			case "shop_plan":
+				t.answerSilent(callbackQuery.ID)
+				t.screenShopConfirm(chatId, planID)
+			case "shop_pay":
+				t.shopBuy(chatId, callbackQuery.From.ID, planID, callbackQuery.ID)
+			}
+			return
+		}
 		if messageKey, ok := parseGuideCallback(callbackQuery.Data); ok {
 			t.answerSilent(callbackQuery.ID)
 			t.screenGuide(chatId, messageKey)
@@ -1282,10 +1339,14 @@ func isClientSelfCallback(data string) bool {
 	// "hide" is how any recipient puts a message away: it carries no target of its
 	// own (it is the message it sits on), so it is safe for anyone to reach.
 	case "home", "hide", "client_traffic", "client_commands", "client_sub_links",
-		"client_individual_links", "client_qr_links", "client_one_link", cbClientGuide:
+		"client_individual_links", "client_qr_links", "client_one_link", cbClientGuide,
+		cbShop, cbShopOrders:
 		return true
 	// Paging only turns the screen already tracked for the caller's own chat.
 	case cbPageNext, cbPagePrev, cbPageNone:
+		return true
+	}
+	if _, _, ok := splitShopCallback(data); ok {
 		return true
 	}
 	if _, ok := parseGuideCallback(data); ok {

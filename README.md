@@ -8,16 +8,18 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MHSanaei/3x-ui/releases"><img src="https://img.shields.io/github/v/release/mhsanaei/3x-ui" alt="Release"></a>
-  <a href="https://github.com/MHSanaei/3x-ui/actions"><img src="https://img.shields.io/github/actions/workflow/status/mhsanaei/3x-ui/release.yml.svg" alt="Build"></a>
-  <a href="#"><img src="https://img.shields.io/github/go-mod/go-version/mhsanaei/3x-ui.svg" alt="GO Version"></a>
-  <a href="https://github.com/MHSanaei/3x-ui/releases/latest"><img src="https://img.shields.io/github/downloads/mhsanaei/3x-ui/total.svg" alt="Downloads"></a>
+  <a href="https://github.com/XBLACKER73/3X-UI-BlackPN/releases"><img src="https://img.shields.io/github/v/release/XBLACKER73/3X-UI-BlackPN" alt="Release"></a>
+  <a href="https://github.com/XBLACKER73/3X-UI-BlackPN/actions"><img src="https://img.shields.io/github/actions/workflow/status/XBLACKER73/3X-UI-BlackPN/release.yml.svg" alt="Build"></a>
+  <a href="#"><img src="https://img.shields.io/github/go-mod/go-version/XBLACKER73/3X-UI-BlackPN.svg" alt="GO Version"></a>
+  <a href="https://github.com/XBLACKER73/3X-UI-BlackPN/releases/latest"><img src="https://img.shields.io/github/downloads/XBLACKER73/3X-UI-BlackPN/total.svg" alt="Downloads"></a>
   <a href="https://www.gnu.org/licenses/gpl-3.0.en.html"><img src="https://img.shields.io/badge/license-GPL%20V3-blue.svg?longCache=true" alt="License"></a>
   <a href="https://pkg.go.dev/github.com/mhsanaei/3x-ui/v3"><img src="https://pkg.go.dev/badge/github.com/mhsanaei/3x-ui/v3.svg" alt="Go Reference"></a>
   <a href="https://docs.sanaei.dev"><img src="https://img.shields.io/badge/docs-docs.sanaei.dev-22d3ee" alt="Documentation"></a>
 </p>
 
-**3X-UI** is an advanced, open-source web control panel for managing [Xray-core](https://github.com/XTLS/Xray-core) servers. It provides a clean, multi-language interface for deploying, configuring, and monitoring a wide range of proxy and VPN protocols — from a single VPS to multi-node deployments.
+**3X-UI BlackPN** is a fork of [3X-UI](https://github.com/MHSanaei/3x-ui) that adds an automated config shop to the Telegram bot. It keeps every 3X-UI feature and the exact same version number as upstream.
+
+3X-UI is an advanced, open-source web control panel for managing [Xray-core](https://github.com/XTLS/Xray-core) servers. It provides a clean, multi-language interface for deploying, configuring, and monitoring a wide range of proxy and VPN protocols — from a single VPS to multi-node deployments.
 
 Built as an enhanced fork of the original X-UI project, 3X-UI adds broader protocol support, improved stability, per-client traffic accounting, and many quality-of-life features.
 
@@ -43,6 +45,48 @@ Built as an enhanced fork of the original X-UI project, 3X-UI adds broader proto
 - **Flexible storage** — SQLite (default) or PostgreSQL.
 - **14 UI languages** with dark and light themes.
 - **Fail2ban integration** for enforcing per-client IP limits.
+
+## BlackPN additions
+
+Everything below is on top of upstream 3X-UI. The panel version stays identical to upstream (`internal/config/version`).
+
+### Telegram config shop
+
+The bot can now sell configs without an admin touching the panel:
+
+1. A customer with a Telegram-linked client opens **🛒 Shop** in the bot.
+2. The bot shows the plans (traffic, days, price) and the card to pay to.
+3. The customer taps **✅ I paid**, and the order is stored as pending.
+4. Every admin gets the order with **Approve** / **Reject** buttons.
+5. On approve, the bot creates the client in the sales inbound with the plan's quota and expiry, then sends the customer the subscription URL and the per-app links.
+
+**Admin screens in the bot**
+
+- `👥 Clients → 🛒 Shop orders` — pending orders, each with approve and reject.
+- `⚙️ Maintenance → 🛒 Shop settings` — enable or disable the shop, set the card number and holder, choose the sales inbound, and edit the plans.
+
+**Plans** are edited from the bot as one line per plan: `GB, days, price`. The defaults are 30 GB / 30 days, 60 GB / 30 days, and 100 GB / 60 days.
+
+**Safety rules**
+
+- One pending order per buyer, so one payment cannot reserve two configs.
+- An order is claimed in a single database update, so two admins cannot create the client twice.
+- A failed delivery returns the order to pending and notifies the admins.
+- The shop starts disabled, and only buyers with a client already bound to their Telegram account can open it.
+
+**Data and translations**
+
+- Two new tables, `shop_configs` and `shop_orders`, are created by the panel's AutoMigrate.
+- Every new bot text is in all 14 locale files; Persian is translated.
+
+### Build this fork
+
+Upstream binaries and the one-line installer install original 3X-UI, not this fork. To run BlackPN, build it from this repository with Go 1.27.5 and a C compiler (the SQLite driver needs cgo), or with Docker:
+
+```bash
+make dist-stub   # once, on a fresh clone
+make build
+```
 
 ## Screenshots
 

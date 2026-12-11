@@ -67,6 +67,7 @@ func (t *Tgbot) categoryRows(category string) [][]telego.InlineKeyboardButton {
 			tu.InlineKeyboardRow(t.btn("tgbot.buttons.allClients", cbClients)),
 			tu.InlineKeyboardRow(t.btn("tgbot.buttons.addClient", cbAddClient)),
 			tu.InlineKeyboardRow(t.btn("tgbot.buttons.broadcast", cbBroadcast)),
+			tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopOrders", cbShopOrders)),
 			home,
 		}
 	case "traffic":
@@ -81,6 +82,7 @@ func (t *Tgbot) categoryRows(category string) [][]telego.InlineKeyboardButton {
 			tu.InlineKeyboardRow(t.btn("tgbot.buttons.getBanLogs", cbBanLogs)),
 			tu.InlineKeyboardRow(t.btn("tgbot.buttons.restartXray", cbRestartXry)),
 			tu.InlineKeyboardRow(t.btn("tgbot.buttons.ResetAllTraffics", cbResetAll)),
+			tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopSettings", cbShopSettings)),
 			home,
 		}
 	}

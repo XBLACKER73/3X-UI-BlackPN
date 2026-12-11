@@ -66,6 +66,11 @@ func (t *Tgbot) screenClientHome(chatID, userID int64, delivery ...screenDeliver
 		}
 		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.setupGuide", cbClientGuide)))
 	}
+	// The shop is the only way a client grows its own account, so it sits on
+	// the top level rather than behind another menu.
+	if t.shopEnabled() {
+		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
+	}
 	t.renderScreen(chatID, t.rootScreen("main", body.String(), rows...), delivery...)
 }
 
