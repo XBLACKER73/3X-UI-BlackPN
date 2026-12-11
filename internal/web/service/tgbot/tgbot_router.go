@@ -1045,13 +1045,15 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 		if isAdmin {
 			t.screenHome(chatId, callbackQuery.From.ID)
 		} else {
-			t.screenProfile(chatId, callbackQuery.From)
+			from := callbackQuery.From
+			t.screenProfile(chatId, &from)
 		}
 	case cbMySubs:
 		if isAdmin {
 			t.screenHome(chatId, callbackQuery.From.ID)
 		} else {
-			t.screenMySubscriptions(chatId, callbackQuery.From)
+			from := callbackQuery.From
+			t.screenMySubscriptions(chatId, &from)
 		}
 	case cbShopOrders:
 		if isAdmin {
