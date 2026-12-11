@@ -287,9 +287,14 @@ func (t *Tgbot) answerCommand(message *telego.Message, chatId int64, isAdmin boo
 			}
 			t.claimInvite(chatId, message.From.ID, commandArgs[0])
 		}
-		// A stranger learns only its ChatID, which is what an admin needs to bind it.
-		if !isAdmin && (sentForChat(message) || t.levelOf(message.From.ID) == levelStranger) {
+		// A stranger gets the welcome screen, not a "configuration not found"
+		// dead end: the store and the profile work before an admin binds it.
+		if !isAdmin && sentForChat(message) {
 			t.sendNotice(chatId, t.I18nBot("tgbot.answers.askToAddUserId", "TgUserID=="+strconv.FormatInt(message.From.ID, 10)))
+			return
+		}
+		if !isAdmin && t.levelOf(message.From.ID) == levelStranger {
+			t.screenWelcome(chatId, message.From, screenSendNew)
 			return
 		}
 		t.clearBroadcastPrompt(messageActor(*message))
@@ -1017,6 +1022,13 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 		}
 	}
 
+	// Category buttons carry an index, so the switch cannot name them.
+	if index, found := shopCategoryIndex(callbackQuery.Data); found {
+		t.answerSilent(callbackQuery.ID)
+		t.screenShopCategory(chatId, index)
+		return
+	}
+
 	switch callbackQuery.Data {
 	case "home":
 		t.screenHome(chatId, callbackQuery.From.ID)
@@ -1029,6 +1041,18 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 		t.hideMessage(callbackQuery)
 	case cbShop:
 		t.screenShop(chatId)
+	case cbProfile:
+		if isAdmin {
+			t.screenHome(chatId, callbackQuery.From.ID)
+		} else {
+			t.screenProfile(chatId, callbackQuery.From)
+		}
+	case cbMySubs:
+		if isAdmin {
+			t.screenHome(chatId, callbackQuery.From.ID)
+		} else {
+			t.screenMySubscriptions(chatId, callbackQuery.From)
+		}
 	case cbShopOrders:
 		if isAdmin {
 			t.screenShopOrders(chatId)
@@ -1340,13 +1364,17 @@ func isClientSelfCallback(data string) bool {
 	// own (it is the message it sits on), so it is safe for anyone to reach.
 	case "home", "hide", "client_traffic", "client_commands", "client_sub_links",
 		"client_individual_links", "client_qr_links", "client_one_link", cbClientGuide,
-		cbShop, cbShopOrders:
+		cbShop, cbShopOrders, cbProfile, cbMySubs:
 		return true
 	// Paging only turns the screen already tracked for the caller's own chat.
 	case cbPageNext, cbPagePrev, cbPageNone:
 		return true
 	}
 	if _, _, ok := splitShopCallback(data); ok {
+		return true
+	}
+	// "shop_cat <n>" opens one plan category of the public store.
+	if strings.HasPrefix(data, "shop_cat ") {
 		return true
 	}
 	if _, ok := parseGuideCallback(data); ok {

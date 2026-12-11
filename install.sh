@@ -24,14 +24,28 @@ XUI_BRANCH="${XUI_BRANCH:-main}"
 XUI_QUIET="${XUI_QUIET:-1}"
 XUI_LOG="${XUI_LOG:-/tmp/x-ui-install.log}"
 INSTALL_OK=""
+LAST_STEP=""
 
-# step: replace the one progress line with the current action.
+# step: keep every finished step on screen with a check mark and show the
+# running one below it on a single line that changes in place.
 step() {
     if [[ "${XUI_QUIET}" != "1" ]]; then
-        echo -e "${blue}==>${plain} $*"
+        echo -e "${green}\u2714${plain} $*"
         return 0
     fi
-    printf '\r\033[K\033[0;36m\u276f\033[0m %s' "$*" >&3
+    if [[ -n "${LAST_STEP}" ]]; then
+        printf '\r\033[K\033[0;32m\u2714\033[0m %s\n' "${LAST_STEP}" >&3
+    fi
+    LAST_STEP="$*"
+    printf '\033[0;36m\u276f\033[0m %s' "$*" >&3
+}
+
+# step_finish: close the running step without starting a new one.
+step_finish() {
+    if [[ "${XUI_QUIET}" == "1" && -n "${LAST_STEP}" ]]; then
+        printf '\r\033[K\033[0;32m\u2714\033[0m %s\n' "${LAST_STEP}" >&3
+        LAST_STEP=""
+    fi
 }
 
 # die: stop, show the reason on the progress line, and print the log tail.
@@ -42,15 +56,18 @@ die() {
     exit 1
 }
 
+# In quiet mode the terminal shows the progress line only. The questions run
+# first, on the real terminal, and the screen is cleared afterwards so the
+# answers are neither shown again nor written to the log.
 if [[ "${XUI_QUIET}" == "1" ]]; then
     exec 3>&1 4>&2
     : > "${XUI_LOG}"
     chmod 600 "${XUI_LOG}" 2> /dev/null
-    exec >> "${XUI_LOG}" 2>&1
-    XUI_NONINTERACTIVE=1
-    export XUI_NONINTERACTIVE
-    trap 'rc=$?; [[ -n "${INSTALL_OK}" ]] || die "installation stopped (exit ${rc})"' EXIT
-    step "checking the operating system"
+    if [[ -t 0 ]]; then
+        XUI_ASK=1
+    else
+        XUI_ASK=0
+    fi
 fi
 
 # Check OS and set release variable
@@ -2383,8 +2400,9 @@ require_repo_files() {
 # the generated login. Reads the file the installer writes for unattended runs.
 print_install_summary() {
     local version="$1" result_file="/etc/x-ui/install-result.env"
+    step_finish
     INSTALL_OK=1
-    printf '\r\033[K\033[0;32m\u2714\033[0m 3X-UI BlackPN %s installed and running\n' "${version}" >&3
+    printf '\033[0;32m\u2714\033[0m 3X-UI BlackPN %s installed and running\n' "${version}" >&3
     if [[ -f "${result_file}" ]]; then
         (
             set -a
@@ -2762,6 +2780,147 @@ install_x-ui() {
 └───────────────────────────────────────────────────────┘"
 }
 
-echo -e "${green}Running...${plain}"
+# ask_line VARNAME "question" "default": one visible question. The answer is
+# read before the log capture starts, so it is never written to the log.
+ask_line() {
+    local __var="$1" __prompt="$2" __default="$3" __input=""
+    printf '  \033[1;36m?\033[0m %s \033[2m[%s]\033[0m: ' "$__prompt" "$__default" >&3
+    IFS= read -r __input || __input=""
+    [[ -n "${__input}" ]] || __input="${__default}"
+    printf -v "$__var" '%s' "${__input}"
+}
+
+# ask_secret VARNAME "question": the typed value stays invisible.
+ask_secret() {
+    local __var="$1" __prompt="$2" __input=""
+    printf '  \033[1;36m?\033[0m %s: ' "$__prompt" >&3
+    IFS= read -rs __input || __input=""
+    printf '\n' >&3
+    printf -v "$__var" '%s' "${__input}"
+}
+
+# ask_yes_no VARNAME "question" "y|n": stores 1 for yes and 0 for no.
+ask_yes_no() {
+    local __var="$1" __prompt="$2" __default="$3" __answer=""
+    while true; do
+        printf '  \033[1;36m?\033[0m %s \033[2m[%s]\033[0m: ' "$__prompt" "$__default" >&3
+        IFS= read -r __answer || __answer=""
+        __answer="${__answer:-$__default}"
+        case "${__answer,,}" in
+            y | yes) printf -v "$__var" '%s' 1; return 0 ;;
+            n | no) printf -v "$__var" '%s' 0; return 0 ;;
+            *) printf '     Please answer y or n.\n' >&3 ;;
+        esac
+    done
+}
+
+# setup_wizard asks every option the installer supports before anything runs.
+# The answers become the env vars the install steps already read, so the rest of
+# the run needs no terminal.
+setup_wizard() {
+    local choice="" port="" username="" password="" base_path="" ssl="" domain="" use_custom=0
+    printf '\033[2J\033[H' >&3
+    printf '\n  \033[1;36m3X-UI BlackPN\033[0m  installer\n' >&3
+    printf '  \033[2mAnswer a few questions, then the install runs by itself.\033[0m\n\n' >&3
+
+    printf '  \033[1mDatabase\033[0m\n' >&3
+    printf '    1) SQLite \033[2m(default)\033[0m\n    2) PostgreSQL, install it locally\n    3) PostgreSQL, use an existing server\n' >&3
+    ask_line choice 'Choose' '1'
+    case "${choice}" in
+        2)
+            export XUI_DB_TYPE=postgres
+            unset XUI_DB_DSN
+            printf '  \033[2mPostgreSQL will be installed and a database made for the panel.\033[0m\n' >&3
+            ;;
+        3)
+            export XUI_DB_TYPE=postgres
+            ask_line choice 'PostgreSQL DSN (postgres://user:pass@host:port/db)' ''
+            if [[ -n "${choice}" ]]; then
+                export XUI_DB_DSN="${choice}"
+            fi
+            ;;
+        *)
+            export XUI_DB_TYPE=sqlite
+            unset XUI_DB_DSN
+            ;;
+    esac
+
+    printf '\n  \033[1mPanel port\033[0m\n' >&3
+    ask_yes_no use_custom 'Set the panel port yourself? (No = random free port)' 'n'
+    if [[ "${use_custom}" == "1" ]]; then
+        while true; do
+            ask_line port 'Panel port (1-65535)' '2053'
+            if port=$(normalize_panel_port "${port}") && ! is_port_in_use "${port}"; then
+                export XUI_PANEL_PORT="${port}"
+                break
+            fi
+            printf '     That port is invalid or already in use.\n' >&3
+        done
+    fi
+
+    printf '\n  \033[1mPanel login\033[0m\n' >&3
+    ask_yes_no use_custom 'Set the username and password yourself? (No = random)' 'n'
+    if [[ "${use_custom}" == "1" ]]; then
+        ask_line username 'Username' 'admin'
+        ask_secret password 'Password'
+        [[ -n "${username}" ]] && export XUI_USERNAME="${username}"
+        [[ -n "${password}" ]] && export XUI_PASSWORD="${password}"
+    fi
+
+    printf '\n  \033[1mAccess path\033[0m\n' >&3
+    ask_yes_no use_custom 'Set the web base path yourself? (No = random, hides the panel URL)' 'n'
+    if [[ "${use_custom}" == "1" ]]; then
+        while true; do
+            ask_line base_path 'Web base path (letters and digits, no slash)' ''
+            base_path="${base_path#/}"
+            base_path="${base_path%/}"
+            if [[ "${base_path}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+                export XUI_WEB_BASE_PATH="${base_path}"
+                break
+            fi
+            printf '     Use letters, digits, dot, dash or underscore only.\n' >&3
+        done
+    fi
+
+    printf '\n  \033[1mTLS certificate\033[0m\n' >&3
+    printf '    1) None \033[2m(HTTP; use a reverse proxy or SSH tunnel)\033[0m\n' >&3
+    printf '    2) Domain \033[2m(Let%s Encrypt)\033[0m\n' "'" >&3
+    printf '    3) IP address \033[2m(Let%s Encrypt IP certificate)\033[0m\n' "'" >&3
+    ask_line ssl 'Choose' '1'
+    case "${ssl}" in
+        2)
+            while true; do
+                ask_line domain 'Domain name (for example panel.example.com)' ''
+                if [[ "${domain}" =~ ^([A-Za-z0-9](-*[A-Za-z0-9])*\.)+[A-Za-z]{2,}$ ]]; then
+                    export XUI_SSL_MODE=domain
+                    export XUI_DOMAIN="${domain}"
+                    break
+                fi
+                printf '     Enter a valid domain name.\n' >&3
+            done
+            ;;
+        3) export XUI_SSL_MODE=ip ;;
+        *) export XUI_SSL_MODE=none ;;
+    esac
+    return 0
+}
+
+# The quiet run starts here: questions first, then a clean screen and the log.
+if [[ "${XUI_QUIET}" == "1" ]]; then
+    if [[ "${XUI_ASK:-0}" == "1" && "${XUI_NONINTERACTIVE:-0}" != "1" ]]; then
+        setup_wizard
+    fi
+    printf '\033[2J\033[H' >&3
+    printf '\n  \033[1;36m3X-UI BlackPN\033[0m  installer\n\n' >&3
+    NONINTERACTIVE=1
+    export NONINTERACTIVE
+    XUI_ASK=0
+    exec >> "${XUI_LOG}" 2>&1
+    trap 'rc=$?; [[ -n "${INSTALL_OK}" ]] || die "installation stopped (exit ${rc})"' EXIT
+    step "checking the operating system"
+else
+    echo -e "${green}Running...${plain}"
+fi
+
 install_base
 install_x-ui $1

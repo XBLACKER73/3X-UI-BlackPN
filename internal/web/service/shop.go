@@ -1,9 +1,11 @@
 package service
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -15,9 +17,11 @@ import (
 // ShopService stores the bot shop's settings and the orders customers place.
 type ShopService struct{}
 
-// ShopPlan is one priced package the bot offers.
+// ShopPlan is one priced package the bot offers. Category groups plans into a
+// menu section; an empty category keeps the plan on the top-level list.
 type ShopPlan struct {
 	Id        string `json:"id"`
+	Category  string `json:"category,omitempty"`
 	TrafficGB int64  `json:"trafficGb"`
 	Days      int    `json:"days"`
 	Price     int64  `json:"price"`
@@ -36,6 +40,12 @@ const shopConfigRowID = 1
 
 // ErrShopOrderPending stops a buyer from stacking unpaid orders.
 var ErrShopOrderPending = errors.New("a shop order is already pending for this user")
+
+// ErrShopOrderNotPending refuses to act on an order an admin already handled.
+var ErrShopOrderNotPending = errors.New("this shop order is not pending")
+
+// ErrShopNoInbound refuses delivery when no inbound is configured to sell.
+var ErrShopNoInbound = errors.New("no inbound is selected for the shop")
 
 // shopOrderMu makes the pending check and the insert one step: two taps that
 // arrive together must not both pass the check.
@@ -158,6 +168,20 @@ func (s *ShopService) GetOrder(id int) (*model.ShopOrder, error) {
 	return &order, nil
 }
 
+// AllOrders lists the newest orders for the panel's shop page.
+func (s *ShopService) AllOrders(limit int) ([]model.ShopOrder, error) {
+	db := database.GetDB()
+	if db == nil {
+		return nil, errors.New("database is not ready")
+	}
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	orders := make([]model.ShopOrder, 0)
+	err := db.Order("id DESC").Limit(limit).Find(&orders).Error
+	return orders, err
+}
+
 // PendingOrders lists the orders waiting for an admin.
 func (s *ShopService) PendingOrders() ([]model.ShopOrder, error) {
 	db := database.GetDB()
@@ -195,6 +219,118 @@ func (s *ShopService) ClaimOrder(id int, email string) (bool, error) {
 			"updated_at": time.Now().UnixMilli(),
 		})
 	return res.RowsAffected == 1, res.Error
+}
+
+// ApproveOrder claims a pending order and creates its client, so the panel and
+// the bot deliver through one path.
+func (s *ShopService) ApproveOrder(id int) (*model.ShopOrder, error) {
+	order, err := s.GetOrder(id)
+	if err != nil {
+		return nil, err
+	}
+	if order.Status != model.ShopOrderPending {
+		return nil, ErrShopOrderNotPending
+	}
+	inboundID := order.InboundId
+	if inboundID <= 0 {
+		if cfg, cfgErr := s.GetConfig(); cfgErr == nil {
+			inboundID = cfg.InboundId
+		}
+	}
+	inboundService := InboundService{}
+	inbound, err := inboundService.GetInbound(inboundID)
+	if err != nil || inbound == nil {
+		return nil, ErrShopNoInbound
+	}
+	email := s.newOrderEmail(order.TgUserID)
+	claimed, err := s.ClaimOrder(id, email)
+	if err != nil {
+		return nil, err
+	}
+	if !claimed {
+		return nil, ErrShopOrderNotPending
+	}
+	clientService := ClientService{}
+	needRestart, err := clientService.Create(&inboundService, &ClientCreatePayload{
+		Client: model.Client{
+			Email:      email,
+			Enable:     true,
+			TotalGB:    order.TrafficGB * 1024 * 1024 * 1024,
+			ExpiryTime: time.Now().AddDate(0, 0, order.Days).UnixMilli(),
+			TgID:       order.TgUserID,
+			SubID:      shopRandomToken(16),
+			Comment:    "shop order #" + strconv.Itoa(order.Id),
+		},
+		InboundIds: []int{inbound.Id},
+	})
+	if needRestart {
+		xrayService := XrayService{}
+		xrayService.SetToNeedRestart()
+	}
+	if err != nil {
+		if reopenErr := s.ReopenOrder(id); reopenErr != nil {
+			return nil, errors.Join(err, reopenErr)
+		}
+		return nil, err
+	}
+	order.Email = email
+	order.Status = model.ShopOrderApproved
+	return order, nil
+}
+
+// newOrderEmail builds an unbound client email for a buyer, retrying on a clash.
+func (s *ShopService) newOrderEmail(tgUserID int64) string {
+	prefix := "tg" + strconv.FormatInt(tgUserID, 10)
+	inboundService := InboundService{}
+	for range 3 {
+		email := prefix + "-" + shopRandomToken(6)
+		if _, _, err := inboundService.GetClientByEmail(email); err != nil {
+			return email
+		}
+	}
+	return prefix + "-" + shopRandomToken(10)
+}
+
+// shopRandomToken returns lowercase letters and digits, the shape a subId takes.
+func shopRandomToken(length int) string {
+	const charset = "abcdefghijklmnopqrstuvwxyz0123456789"
+	raw := make([]byte, length)
+	if _, err := rand.Read(raw); err != nil {
+		return strings.Repeat("0", length)
+	}
+	out := make([]byte, length)
+	for i, b := range raw {
+		out[i] = charset[int(b)%len(charset)]
+	}
+	return string(out)
+}
+
+// ShopCategories returns the plan categories in first-seen order, without the
+// empty one; plans with no category stay on the top-level list.
+func ShopCategories(plans []ShopPlan) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0)
+	for _, plan := range plans {
+		name := strings.TrimSpace(plan.Category)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	return out
+}
+
+// PlansInCategory keeps the plans a category shows, plus every uncategorised
+// plan when the category is empty.
+func PlansInCategory(plans []ShopPlan, category string) []ShopPlan {
+	out := make([]ShopPlan, 0, len(plans))
+	for _, plan := range plans {
+		if strings.TrimSpace(plan.Category) == category {
+			out = append(out, plan)
+		}
+	}
+	return out
 }
 
 // ReopenOrder returns a claimed order to the pending list after a failed delivery.

@@ -1,6 +1,9 @@
 package tgbot
 
 import (
+	"strconv"
+	"strings"
+
 	"github.com/mymmrac/telego"
 	tu "github.com/mymmrac/telego/telegoutil"
 )
@@ -69,13 +72,31 @@ func (t *Tgbot) gateCommand(message *telego.Message) (isAdmin bool, ok bool) {
 	return false, false
 }
 
-// gateCallback answers a stranger's tap without acting on it: a stranger holds
-// no keyboard of ours, so any callback data from one is forged or stale.
+// gateCallback answers a stranger's tap without acting on it, unless the tap is
+// on the public part of the bot: the welcome buttons, the store, or the buyer's
+// own order list. Every other button stays closed to an unbound account.
 func (t *Tgbot) gateCallback(query *telego.CallbackQuery) (isAdmin bool, ok bool) {
 	level := t.levelOf(query.From.ID)
-	if level == levelStranger {
+	if level == levelStranger && !strangerCallbackAllowed(query.Data) {
 		t.sendCallbackAnswerTgBot(query.ID, "")
 		return false, false
 	}
 	return level == levelAdmin, true
+}
+
+// strangerCallbackAllowed lists the buttons an account with no client may press.
+func strangerCallbackAllowed(data string) bool {
+	switch data {
+	case cbProfile, cbMySubs, cbShop, cbShopOrders, cbClientGuide, "home", "hide",
+		cbPageNext, cbPagePrev, cbPageNone:
+		return true
+	}
+	if rest, found := strings.CutPrefix(data, "shop_cat "); found {
+		_, err := strconv.Atoi(strings.TrimSpace(rest))
+		return err == nil
+	}
+	if _, _, ok := splitShopCallback(data); ok {
+		return true
+	}
+	return false
 }

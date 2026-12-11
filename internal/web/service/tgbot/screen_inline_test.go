@@ -138,8 +138,8 @@ func TestStartCommandDrawsTheMenu(t *testing.T) {
 	}
 }
 
-// A stranger's /start reports its own id, which is what an admin needs to bind
-// it; it must never render the panel menu.
+// A stranger's /start shows the welcome screen with its own id and the public
+// buttons; it must never render the panel menu.
 func TestStartCommandForAStrangerRevealsOnlyItsID(t *testing.T) {
 	srv, calls := recordingServer(t, false)
 	swapTestBot(t, srv.URL)
@@ -161,9 +161,12 @@ func TestStartCommandForAStrangerRevealsOnlyItsID(t *testing.T) {
 		t.Fatal("a stranger's /start got no answer at all")
 	}
 	// The locale key is what the test environment resolves to; the panel's own
-	// bundle renders it as the stranger's id, which an admin needs to bind it.
-	if !strings.Contains(got[0].text(), "askToAddUserId") {
-		t.Errorf("answer = %q, want the bind-your-id notice", got[0].text())
+	// bundle renders it as the greeting plus the stranger's id.
+	if !strings.Contains(got[0].text(), "welcomeClient") {
+		t.Errorf("answer = %q, want the welcome screen", got[0].text())
+	}
+	if strings.Contains(got[0].text(), "catServer") {
+		t.Errorf("answer = %q, a stranger must not get the admin menu", got[0].text())
 	}
 }
 

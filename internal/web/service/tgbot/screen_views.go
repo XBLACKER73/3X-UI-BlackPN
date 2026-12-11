@@ -36,7 +36,9 @@ func (t *Tgbot) screenHome(chatID, userID int64, delivery ...screenDelivery) {
 func (t *Tgbot) screenClientHome(chatID, userID int64, delivery ...screenDelivery) {
 	traffics, err := t.inboundService.GetClientTrafficTgBot(userID)
 	if err != nil || len(traffics) == 0 {
-		t.sendNotice(chatID, t.I18nBot("tgbot.answers.askToAddUserId", "TgUserID=="+strconv.FormatInt(userID, 10)))
+		// Nothing bound to this account yet: show the welcome screen with the
+		// store and the profile instead of a "configuration not found" notice.
+		t.screenWelcome(chatID, &telego.User{ID: userID}, delivery...)
 		return
 	}
 	var body strings.Builder
@@ -67,10 +69,12 @@ func (t *Tgbot) screenClientHome(chatID, userID int64, delivery ...screenDeliver
 		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.setupGuide", cbClientGuide)))
 	}
 	// The shop is the only way a client grows its own account, so it sits on
-	// the top level rather than behind another menu.
+	// the top level rather than behind another menu. The profile button shows
+	// the ChatID an admin needs to bind a second chat.
 	if t.shopEnabled() {
 		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
 	}
+	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.profile", cbProfile)))
 	t.renderScreen(chatID, t.rootScreen("main", body.String(), rows...), delivery...)
 }
 

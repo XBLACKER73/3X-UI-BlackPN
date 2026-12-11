@@ -80,20 +80,48 @@ func (t *Tgbot) shopStatusLabel(status string) string {
 	}
 }
 
-// screenShop is the client's plan list.
+// screenShop is the client's plan list: the categories first, then every plan
+// that has no category. A shop with no categories keeps the flat list.
 func (t *Tgbot) screenShop(chatID int64) {
 	cfg, err := t.shopService.GetConfig()
 	if err != nil || !shopReady(cfg) {
 		t.renderScreen(chatID, t.newScreen("shop", t.I18nBot("tgbot.messages.shopDisabled")))
 		return
 	}
-	rows := make([][]telego.InlineKeyboardButton, 0, len(cfg.Plans)+1)
-	for _, plan := range cfg.Plans {
+	rows := make([][]telego.InlineKeyboardButton, 0, len(cfg.Plans)+2)
+	for index, category := range service.ShopCategories(cfg.Plans) {
+		rows = append(rows, tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton("📁 "+category).WithCallbackData(fmt.Sprintf("shop_cat %d", index))))
+	}
+	for _, plan := range service.PlansInCategory(cfg.Plans, "") {
 		rows = append(rows, tu.InlineKeyboardRow(
 			tu.InlineKeyboardButton(t.shopPlanTitle(plan)).WithCallbackData(t.encodeQuery("shop_plan "+plan.Id))))
 	}
 	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders)))
 	t.renderScreen(chatID, t.newScreen("shop", t.I18nBot("tgbot.messages.shopChoosePlan"), rows...))
+}
+
+// screenShopCategory shows the plans filed under one category.
+func (t *Tgbot) screenShopCategory(chatID int64, index int) {
+	cfg, err := t.shopService.GetConfig()
+	if err != nil || !shopReady(cfg) {
+		t.sendNotice(chatID, t.I18nBot("tgbot.messages.shopDisabled"))
+		return
+	}
+	categories := service.ShopCategories(cfg.Plans)
+	if index < 0 || index >= len(categories) {
+		t.screenShop(chatID)
+		return
+	}
+	category := categories[index]
+	plans := service.PlansInCategory(cfg.Plans, category)
+	rows := make([][]telego.InlineKeyboardButton, 0, len(plans)+1)
+	for _, plan := range plans {
+		rows = append(rows, tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton(t.shopPlanTitle(plan)).WithCallbackData(t.encodeQuery("shop_plan "+plan.Id))))
+	}
+	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
+	t.renderScreen(chatID, t.newScreen("shop", "📁 <b>"+category+"</b>", rows...))
 }
 
 // screenShopConfirm shows the card and the exact amount before anything is ordered.
@@ -240,6 +268,27 @@ func (t *Tgbot) rejectShopOrder(chatID int64, orderID int, callbackID string) {
 	t.SendMsgToTgbot(order.TgUserID, t.I18nBot("tgbot.messages.shopOrderRejectedUser", "Order=="+strconv.Itoa(order.Id)))
 	t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.shopRejected", "Order=="+strconv.Itoa(order.Id)))
 	t.screenShopOrders(chatID)
+}
+
+// NotifyShopOrderDelivered sends an approved order's links to its buyer. The
+// panel approves an order through the same path, so a buyer sees one message
+// whether the admin tapped in the bot or in the panel.
+func NotifyShopOrderDelivered(order *model.ShopOrder) {
+	if order == nil || order.Email == "" {
+		return
+	}
+	t := new(Tgbot)
+	t.deliverShopOrder(order)
+}
+
+// NotifyShopOrderRejected tells the buyer the order was cancelled from the panel.
+func NotifyShopOrderRejected(order *model.ShopOrder) {
+	if order == nil {
+		return
+	}
+	t := new(Tgbot)
+	t.SendMsgToTgbot(order.TgUserID, t.botText("tgbot.messages.shopOrderRejectedUser",
+		"❌ Order #"+strconv.Itoa(order.Id)+" was cancelled."))
 }
 
 // deliverShopOrder sends the buyer the subscription and its links.

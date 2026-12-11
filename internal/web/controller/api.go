@@ -259,6 +259,9 @@ func (a *APIController) initRouter(g *gin.RouterGroup, router http.Handler) {
 	hosts := api.Group("/hosts")
 	a.hostController = NewHostController(hosts)
 
+	// Shop API — the Telegram shop's settings, plans and pending orders.
+	NewShopController(api.Group("/shop"))
+
 	// Settings + Xray config management live under the API surface too, so the
 	// same API token drives them. Paths are /panel/api/setting/* and
 	// /panel/api/xray/*.
