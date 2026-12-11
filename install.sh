@@ -12,6 +12,47 @@ xui_service="${XUI_SERVICE:=/etc/systemd/system}"
 # check root
 [[ $EUID -ne 0 ]] && echo -e "${red}Fatal error: ${plain} Please run this script with root privilege \n " && exit 1
 
+# BlackPN fork. The installer, the release archive it downloads, and the helper
+# scripts it installs all come from this repository.
+XUI_REPO="${XUI_REPO:-XBLACKER73/3X-UI-BlackPN}"
+XUI_BRANCH="${XUI_BRANCH:-main}"
+
+# Quiet install (default). Every command writes to XUI_LOG. The terminal shows
+# one line that changes at each step and says what the installer does now. At
+# the end the access URL and the login are printed. Set XUI_QUIET=0 to watch
+# the full output.
+XUI_QUIET="${XUI_QUIET:-1}"
+XUI_LOG="${XUI_LOG:-/tmp/x-ui-install.log}"
+INSTALL_OK=""
+
+# step: replace the one progress line with the current action.
+step() {
+    if [[ "${XUI_QUIET}" != "1" ]]; then
+        echo -e "${blue}==>${plain} $*"
+        return 0
+    fi
+    printf '\r\033[K%b %s' "\033[0;36m\u276f${plain}" "$*" >&3
+}
+
+# die: stop, show the reason on the progress line, and print the log tail.
+die() {
+    printf '\r\033[K%b %s\n' "\033[0;31m\u2716${plain}" "$1" >&3
+    printf '%bLast 20 lines of %s:%b\n' "${yellow}" "${XUI_LOG}" "${plain}" >&3
+    tail -n 20 "${XUI_LOG}" >&3 2> /dev/null
+    exit 1
+}
+
+if [[ "${XUI_QUIET}" == "1" ]]; then
+    exec 3>&1 4>&2
+    : > "${XUI_LOG}"
+    chmod 600 "${XUI_LOG}" 2> /dev/null
+    exec >> "${XUI_LOG}" 2>&1
+    XUI_NONINTERACTIVE=1
+    export XUI_NONINTERACTIVE
+    trap 'rc=$?; [[ -n "${INSTALL_OK}" ]] || die "installation stopped (exit ${rc})"' EXIT
+    step "checking the operating system"
+fi
+
 # Check OS and set release variable
 if [[ -f /etc/os-release ]]; then
     source /etc/os-release
@@ -805,6 +846,7 @@ select_panel_port() {
 }
 
 install_base() {
+    step "installing base packages (curl, tar, cron, socat, openssl)"
     case "${release}" in
         ubuntu | debian | armbian)
             apt-get update && apt-get install -y -q cron curl tar tzdata socat ca-certificates openssl
@@ -2282,13 +2324,13 @@ _install_xui_service_unit() {
 # fails with "Failed to fetch x-ui version"), and falls back to the API.
 resolve_latest_tag() {
     local url tag
-    url=$(curl -sSLI -o /dev/null -w '%{url_effective}' --retry 5 --retry-delay 3 --connect-timeout 15 --max-time 60 "https://github.com/MHSanaei/3x-ui/releases/latest" 2>/dev/null)
+    url=$(curl -sSLI -o /dev/null -w '%{url_effective}' --retry 5 --retry-delay 3 --connect-timeout 15 --max-time 60 "https://github.com/${XUI_REPO}/releases/latest" 2>/dev/null)
     tag=${url##*/tag/}
     if [[ "$tag" != "$url" && -n "$tag" && "$tag" != "latest" ]]; then
         echo "$tag"
         return 0
     fi
-    curl -Ls --retry 5 --retry-delay 3 --connect-timeout 15 --max-time 60 "https://api.github.com/repos/MHSanaei/3x-ui/releases/latest" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/'
+    curl -Ls --retry 5 --retry-delay 3 --connect-timeout 15 --max-time 60 "https://api.github.com/repos/${XUI_REPO}/releases/latest" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/'
 }
 
 # Releases publish <asset>.sha256 next to each archive. A mismatch or a failed
@@ -2296,6 +2338,7 @@ resolve_latest_tag() {
 # sidecar) is tolerated with a warning.
 verify_release_checksum() {
     local url="$1" file="$2" sums="$2.sha256" code expected actual
+    step "verifying the SHA256 checksum"
     rm -f "${sums}"
     code=$(curl -sL --retry 3 --retry-delay 3 --connect-timeout 15 --max-time 60 -o "${sums}" -w '%{http_code}' "${url}.sha256")
     if [[ "${code}" == "404" ]]; then
@@ -2327,13 +2370,34 @@ require_repo_files() {
     shift
     [[ "${ref}" == "main" ]] && return 0
     for name in "$@"; do
-        status=$(curl -sIL --retry 3 --connect-timeout 15 -o /dev/null -w '%{http_code}' "https://raw.githubusercontent.com/MHSanaei/3x-ui/${ref}/${name}")
+        status=$(curl -sIL --retry 3 --connect-timeout 15 -o /dev/null -w '%{http_code}' "https://raw.githubusercontent.com/${XUI_REPO}/${ref}/${name}")
         if [[ "${status}" != "200" ]]; then
             echo -e "${red}${name} is not available for ${ref} (HTTP ${status})${plain}"
             echo -e "${red}Install a release that ships it, or 'dev' for the rolling build. Your existing installation has not been touched.${plain}"
             exit 1
         fi
     done
+}
+
+# print_install_summary: close the progress line and print the access URL and
+# the generated login. Reads the file the installer writes for unattended runs.
+print_install_summary() {
+    local version="$1" result_file="/etc/x-ui/install-result.env"
+    INSTALL_OK=1
+    printf '\r\033[K%b 3X-UI BlackPN %s installed and running\n' "${green}\u2714${plain}" "${version}" >&3
+    if [[ -f "${result_file}" ]]; then
+        (
+            set -a
+            . "${result_file}" > /dev/null 2>&1
+            printf '  %-9s %s\n' "URL:" "${XUI_ACCESS_URL:-unknown}" >&3
+            printf '  %-9s %s\n' "user:" "${XUI_USERNAME:-unknown}" >&3
+            printf '  %-9s %s\n' "password:" "${XUI_PASSWORD:-unknown}" >&3
+        )
+        printf '  %-9s %s\n' "saved to:" "${result_file}" >&3
+    else
+        printf '  run "x-ui settings" to see the panel port and the login\n' >&3
+    fi
+    printf '  %-9s %s\n' "log:" "${XUI_LOG}" >&3
 }
 
 install_x-ui() {
@@ -2346,13 +2410,15 @@ install_x-ui() {
 
     # Download resources
     if [ $# == 0 ]; then
+        step "resolving the latest BlackPN release"
         tag_version=$(resolve_latest_tag)
         if [[ ! -n "$tag_version" ]]; then
             echo -e "${red}Failed to fetch x-ui version, it may be due to GitHub API restrictions, please try it later${plain}"
             exit 1
         fi
         echo -e "Got x-ui latest version: ${tag_version}, beginning the installation..."
-        curl -fLR --retry 5 --retry-delay 3 --connect-timeout 15 --speed-limit 1 --speed-time 300 -o ${xui_folder}-linux-$(arch).tar.gz https://github.com/MHSanaei/3x-ui/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz
+        step "downloading ${tag_version} for $(arch)"
+        curl -fLR --retry 5 --retry-delay 3 --connect-timeout 15 --speed-limit 1 --speed-time 300 -o ${xui_folder}-linux-$(arch).tar.gz https://github.com/${XUI_REPO}/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz
         if [[ $? -ne 0 ]]; then
             echo -e "${red}Downloading x-ui failed, please be sure that your server can access GitHub ${plain}"
             exit 1
@@ -2362,7 +2428,7 @@ install_x-ui() {
             echo -e "${red}Downloaded x-ui release archive is empty${plain}"
             exit 1
         fi
-        verify_release_checksum "https://github.com/MHSanaei/3x-ui/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz" "${xui_folder}-linux-$(arch).tar.gz"
+        verify_release_checksum "https://github.com/${XUI_REPO}/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz" "${xui_folder}-linux-$(arch).tar.gz"
     else
         tag_version=$1
         # The rolling dev channel ships under a fixed, non-semver tag that is
@@ -2381,8 +2447,9 @@ install_x-ui() {
             fi
         fi
 
-        url="https://github.com/MHSanaei/3x-ui/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz"
+        url="https://github.com/${XUI_REPO}/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz"
         echo -e "Beginning to install x-ui ${tag_version}"
+        step "downloading ${tag_version} for $(arch)"
         curl -fLR --retry 5 --retry-delay 3 --connect-timeout 15 --speed-limit 1 --speed-time 300 -o ${xui_folder}-linux-$(arch).tar.gz ${url}
         if [[ $? -ne 0 ]]; then
             echo -e "${red}Download x-ui ${tag_version} failed, please check if the version exists ${plain}"
@@ -2408,7 +2475,7 @@ install_x-ui() {
     require_repo_files "${script_ref}" "${required_files[@]}"
     local xui_script_temp="/usr/bin/x-ui-temp.$$"
     rm -f "${xui_script_temp}"
-    curl -fLRo "${xui_script_temp}" "https://raw.githubusercontent.com/MHSanaei/3x-ui/${script_ref}/x-ui.sh"
+    curl -fLRo "${xui_script_temp}" "https://raw.githubusercontent.com/${XUI_REPO}/${script_ref}/x-ui.sh"
     if [[ $? -ne 0 ]]; then
         rm -f "${xui_script_temp}"
         echo -e "${red}Failed to download x-ui.sh${plain}"
@@ -2421,6 +2488,7 @@ install_x-ui() {
     fi
 
     # Stop x-ui service and remove old resources
+    step "stopping the old service and cleaning files"
     local custom_bin_backup=""
     if [[ -e ${xui_folder}/ ]]; then
         if [[ $release == "alpine" ]]; then
@@ -2463,6 +2531,7 @@ install_x-ui() {
     fi
 
     # Extract resources and set permissions
+    step "extracting the package"
     tar zxvf x-ui-linux-$(arch).tar.gz
     if [[ $? -ne 0 ]]; then
         rm x-ui-linux-$(arch).tar.gz -f
@@ -2472,6 +2541,7 @@ install_x-ui() {
     fi
     rm x-ui-linux-$(arch).tar.gz -f
 
+    step "installing the panel files"
     cd x-ui
     if [[ $? -ne 0 || ! -s x-ui ]]; then
         rm -f "${xui_script_temp}"
@@ -2544,11 +2614,14 @@ install_x-ui() {
     fi
     chmod +x /usr/bin/x-ui
     mkdir -p /var/log/x-ui
+    step "writing the panel settings (port, random login, access path)"
     config_after_install
+    step "migrating the database"
     if ! "${xui_folder}/x-ui" migrate; then
         echo -e "${red}ERROR: Database migration failed; stopping installation.${plain}" >&2
         exit 1
     fi
+    step "configuring Fail2ban"
     setup_fail2ban "$fail2ban_mode"
 
     # Etckeeper compatibility
@@ -2568,7 +2641,7 @@ install_x-ui() {
     if [[ $release == "alpine" ]]; then
         xui_rc_temp="/etc/init.d/x-ui.tmp.$$"
         rm -f "${xui_rc_temp}"
-        curl -fLRo "${xui_rc_temp}" "https://raw.githubusercontent.com/MHSanaei/3x-ui/${script_ref}/x-ui.rc"
+        curl -fLRo "${xui_rc_temp}" "https://raw.githubusercontent.com/${XUI_REPO}/${script_ref}/x-ui.rc"
         if [[ $? -ne 0 ]]; then
             rm -f "${xui_rc_temp}"
             echo -e "${red}Failed to download x-ui.rc${plain}"
@@ -2633,13 +2706,13 @@ install_x-ui() {
             echo -e "${yellow}Service files not found in tar.gz, downloading from GitHub...${plain}"
             case "${release}" in
                 ubuntu | debian | armbian)
-                    service_unit_url="https://raw.githubusercontent.com/MHSanaei/3x-ui/${script_ref}/x-ui.service.debian"
+                    service_unit_url="https://raw.githubusercontent.com/${XUI_REPO}/${script_ref}/x-ui.service.debian"
                     ;;
                 arch | manjaro | parch)
-                    service_unit_url="https://raw.githubusercontent.com/MHSanaei/3x-ui/${script_ref}/x-ui.service.arch"
+                    service_unit_url="https://raw.githubusercontent.com/${XUI_REPO}/${script_ref}/x-ui.service.arch"
                     ;;
                 *)
-                    service_unit_url="https://raw.githubusercontent.com/MHSanaei/3x-ui/${script_ref}/x-ui.service.rhel"
+                    service_unit_url="https://raw.githubusercontent.com/${XUI_REPO}/${script_ref}/x-ui.service.rhel"
                     ;;
             esac
 
@@ -2654,6 +2727,7 @@ install_x-ui() {
             echo -e "${green}Setting up systemd unit...${plain}"
             chown root:root ${xui_service}/x-ui.service > /dev/null 2>&1
             chmod 644 ${xui_service}/x-ui.service > /dev/null 2>&1
+            step "starting the x-ui service"
             systemctl daemon-reload
             systemctl enable x-ui
             systemctl restart x-ui
@@ -2663,6 +2737,9 @@ install_x-ui() {
         fi
     fi
 
+    if [[ "${XUI_QUIET}" == "1" ]]; then
+        print_install_summary "${tag_version}"
+    fi
     echo -e "${green}x-ui ${tag_version}${plain} installation finished, it is running now..."
     echo -e ""
     echo -e "┌───────────────────────────────────────────────────────┐
