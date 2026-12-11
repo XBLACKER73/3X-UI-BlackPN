@@ -31,13 +31,13 @@ step() {
         echo -e "${blue}==>${plain} $*"
         return 0
     fi
-    printf '\r\033[K%b %s' "\033[0;36m\u276f${plain}" "$*" >&3
+    printf '\r\033[K\033[0;36m\u276f\033[0m %s' "$*" >&3
 }
 
 # die: stop, show the reason on the progress line, and print the log tail.
 die() {
-    printf '\r\033[K%b %s\n' "\033[0;31m\u2716${plain}" "$1" >&3
-    printf '%bLast 20 lines of %s:%b\n' "${yellow}" "${XUI_LOG}" "${plain}" >&3
+    printf '\r\033[K\033[0;31m\u2716\033[0m %s\n' "$1" >&3
+    printf '\033[0;33mLast 20 lines of %s:\033[0m\n' "${XUI_LOG}" >&3
     tail -n 20 "${XUI_LOG}" >&3 2> /dev/null
     exit 1
 }
@@ -2384,7 +2384,7 @@ require_repo_files() {
 print_install_summary() {
     local version="$1" result_file="/etc/x-ui/install-result.env"
     INSTALL_OK=1
-    printf '\r\033[K%b 3X-UI BlackPN %s installed and running\n' "${green}\u2714${plain}" "${version}" >&3
+    printf '\r\033[K\033[0;32m\u2714\033[0m 3X-UI BlackPN %s installed and running\n' "${version}" >&3
     if [[ -f "${result_file}" ]]; then
         (
             set -a
