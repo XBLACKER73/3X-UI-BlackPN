@@ -160,13 +160,21 @@ func TestStartCommandForAStrangerRevealsOnlyItsID(t *testing.T) {
 	if len(got) == 0 {
 		t.Fatal("a stranger's /start got no answer at all")
 	}
-	// The locale key is what the test environment resolves to; the panel's own
-	// bundle renders it as the greeting plus the stranger's id.
-	if !strings.Contains(got[0].text(), "welcomeClient") {
-		t.Errorf("answer = %q, want the welcome screen", got[0].text())
+	// The screen arrives as art plus a caption, so the answer is whichever call
+	// carries the welcome text; the locale key is what the test environment
+	// resolves to.
+	answer := ""
+	for _, call := range got {
+		if strings.Contains(call.text(), "welcomeClient") {
+			answer = call.text()
+			break
+		}
 	}
-	if strings.Contains(got[0].text(), "catServer") {
-		t.Errorf("answer = %q, a stranger must not get the admin menu", got[0].text())
+	if answer == "" {
+		t.Fatalf("no welcome screen in %d calls, want the greeting", len(got))
+	}
+	if strings.Contains(answer, "catServer") {
+		t.Errorf("answer = %q, a stranger must not get the admin menu", answer)
 	}
 }
 
