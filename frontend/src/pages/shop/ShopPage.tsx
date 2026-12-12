@@ -34,6 +34,7 @@ import { usePageTitle } from '@/hooks/usePageTitle';
 import { useInboundOptions } from '@/api/queries/useInboundOptions';
 import { selectTagRender } from '@/components/form/SelectTag';
 import { ShopConfigSchema, ShopPlanSchema } from '@/schemas/shop';
+import type { ShopConfigInput } from '@/schemas/shop';
 import AppSidebar from '@/layouts/AppSidebar';
 
 interface ShopPlanForm {
@@ -99,7 +100,7 @@ export default function ShopPage() {
   const ordersQuery = useQuery({ queryKey: shopKeys.orders, queryFn: fetchOrders });
   const { data: inbounds = [] } = useInboundOptions();
 
-  const [draft, setDraft] = useState(null);
+  const [draft, setDraft] = useState<ShopConfigInput | null>(null);
   const config = draft ?? configQuery.data ?? {
     enable: false,
     cardNumber: '',
@@ -163,19 +164,19 @@ export default function ShopPage() {
 
   const addPlan = useCallback(() => {
     setDraft((prev) => ({
-      ...prev,
-      plans: [...prev.plans, { ...emptyPlan }],
+      ...(prev ?? config),
+      plans: [...(prev ?? config).plans, { ...emptyPlan }],
     }));
-  }, []);
+  }, [config]);
 
   const removePlan = useCallback(
     index => {
       setDraft((prev) => ({
-        ...prev,
-        plans: prev.plans.filter((_, i) => i !== index),
+        ...(prev ?? config),
+        plans: (prev ?? config).plans.filter((_, i) => i !== index),
       }));
     },
-    [],
+    [config],
   );
 
   const act = useCallback(
@@ -210,13 +211,15 @@ export default function ShopPage() {
           aria-label={t('pages.shop.planCategory')}
           value={config.plans[index]?.category ?? ''}
           onChange={(event) =>
-            setDraft((prev) => ({
-              ...prev,
-              plans: prev.plans.map(p =>
-                p.index === index ? { ...p, category: event.target.value } : p
-              ),
-            }))
-          />
+            setDraft((prev) => {
+              const base = prev ?? config;
+              return {
+                ...base,
+                plans: base.plans.map((p, i) =>
+                  i === index ? { ...p, category: event.target.value } : p
+                ),
+              };
+            })}
         />
       ),
     },
@@ -230,13 +233,17 @@ export default function ShopPage() {
           min={1}
           style={{ width: '100%' }}
           value={config.plans[index]?.trafficGb ?? 0}
-          onChange={(value =>
-            setDraft((prev) =>
-              prev.plans.map(p =>
-                p.index === index ? { ...p, trafficGb: Number(value ?? 0) } : p
-              ),
-            )
-          )}
+          onChange={(value) =>
+            setDraft((prev) => {
+              const base = prev ?? config;
+              return {
+                ...base,
+                plans: base.plans.map((p, i) =>
+                  i === index ? { ...p, trafficGb: Number(value ?? 0) } : p
+                ),
+              };
+            })
+          }
         />
       ),
     },
@@ -250,13 +257,17 @@ export default function ShopPage() {
           min={1}
           style={{ width: '100%' }}
           value={config.plans[index]?.days ?? 0}
-          onChange={(value =>
-            setDraft((prev) =>
-              prev.plans.map(p =>
-                p.index === index ? { ...p, days: Number(value ?? 0) } : p
-              ),
-            )
-          )}
+          onChange={(value) =>
+            setDraft((prev) => {
+              const base = prev ?? config;
+              return {
+                ...base,
+                plans: base.plans.map((p, i) =>
+                  i === index ? { ...p, days: Number(value ?? 0) } : p
+                ),
+              };
+            })
+          }
         />
       ),
     },
@@ -270,13 +281,17 @@ export default function ShopPage() {
           min={0}
           style={{ width: '100%' }}
           value={config.plans[index]?.price ?? 0}
-          onChange={(value =>
-            setDraft((prev) =>
-              prev.plans.map(p =>
-                p.index === index ? { ...p, price: Number(value ?? 0) } : p
-              ),
-            )
-          )}
+          onChange={(value) =>
+            setDraft((prev) => {
+              const base = prev ?? config;
+              return {
+                ...base,
+                plans: base.plans.map((p, i) =>
+                  i === index ? { ...p, price: Number(value ?? 0) } : p
+                ),
+              };
+            })
+          }
         />
       ),
     },
@@ -353,7 +368,7 @@ export default function ShopPage() {
             </Popconfirm>
           </Space>
         ) : null,
-    ),
+    },
   ], [act, busyId, t]);
 
   const pageClass = useMemo(() => {
@@ -427,7 +442,12 @@ export default function ShopPage() {
                               <Switch
                                 id="shop-enable"
                                 checked={config.enable}
-                                onChange=(checked => setDraft((prev) => ({ ...prev, enable: checked })))
+                                onChange={(checked) =>
+                                  setDraft((prev) => ({
+                                    ...(prev ?? config),
+                                    enable: checked,
+                                  }))
+                                }
                               />
                             </Form.Item>
                           </Col>
@@ -440,9 +460,12 @@ export default function ShopPage() {
                               <Input
                                 id="shop-card-number"
                                 value={config.cardNumber}
-                                onChange=(event =>
-                                  setDraft((prev) => ({ ...prev, cardNumber: event.target.value }))
-                                )
+                                onChange={(event) =>
+                                  setDraft((prev) => ({
+                                    ...(prev ?? config),
+                                    cardNumber: event.target.value,
+                                  }))
+                                }
                               />
                             </Form.Item>
                           </Col>
@@ -455,9 +478,12 @@ export default function ShopPage() {
                               <Input
                                 id="shop-card-holder"
                                 value={config.cardHolder}
-                                onChange=(event =>
-                                  setDraft((prev) => ({ ...prev, cardHolder: event.target.value }))
-                                )
+                                onChange={(event) =>
+                                  setDraft((prev) => ({
+                                    ...(prev ?? config),
+                                    cardHolder: event.target.value,
+                                  }))
+                                }
                               />
                             </Form.Item>
                           </Col>
@@ -476,9 +502,12 @@ export default function ShopPage() {
                                 tagRender={selectTagRender}
                                 value={config.inboundIds}
                                 options={inboundOptions}
-                                onChange=(value =>
-                                  setDraft((prev) => ({ ...prev, inboundIds: value }))
-                                )
+                                onChange={(value) =>
+                                  setDraft((prev) => ({
+                                    ...(prev ?? config),
+                                    inboundIds: value,
+                                  }))
+                                }
                               />
                             </Form.Item>
                           </Col>
