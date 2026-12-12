@@ -287,8 +287,8 @@ func NotifyShopOrderRejected(order *model.ShopOrder) {
 		return
 	}
 	t := new(Tgbot)
-	t.SendMsgToTgbot(order.TgUserID, t.botText("tgbot.messages.shopOrderRejectedUser",
-		"❌ Order #"+strconv.Itoa(order.Id)+" was cancelled."))
+	t.SendMsgToTgbot(order.TgUserID, t.I18nBot("tgbot.messages.shopOrderRejectedUser",
+		"Order=="+strconv.Itoa(order.Id)))
 }
 
 // deliverShopOrder sends the buyer the subscription and its links.

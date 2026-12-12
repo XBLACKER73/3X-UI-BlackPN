@@ -1,0 +1,16 @@
+{
+  "name": "3x-ui-brew-mcp",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Project-local Brew MCP client. Saves one on-brand welcome email draft for review and never sends.",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "welcome-draft": "node create-welcome-draft.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2"
+  }
+}
