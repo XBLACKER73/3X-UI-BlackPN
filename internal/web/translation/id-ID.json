@@ -140,9 +140,13 @@
     "shop": {
       "title": "Bot shop",
       "desc": "Telegram shop settings: plans, categories, the sale inbound and the orders.",
+      "validation_error": "Perbaiki kesalahan yang ditandai.",
       "enable": "Shop is enabled",
+      "enable_required": "Pilih apakah toko diaktifkan.",
       "cardNumber": "Card number",
+      "cardNumber_required": "Nomor kartu wajib diisi.",
       "cardHolder": "Card holder",
+      "cardHolder_required": "Nama pemegang kartu wajib diisi.",
       "inbound": "Sale inbound",
       "inboundHint": "The buyer's config is created in this inbound.",
       "plans": "Plans and categories",

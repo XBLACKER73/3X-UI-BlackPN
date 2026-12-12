@@ -140,9 +140,13 @@
     "shop": {
       "title": "Bot shop",
       "desc": "Telegram shop settings: plans, categories, the sale inbound and the orders.",
+      "validation_error": "请修正标出的错误。",
       "enable": "Shop is enabled",
+      "enable_required": "请选择是否启用商店。",
       "cardNumber": "Card number",
+      "cardNumber_required": "请输入银行卡号。",
       "cardHolder": "Card holder",
+      "cardHolder_required": "请输入持卡人姓名。",
       "inbound": "Sale inbound",
       "inboundHint": "The buyer's config is created in this inbound.",
       "plans": "Plans and categories",

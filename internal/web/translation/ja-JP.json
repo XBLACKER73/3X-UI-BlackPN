@@ -140,9 +140,13 @@
     "shop": {
       "title": "Bot shop",
       "desc": "Telegram shop settings: plans, categories, the sale inbound and the orders.",
+      "validation_error": "強調表示されたエラーを修正してください。",
       "enable": "Shop is enabled",
+      "enable_required": "ショップを有効にするか選択してください。",
       "cardNumber": "Card number",
+      "cardNumber_required": "カード番号を入力してください。",
       "cardHolder": "Card holder",
+      "cardHolder_required": "カード名義を入力してください。",
       "inbound": "Sale inbound",
       "inboundHint": "The buyer's config is created in this inbound.",
       "plans": "Plans and categories",

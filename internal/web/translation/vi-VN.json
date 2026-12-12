@@ -140,9 +140,13 @@
     "shop": {
       "title": "Bot shop",
       "desc": "Telegram shop settings: plans, categories, the sale inbound and the orders.",
+      "validation_error": "Vui lòng sửa các lỗi được đánh dấu.",
       "enable": "Shop is enabled",
+      "enable_required": "Vui lòng chọn trạng thái bật của cửa hàng.",
       "cardNumber": "Card number",
+      "cardNumber_required": "Vui lòng nhập số thẻ.",
       "cardHolder": "Card holder",
+      "cardHolder_required": "Vui lòng nhập tên chủ thẻ.",
       "inbound": "Sale inbound",
       "inboundHint": "The buyer's config is created in this inbound.",
       "plans": "Plans and categories",

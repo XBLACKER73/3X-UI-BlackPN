@@ -140,9 +140,13 @@
     "shop": {
       "title": "Bot shop",
       "desc": "Telegram shop settings: plans, categories, the sale inbound and the orders.",
+      "validation_error": "يرجى تصحيح الأخطاء المحددة.",
       "enable": "Shop is enabled",
+      "enable_required": "يرجى تحديد ما إذا كان المتجر مفعلاً.",
       "cardNumber": "Card number",
+      "cardNumber_required": "رقم البطاقة مطلوب.",
       "cardHolder": "Card holder",
+      "cardHolder_required": "اسم حامل البطاقة مطلوب.",
       "inbound": "Sale inbound",
       "inboundHint": "The buyer's config is created in this inbound.",
       "plans": "Plans and categories",
