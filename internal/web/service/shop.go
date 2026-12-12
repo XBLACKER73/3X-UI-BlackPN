@@ -86,6 +86,9 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	if len(cfg.InboundIds) == 0 && row.InboundId > 0 {
 		cfg.InboundIds = []int{row.InboundId}
 	}
+	if cfg.InboundIds == nil {
+		cfg.InboundIds = []int{}
+	}
 	if strings.TrimSpace(row.Plans) != "" {
 		var plans []ShopPlan
 		if err := json.Unmarshal([]byte(row.Plans), &plans); err == nil && len(plans) > 0 {

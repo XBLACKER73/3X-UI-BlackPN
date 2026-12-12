@@ -5,8 +5,25 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/dbtest"
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 )
+
+func TestShopGetConfigNormalizesNullInboundIDs(t *testing.T) {
+	dbtest.InitDB(t, filepath.Join(t.TempDir(), "x-ui.db"))
+	if err := database.GetDB().Create(&model.ShopConfig{Id: shopConfigRowID, InboundIds: "null"}).Error; err != nil {
+		t.Fatalf("create legacy shop config: %v", err)
+	}
+
+	cfg, err := (&ShopService{}).GetConfig()
+	if err != nil {
+		t.Fatalf("get config: %v", err)
+	}
+	if cfg.InboundIds == nil || len(cfg.InboundIds) != 0 {
+		t.Fatalf("inboundIds = %#v, want an empty array", cfg.InboundIds)
+	}
+}
 
 // A second pending order would let one buyer reserve two configs and ask for a
 // single payment, so the shop refuses it.
