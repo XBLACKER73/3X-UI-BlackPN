@@ -1,30 +1,85 @@
 import { z } from 'zod';
 
-const trafficGb = z.number().int().min(1).max(10000);
-const days = z.number().int().min(1).max(365);
-const price = z.number().int().min(0);
-
+// A plan as the panel edits it. The id is built on save, so it stays optional.
 export const ShopPlanSchema = z.object({
   id: z.string().optional(),
   category: z.string().optional(),
-  trafficGb: trafficGb,
-  days: days,
-  price: price,
+  trafficGb: z
+    .number()
+    .int('pages.shop.errTraffic')
+    .min(1, 'pages.shop.errTraffic')
+    .max(10000, 'pages.shop.errTraffic'),
+  days: z
+    .number()
+    .int('pages.shop.errDays')
+    .min(1, 'pages.shop.errDays')
+    .max(3650, 'pages.shop.errDays'),
+  price: z.number().int('pages.shop.errPrice').min(0, 'pages.shop.errPrice'),
 });
 
 export type ShopPlan = z.infer<typeof ShopPlanSchema>;
 
+// The shop settings the bot reads, with the plans decoded.
 export const ShopConfigSchema = z.object({
   enable: z.boolean(),
-  cardNumber: z.string().optional(),
-  cardHolder: z.string().optional(),
-  inboundIds: z.array(z.number()).optional(),
-  plans: z.array(ShopPlanSchema).default([]),
+  cardNumber: z.string(),
+  cardHolder: z.string(),
+  inboundIds: z.array(z.number().int()),
+  plans: z.array(ShopPlanSchema),
 });
 
-export type ShopConfigInput = z.infer<typeof ShopConfigSchema>;
+export type ShopConfig = z.infer<typeof ShopConfigSchema>;
 
-export const ShopConfigResponseSchema = ShopConfigSchema.extend({
-  inboundIds: z.array(z.number()).default([]),
-  plans: z.array(ShopPlanSchema).default([]),
+// Saving an enabled shop needs a card, a sale inbound and one plan; a disabled
+// shop may stay empty. Every message is a translation key the page resolves.
+export const ShopConfigInputSchema = ShopConfigSchema.superRefine((cfg, ctx) => {
+  if (!cfg.enable) {
+    return;
+  }
+  if (cfg.cardNumber.trim() === '') {
+    ctx.addIssue({ code: 'custom', path: ['cardNumber'], message: 'pages.shop.errCardNumber' });
+  }
+  if (cfg.cardHolder.trim() === '') {
+    ctx.addIssue({ code: 'custom', path: ['cardHolder'], message: 'pages.shop.errCardHolder' });
+  }
+  if (cfg.inboundIds.length === 0) {
+    ctx.addIssue({ code: 'custom', path: ['inboundIds'], message: 'pages.shop.errInbound' });
+  }
+  if (cfg.plans.length === 0) {
+    ctx.addIssue({ code: 'custom', path: ['plans'], message: 'pages.shop.errPlan' });
+  }
 });
+
+// One order in the panel's list; the panel only reads it.
+export const ShopOrderSchema = z.object({
+  id: z.number(),
+  tgUserId: z.number(),
+  planId: z.string().optional(),
+  planTitle: z.string().optional(),
+  trafficGb: z.number().optional(),
+  days: z.number().optional(),
+  price: z.number(),
+  email: z.string().optional(),
+  status: z.string(),
+  createdAt: z.number().optional(),
+});
+
+export type ShopOrder = z.infer<typeof ShopOrderSchema>;
+
+// Server data can miss a field; fill the gaps before the strict schema sees it.
+export function parseShopConfig(raw: unknown): ShopConfig {
+  const value = (raw ?? {}) as Partial<ShopConfig>;
+  return ShopConfigSchema.parse({
+    enable: Boolean(value.enable),
+    cardNumber: value.cardNumber ?? '',
+    cardHolder: value.cardHolder ?? '',
+    inboundIds: (value.inboundIds ?? []).map((id) => Number(id)),
+    plans: (value.plans ?? []).map((plan) => ({
+      id: plan.id ?? '',
+      category: plan.category ?? '',
+      trafficGb: Number(plan.trafficGb ?? 0),
+      days: Number(plan.days ?? 0),
+      price: Number(plan.price ?? 0),
+    })),
+  });
+}

@@ -33,54 +33,87 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useInboundOptions } from '@/api/queries/useInboundOptions';
 import { selectTagRender } from '@/components/form/SelectTag';
-import { ShopConfigSchema, ShopPlanSchema } from '@/schemas/shop';
+import {
+  parseShopConfig,
+  ShopConfigInputSchema,
+  ShopOrderSchema,
+  type ShopConfig,
+  type ShopOrder,
+  type ShopPlan,
+} from '@/schemas/shop';
 import AppSidebar from '@/layouts/AppSidebar';
 
-interface ShopPlanForm {
-  category?: string;
-  trafficGb: number;
-  days: number;
-  price: number;
-}
+const emptyConfig: ShopConfig = {
+  enable: false,
+  cardNumber: '',
+  cardHolder: '',
+  inboundIds: [],
+  plans: [],
+};
 
-const emptyPlan: ShopPlanForm = { trafficGb: 30, days: 30, price: 100000 };
+const emptyPlan: ShopPlan = { category: '', trafficGb: 30, days: 30, price: 100000 };
 
 const shopKeys = {
   config: ['shop', 'config'] as const,
   orders: ['shop', 'orders'] as const,
 };
 
-async function fetchConfig() {
+async function fetchConfig(): Promise<ShopConfig> {
   const msg = await HttpUtil.get('/panel/api/shop/config', undefined, { silent: true });
   if (!msg.success || !msg.obj) {
     throw new Error(msg.msg || 'Failed to load the shop settings');
   }
-  return ShopConfigSchema.parse({
-    ...msg.obj,
-    inboundIds: msg.obj.inboundIds ?? [],
-    plans: msg.obj.plans ?? [],
-  });
+  return parseShopConfig(msg.obj);
 }
 
-async function fetchOrders() {
-  const msg = await HttpUtil.get('/panel/api/shop/orders', undefined, {
-    silent: true,
-  });
+async function fetchOrders(): Promise<ShopOrder[]> {
+  const msg = await HttpUtil.get('/panel/api/shop/orders', undefined, { silent: true });
   if (!msg.success || !Array.isArray(msg.obj)) {
     throw new Error(msg.msg || 'Failed to load the shop orders');
   }
-  return msg.obj;
+  const rows = msg.obj as Record<string, unknown>[];
+  return rows.flatMap((row) => {
+    const parsed = ShopOrderSchema.safeParse({
+      ...row,
+      price: Number(row.price ?? 0),
+      tgUserId: Number(row.tgUserId ?? 0),
+    });
+    return parsed.success ? [parsed.data] : [];
+  });
 }
 
-function planId(plan, index) {
-  const category = (plan.category ?? '').trim().toLowerCase().replace(/\s+/g, '-');
-  return `${category ? `${category}-` : ''}${plan.trafficGb}gb-${plan.days}d-${index}`;
+// The bot names a plan by its id, so a saved id must survive an edit; a new
+// plan gets one built from its category, traffic and days.
+function planStableId(plan: ShopPlan, index: number): string {
+  if (plan.id && plan.id.trim() !== '') {
+    return plan.id.trim();
+  }
+  const slug = (plan.category ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  const base = `${slug ? `${slug}-` : ''}${plan.trafficGb}gb-${plan.days}d`;
+  return `${base}-${index}`;
 }
 
-function statusColor(status) {
+function statusColor(status: string): string {
   if (status === 'approved') return 'green';
   if (status === 'rejected') return 'red';
   return 'gold';
+}
+
+function RequiredLabel({ text, required }: { text: string; required?: boolean }) {
+  return (
+    <>
+      {text}
+      {required && (
+        <span aria-hidden style={{ color: '#ff4d4f', marginInlineStart: 4 }}>
+          *
+        </span>
+      )}
+    </>
+  );
 }
 
 export default function ShopPage() {
@@ -99,100 +132,120 @@ export default function ShopPage() {
   const ordersQuery = useQuery({ queryKey: shopKeys.orders, queryFn: fetchOrders });
   const { data: inbounds = [] } = useInboundOptions();
 
-  const [draft, setDraft] = useState(null);
-  const config = draft ?? configQuery.data ?? {
-    enable: false,
-    cardNumber: '',
-    cardHolder: '',
-    inboundIds: [],
-    plans: [],
-  };
-  const orders = ordersQuery.data ?? [];
+  const saved = configQuery.data ?? emptyConfig;
+  const [draft, setDraft] = useState<ShopConfig | null>(null);
+  const config = draft ?? saved;
+
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
-  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
-  const onSave = useCallback(async values => {
+  const validation = useMemo(() => ShopConfigInputSchema.safeParse(config), [config]);
+
+  const errors = useMemo(() => {
+    const out: Record<string, string> = {};
+    if (validation.success) return out;
+    for (const issue of validation.error.issues) {
+      const key = issue.path.join('.');
+      if (out[key] === undefined) out[key] = t(issue.message);
+    }
+    return out;
+  }, [t, validation]);
+
+  const planErrors = useMemo(
+    () =>
+      Object.entries(errors)
+        .filter(([key]) => key.startsWith('plans'))
+        .map(([, value]) => value),
+    [errors],
+  );
+
+  const patch = useCallback(
+    (changes: Partial<ShopConfig>) => {
+      setDraft((prev) => ({ ...(prev ?? saved), ...changes }));
+    },
+    [saved],
+  );
+
+  const updatePlan = useCallback(
+    (index: number, changes: Partial<ShopPlan>) => {
+      setDraft((prev) => {
+        const base = prev ?? saved;
+        return {
+          ...base,
+          plans: base.plans.map((plan, i) => (i === index ? { ...plan, ...changes } : plan)),
+        };
+      });
+    },
+    [saved],
+  );
+
+  const addPlan = useCallback(() => {
+    setDraft((prev) => {
+      const base = prev ?? saved;
+      return { ...base, plans: [...base.plans, { ...emptyPlan }] };
+    });
+  }, [saved]);
+
+  const removePlan = useCallback(
+    (index: number) => {
+      setDraft((prev) => {
+        const base = prev ?? saved;
+        return { ...base, plans: base.plans.filter((_, i) => i !== index) };
+      });
+    },
+    [saved],
+  );
+
+  const onSave = useCallback(async () => {
+    if (!validation.success) {
+      messageApi.error(t('pages.shop.validation_error'));
+      return;
+    }
     setSaving(true);
     try {
-      // Validate with zod
-      const result = ShopConfigSchema.safeParse(values);
-      if (!result.success) {
-        const errors: Record<string, string> = {};
-        result.error.issues.forEach(issue => {
-          errors[issue.path.join('.')] = issue.message;
-        });
-        setFormErrors(errors);
-        messageApi.error(t('pages.shop.validation_error'));
-        return;
-      }
-
-      const payload = {
-        ...values,
-        plans: values.plans.map((plan, index) => ({ ...plan, id: planId(plan, index) })),
+      const payload: ShopConfig = {
+        ...validation.data,
+        cardNumber: validation.data.cardNumber.trim(),
+        cardHolder: validation.data.cardHolder.trim(),
+        plans: validation.data.plans.map((plan, index) => ({
+          ...plan,
+          category: (plan.category ?? '').trim(),
+          id: planStableId(plan, index),
+        })),
       };
       const msg = await HttpUtil.post('/panel/api/shop/config', payload, {
         silent: true,
-        'Content-Type': 'application/json',
+        headers: { 'Content-Type': 'application/json' },
       });
-      if (msg.success) {
-        messageApi.success(t('pages.shop.toasts.save'));
-        setDraft(null);
-        await queryClient.invalidateQueries({ queryKey: shopKeys.config });
-      } else {
+      if (!msg.success) {
         messageApi.error(msg.msg || t('somethingWentWrong'));
+        return;
       }
+      messageApi.success(msg.msg || t('pages.shop.toasts.save'));
+      setDraft(null);
+      await queryClient.invalidateQueries({ queryKey: shopKeys.config });
+    } catch (error) {
+      messageApi.error(error instanceof Error ? error.message : t('somethingWentWrong'));
     } finally {
       setSaving(false);
     }
-  }, [messageApi, queryClient, t]);
-
-  const validateForm = useCallback(values => {
-    const result = ShopConfigSchema.safeParse(values);
-    if (!result.success) {
-      const errors: Record<string, string> = {};
-      result.error.issues.forEach(issue => {
-        errors[issue.path.join('.')] = issue.message;
-      });
-      setFormErrors(errors);
-      return false;
-    }
-    setFormErrors({});
-    return true;
-  }, []);
-
-  const addPlan = useCallback(() => {
-    setDraft((prev) => ({
-      ...prev,
-      plans: [...prev.plans, { ...emptyPlan }],
-    }));
-  }, []);
-
-  const removePlan = useCallback(
-    index => {
-      setDraft((prev) => ({
-        ...prev,
-        plans: prev.plans.filter((_, i) => i !== index),
-      }));
-    },
-    [],
-  );
+  }, [messageApi, queryClient, t, validation]);
 
   const act = useCallback(
-    async (order, action) => {
+    async (order: ShopOrder, action: 'approve' | 'reject') => {
       setBusyId(order.id);
       try {
-        const msg = await HttpUtil.post(
-          `/panel/api/shop/orders/${order.id}/${action}`,
-          undefined,
-          { silent: true, 'Content-Type': 'application/json' } as const,
-        );
-        if (msg.success) {
-          messageApi.success(t(`pages.shop.toasts.${action}`));
-          await queryClient.invalidateQueries({ queryKey: shopKeys.orders });
-        } else {
+        const msg = await HttpUtil.post(`/panel/api/shop/orders/${order.id}/${action}`, undefined, {
+          silent: true,
+        });
+        if (!msg.success) {
           messageApi.error(msg.msg || t('somethingWentWrong'));
+          return;
         }
+        messageApi.success(msg.msg || t(`pages.shop.toasts.${action}`));
+        await queryClient.invalidateQueries({ queryKey: shopKeys.orders });
+      } catch (error) {
+        messageApi.error(error instanceof Error ? error.message : t('somethingWentWrong'));
       } finally {
         setBusyId(null);
       }
@@ -200,161 +253,179 @@ export default function ShopPage() {
     [messageApi, queryClient, t],
   );
 
-  const planColumns = useMemo(() => [
-    {
-      title: t('pages.shop.planCategory'),
-      dataIndex: 'category',
-      width: 180,
-      render: (_value, _record, index) => (
-        <Input
-          aria-label={t('pages.shop.planCategory')}
-          value={config.plans[index]?.category ?? ''}
-          onChange={(event) =>
-            setDraft((prev) => ({
-              ...prev,
-              plans: prev.plans.map(p =>
-                p.index === index ? { ...p, category: event.target.value } : p
-              ),
-            }))
+  const planColumns = useMemo<ColumnsType<ShopPlan>>(
+    () => [
+      {
+        title: t('pages.shop.planCategory'),
+        dataIndex: 'category',
+        width: 180,
+        render: (_value, _record, index) => (
+          <Input
+            aria-label={t('pages.shop.planCategory')}
+            value={config.plans[index]?.category ?? ''}
+            onChange={(event) => updatePlan(index, { category: event.target.value })}
           />
-        />
-      ),
-    },
-    {
-      title: t('pages.shop.planTraffic'),
-      dataIndex: 'trafficGb',
-      width: 140,
-      render: (_value, _record, index) => (
-        <InputNumber
-          aria-label={t('pages.shop.planTraffic')}
-          min={1}
-          style={{ width: '100%' }}
-          value={config.plans[index]?.trafficGb ?? 0}
-          onChange={(value =>
-            setDraft((prev) =>
-              prev.plans.map(p =>
-                p.index === index ? { ...p, trafficGb: Number(value ?? 0) } : p
-              ),
-            )
-          )}
-        />
-      ),
-    },
-    {
-      title: t('pages.shop.planDays'),
-      dataIndex: 'days',
-      width: 120,
-      render: (_value, _record, index) => (
-        <InputNumber
-          aria-label={t('pages.shop.planDays')}
-          min={1}
-          style={{ width: '100%' }}
-          value={config.plans[index]?.days ?? 0}
-          onChange={(value =>
-            setDraft((prev) =>
-              prev.plans.map(p =>
-                p.index === index ? { ...p, days: Number(value ?? 0) } : p
-              ),
-            )
-          )}
-        />
-      ),
-    },
-    {
-      title: t('pages.shop.planPrice'),
-      dataIndex: 'price',
-      width: 160,
-      render: (_value, _record, index) => (
-        <InputNumber
-          aria-label={t('pages.shop.planPrice')}
-          min={0}
-          style={{ width: '100%' }}
-          value={config.plans[index]?.price ?? 0}
-          onChange={(value =>
-            setDraft((prev) =>
-              prev.plans.map(p =>
-                p.index === index ? { ...p, price: Number(value ?? 0) } : p
-              ),
-            )
-          )}
-        />
-      ),
-    },
-    {
-      title: '',
-      width: 70,
-      render: (_value, _record, index) => (
-        <Button
-          danger
-          type="text"
-          icon={<DeleteOutlined aria-hidden />}
-          aria-label={t('pages.shop.removePlan')}
-          onClick={() => removePlan(index)}
-        />
-      ),
-    },
-  ], [config.plans, removePlan, t]);
+        ),
+      },
+      {
+        title: t('pages.shop.planTraffic'),
+        dataIndex: 'trafficGb',
+        width: 150,
+        render: (_value, _record, index) => {
+          const help = errors[`plans.${index}.trafficGb`];
+          return (
+            <InputNumber
+              aria-label={t('pages.shop.planTraffic')}
+              aria-invalid={Boolean(help)}
+              title={help}
+              status={help ? 'error' : undefined}
+              min={1}
+              style={{ width: '100%' }}
+              value={config.plans[index]?.trafficGb ?? 0}
+              onChange={(value) => {
+                updatePlan(index, { trafficGb: Number(value ?? 0) });
+              }}
+            />
+          );
+        },
+      },
+      {
+        title: t('pages.shop.planDays'),
+        dataIndex: 'days',
+        width: 130,
+        render: (_value, _record, index) => {
+          const help = errors[`plans.${index}.days`];
+          return (
+            <InputNumber
+              aria-label={t('pages.shop.planDays')}
+              aria-invalid={Boolean(help)}
+              title={help}
+              status={help ? 'error' : undefined}
+              min={1}
+              style={{ width: '100%' }}
+              value={config.plans[index]?.days ?? 0}
+              onChange={(value) => {
+                updatePlan(index, { days: Number(value ?? 0) });
+              }}
+            />
+          );
+        },
+      },
+      {
+        title: t('pages.shop.planPrice'),
+        dataIndex: 'price',
+        width: 170,
+        render: (_value, _record, index) => {
+          const help = errors[`plans.${index}.price`];
+          return (
+            <InputNumber
+              aria-label={t('pages.shop.planPrice')}
+              aria-invalid={Boolean(help)}
+              title={help}
+              status={help ? 'error' : undefined}
+              min={0}
+              style={{ width: '100%' }}
+              value={config.plans[index]?.price ?? 0}
+              onChange={(value) => {
+                updatePlan(index, { price: Number(value ?? 0) });
+              }}
+            />
+          );
+        },
+      },
+      {
+        title: '',
+        width: 70,
+        render: (_value, _record, index) => (
+          <Button
+            danger
+            type="text"
+            icon={<DeleteOutlined aria-hidden />}
+            aria-label={t('pages.shop.removePlan')}
+            onClick={() => {
+              removePlan(index);
+            }}
+          />
+        ),
+      },
+    ],
+    [config.plans, errors, removePlan, t, updatePlan],
+  );
 
-  const orderColumns = useMemo(() => [
-    { title: t('pages.shop.orderId'), dataIndex: 'id', width: 80 },
-    { title: t('pages.shop.orderUser'), dataIndex: 'tgUserId', width: 150 },
-    { title: t('pages.shop.orderPlan'), dataIndex: 'planTitle', width: 140 },
-    { title: t('pages.shop.orderPrice'), dataIndex: 'price', width: 130 },
-    {
-      title: t('pages.shop.orderEmail'),
-      dataIndex: 'email',
-      render: value => (value || '-'),
-    },
-    {
-      title: t('pages.shop.orderDate'),
-      dataIndex: 'createdAt',
-      width: 180,
-      render: value => (value ? new Date(value).toLocaleString() : '-'),
-    },
-    {
-      title: t('pages.shop.orderStatus'),
-      dataIndex: 'status',
-      width: 150,
-      render: value => {
-        const color = statusColor(value);
-        return (
-          <Tag color={color}>
+  const orderColumns = useMemo<ColumnsType<ShopOrder>>(
+    () => [
+      { title: t('pages.shop.orderId'), dataIndex: 'id', width: 80 },
+      { title: t('pages.shop.orderUser'), dataIndex: 'tgUserId', width: 150 },
+      {
+        title: t('pages.shop.orderPlan'),
+        dataIndex: 'planTitle',
+        width: 140,
+        render: (value: string | undefined) => value || '-',
+      },
+      { title: t('pages.shop.orderPrice'), dataIndex: 'price', width: 130 },
+      {
+        title: t('pages.shop.orderEmail'),
+        dataIndex: 'email',
+        render: (value: string | undefined) => value || '-',
+      },
+      {
+        title: t('pages.shop.orderDate'),
+        dataIndex: 'createdAt',
+        width: 180,
+        render: (value: number | undefined) => (value ? new Date(value).toLocaleString() : '-'),
+      },
+      {
+        title: t('pages.shop.orderStatus'),
+        dataIndex: 'status',
+        width: 150,
+        render: (value: string) => (
+          <Tag color={statusColor(value)}>
             {t(`pages.shop.status${value.charAt(0).toUpperCase()}${value.slice(1)}`, {
               defaultValue: value,
             })}
           </Tag>
-        );
+        ),
       },
-    },
-    {
-      title: '',
-      width: 240,
-      render: (_value, record) =>
-        record.status === 'pending' ? (
-          <Space size="small">
-            <Button
-              type="primary"
-              size="small"
-              loading={busyId === record.id}
-              onClick={() => act(record, 'approve')}
-            >
-              {t('pages.shop.approve')}
-            </Button>
-            <Popconfirm
-              title={t('pages.shop.reject')}
-              okText={t('pages.shop.reject')}
-              cancelText={t('cancel')}
-              okButtonProps={{ danger: true }}
-              onConfirm={() => act(record, 'reject')}
-            >
-              <Button danger size="small" disabled={busyId === record.id}>
-                {t('pages.shop.reject')}
+      {
+        title: '',
+        width: 240,
+        render: (_value, record) =>
+          record.status === 'pending' ? (
+            <Space size="small">
+              <Button
+                type="primary"
+                size="small"
+                loading={busyId === record.id}
+                onClick={() => void act(record, 'approve')}
+              >
+                {t('pages.shop.approve')}
               </Button>
-            </Popconfirm>
-          </Space>
-        ) : null,
-    ),
-  ], [act, busyId, t]);
+              <Popconfirm
+                title={t('pages.shop.reject')}
+                okText={t('pages.shop.reject')}
+                cancelText={t('cancel')}
+                okButtonProps={{ danger: true }}
+                onConfirm={() => void act(record, 'reject')}
+              >
+                <Button danger size="small" disabled={busyId === record.id}>
+                  {t('pages.shop.reject')}
+                </Button>
+              </Popconfirm>
+            </Space>
+          ) : null,
+      },
+    ],
+    [act, busyId, t],
+  );
+
+  const inboundOptions = useMemo(
+    () =>
+      inbounds.map((inbound) => ({
+        value: inbound.id,
+        label: `${inbound.remark || `#${inbound.id}`} · ${inbound.protocol}:${inbound.port}`,
+      })),
+    [inbounds],
+  );
 
   const pageClass = useMemo(() => {
     const classes = ['settings-page'];
@@ -363,13 +434,16 @@ export default function ShopPage() {
     return classes.join(' ');
   }, [isDark, isUltra]);
 
-  const inboundOptions = useMemo(
-    () =>
-      inbounds.map(inbound => ({
-        value: inbound.id,
-        label: `${inbound.remark || `#${inbound.id}`} · ${inbound.protocol}:${inbound.port}`,
-      })),
-    [inbounds],
+  const saveDisabled = saving || !validation.success;
+
+  const errorText = useCallback(
+    (key: string) =>
+      errors[key] ? (
+        <Typography.Text type="danger" role="alert">
+          {errors[key]}
+        </Typography.Text>
+      ) : undefined,
+    [errors],
   );
 
   return (
@@ -397,7 +471,7 @@ export default function ShopPage() {
                     <Button
                       type="primary"
                       loading={configQuery.isFetching}
-                      onClick={() => configQuery.refetch()}
+                      onClick={() => void configQuery.refetch()}
                     >
                       {t('refresh')}
                     </Button>
@@ -412,93 +486,110 @@ export default function ShopPage() {
                       </Typography.Title>
                       <Alert type="info" showIcon title={t('pages.shop.desc')} />
                       <Form
- layout="vertical"
-        style={{ marginTop: 16 }}
-        onFinish={onSave}
-        initialValues={config}
-      >
+                        layout="vertical"
+                        style={{ marginTop: 16 }}
+                        onFinish={() => void onSave()}
+                      >
                         <Row gutter={[16, 0]}>
                           <Col xs={24} md={6}>
-                            <Form.Item
-                              label={t('pages.shop.enable')}
-                              htmlFor="shop-enable"
-                              rules={[{ required: true, message: t('pages.shop.enable_required') }]}
-                            >
+                            <Form.Item label={t('pages.shop.enable')} htmlFor="shop-enable">
                               <Switch
                                 id="shop-enable"
                                 checked={config.enable}
-                                onChange=(checked => setDraft((prev) => ({ ...prev, enable: checked })))
+                                onChange={(checked) => patch({ enable: checked })}
                               />
                             </Form.Item>
                           </Col>
                           <Col xs={24} md={9}>
                             <Form.Item
-                              label={t('pages.shop.cardNumber')}
+                              label={
+                                <RequiredLabel
+                                  text={t('pages.shop.cardNumber')}
+                                  required={config.enable}
+                                />
+                              }
                               htmlFor="shop-card-number"
-                              rules={[{ required: true, message: t('pages.shop.cardNumber_required') }]}
+                              validateStatus={errors.cardNumber ? 'error' : undefined}
+                              help={errorText('cardNumber')}
                             >
                               <Input
                                 id="shop-card-number"
+                                aria-required={config.enable}
+                                aria-invalid={Boolean(errors.cardNumber)}
                                 value={config.cardNumber}
-                                onChange=(event =>
-                                  setDraft((prev) => ({ ...prev, cardNumber: event.target.value }))
-                                )
+                                onChange={(event) => patch({ cardNumber: event.target.value })}
                               />
                             </Form.Item>
                           </Col>
                           <Col xs={24} md={9}>
                             <Form.Item
-                              label={t('pages.shop.cardHolder')}
+                              label={
+                                <RequiredLabel
+                                  text={t('pages.shop.cardHolder')}
+                                  required={config.enable}
+                                />
+                              }
                               htmlFor="shop-card-holder"
-                              rules={[{ required: true, message: t('pages.shop.cardHolder_required') }]}
+                              validateStatus={errors.cardHolder ? 'error' : undefined}
+                              help={errorText('cardHolder')}
                             >
                               <Input
                                 id="shop-card-holder"
+                                aria-required={config.enable}
+                                aria-invalid={Boolean(errors.cardHolder)}
                                 value={config.cardHolder}
-                                onChange=(event =>
-                                  setDraft((prev) => ({ ...prev, cardHolder: event.target.value }))
-                                )
+                                onChange={(event) => patch({ cardHolder: event.target.value })}
                               />
                             </Form.Item>
                           </Col>
                           <Col xs={24} md={12}>
                             <Form.Item
-                              label={t('pages.shop.inbound')}
+                              label={
+                                <RequiredLabel
+                                  text={t('pages.shop.inbound')}
+                                  required={config.enable}
+                                />
+                              }
                               htmlFor="shop-inbound"
-                              help={t('pages.shop.inboundHint')}
+                              validateStatus={errors.inboundIds ? 'error' : undefined}
+                              help={errors.inboundIds ?? t('pages.shop.inboundHint')}
                             >
                               <Select
                                 id="shop-inbound"
                                 mode="multiple"
                                 showSearch
                                 aria-label={t('pages.shop.inbound')}
+                                aria-invalid={Boolean(errors.inboundIds)}
                                 optionFilterProp="label"
                                 tagRender={selectTagRender}
                                 value={config.inboundIds}
                                 options={inboundOptions}
-                                onChange=(value =>
-                                  setDraft((prev) => ({ ...prev, inboundIds: value }))
-                                )
+                                onChange={(value: number[]) => patch({ inboundIds: value })}
                               />
                             </Form.Item>
                           </Col>
                         </Row>
-                        {Object.keys(formErrors).length > 0 && (
-                          <div style={{ color: 'red', marginTop: 8 }}>
-            {t('pages.shop.validation_error')}
-          </div>
-                        )}
                         <Row gutter={[16, 0]}>
-                          <Col xs={24} md={12} style={{ textAlign: 'right' }}>
-                            <Button
-                              type="primary"
-                              icon={<SaveOutlined aria-hidden />}
-                              loading={saving}
-                              disabled={!saving && Object.keys(formErrors).length > 0}
-                              onClick={() => onSave(draft ?? config)}
-                            >
-                              {t('pages.shop.save')}
-                            </Button>
+                          <Col span={24} style={{ textAlign: 'right' }}>
+                            <Space>
+                              <Button
+                                onClick={() => {
+                                  setDraft(null);
+                                }}
+                                disabled={saving || draft === null}
+                              >
+                                {t('pages.shop.reset')}
+                              </Button>
+                              <Button
+                                type="primary"
+                                htmlType="submit"
+                                icon={<SaveOutlined aria-hidden />}
+                                loading={saving}
+                                disabled={saveDisabled}
+                              >
+                                {t('pages.shop.save')}
+                              </Button>
+                            </Space>
                           </Col>
                         </Row>
                       </Form>
@@ -518,7 +609,8 @@ export default function ShopPage() {
                             type="primary"
                             icon={<SaveOutlined aria-hidden />}
                             loading={saving}
-                            onClick={() => onSave(draft ?? config)}
+                            disabled={saveDisabled}
+                            onClick={() => void onSave()}
                           >
                             {t('pages.shop.save')}
                           </Button>
@@ -532,7 +624,26 @@ export default function ShopPage() {
                         pagination={false}
                         size="small"
                         scroll={{ x: 700 }}
+                        locale={{ emptyText: t('pages.shop.noPlans') }}
                       />
+                      {errors.plans && (
+                        <Typography.Text
+                          type="danger"
+                          role="alert"
+                          style={{ display: 'block', marginTop: 8 }}
+                        >
+                          {errors.plans}
+                        </Typography.Text>
+                      )}
+                      {planErrors.length > 0 && !errors.plans && (
+                        <Typography.Text
+                          type="danger"
+                          role="alert"
+                          style={{ display: 'block', marginTop: 8 }}
+                        >
+                          {t('pages.shop.planErrors')}
+                        </Typography.Text>
+                      )}
                     </Card>
                   </Col>
 
@@ -544,23 +655,34 @@ export default function ShopPage() {
                         <Button
                           icon={<ReloadOutlined aria-hidden />}
                           loading={ordersQuery.isFetching}
-                          onClick={() =>
-                            void queryClient.invalidateQueries({ queryKey: shopKeys.orders })
-                          }
+                          onClick={() => {
+                            void queryClient.invalidateQueries({ queryKey: shopKeys.orders });
+                          }}
                         >
                           {t('pages.shop.refresh')}
                         </Button>
                       }
                     >
-                      <Table<ShopOrder>
-                        rowKey="id"
-                        columns={orderColumns}
-                        dataSource={orders}
-                        size="small"
-                        pagination={{ pageSize: 10 }}
-                        scroll={{ x: 900 }}
-                        locale={{ emptyText: t('pages.shop.noOrders') }}
-                      />
+                      {ordersQuery.isError ? (
+                        <Alert
+                          type="error"
+                          showIcon
+                          title={
+                            ordersQuery.error instanceof Error
+                              ? ordersQuery.error.message
+                              : t('somethingWentWrong')
+                          }
+                        />
+                      ) : (
+                        <Table<ShopOrder>
+                          rowKey="id"
+                          columns={orderColumns}
+                          dataSource={ordersQuery.data ?? []}
+                          size="small"
+                          pagination={{ pageSize: 10 }}
+                          locale={{ emptyText: t('pages.shop.noOrders') }}
+                        />
+                      )}
                     </Card>
                   </Col>
                 </Row>
