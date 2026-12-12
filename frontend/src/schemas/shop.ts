@@ -28,3 +28,21 @@ export const ShopConfigResponseSchema = ShopConfigSchema.extend({
   inboundIds: z.array(z.number()).default([]),
   plans: z.array(ShopPlanSchema).default([]),
 });
+
+export const ShopOrderSchema = z.object({
+  id: z.number().int(),
+  tgUserId: z.number().int(),
+  planId: z.string(),
+  planTitle: z.string(),
+  trafficGb: z.number().int(),
+  days: z.number().int(),
+  price: z.number().int(),
+  inboundId: z.number().int(),
+  inboundIds: z.string(),
+  status: z.enum(['pending', 'approved', 'rejected']),
+  email: z.string(),
+  createdAt: z.number().int(),
+  updatedAt: z.number().int(),
+});
+
+export type ShopOrder = z.infer<typeof ShopOrderSchema>;

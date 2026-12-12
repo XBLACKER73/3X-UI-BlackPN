@@ -33,18 +33,11 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useInboundOptions } from '@/api/queries/useInboundOptions';
 import { selectTagRender } from '@/components/form/SelectTag';
-import { ShopConfigSchema, ShopPlanSchema } from '@/schemas/shop';
-import type { ShopConfigInput } from '@/schemas/shop';
+import { ShopConfigResponseSchema, ShopConfigSchema, ShopOrderSchema } from '@/schemas/shop';
+import type { ShopConfigInput, ShopOrder, ShopPlan } from '@/schemas/shop';
 import AppSidebar from '@/layouts/AppSidebar';
 
-interface ShopPlanForm {
-  category?: string;
-  trafficGb: number;
-  days: number;
-  price: number;
-}
-
-const emptyPlan: ShopPlanForm = { trafficGb: 30, days: 30, price: 100000 };
+const emptyPlan: ShopPlan = { trafficGb: 30, days: 30, price: 100000 };
 const emptyShopConfig: ShopConfigInput = {
   enable: false,
   cardNumber: '',
@@ -59,33 +52,29 @@ const shopKeys = {
 };
 
 async function fetchConfig() {
-  const msg = await HttpUtil.get('/panel/api/shop/config', undefined, { silent: true });
-  if (!msg.success || !msg.obj) {
+  const msg = await HttpUtil.get<unknown>('/panel/api/shop/config', undefined, { silent: true });
+  if (!msg.success || msg.obj == null) {
     throw new Error(msg.msg || 'Failed to load the shop settings');
   }
-  return ShopConfigSchema.parse({
-    ...msg.obj,
-    inboundIds: msg.obj.inboundIds ?? [],
-    plans: msg.obj.plans ?? [],
-  });
+  return ShopConfigResponseSchema.parse(msg.obj);
 }
 
 async function fetchOrders() {
-  const msg = await HttpUtil.get('/panel/api/shop/orders', undefined, {
+  const msg = await HttpUtil.get<unknown>('/panel/api/shop/orders', undefined, {
     silent: true,
   });
   if (!msg.success || !Array.isArray(msg.obj)) {
     throw new Error(msg.msg || 'Failed to load the shop orders');
   }
-  return msg.obj;
+  return ShopOrderSchema.array().parse(msg.obj);
 }
 
-function planId(plan, index) {
+function planId(plan: ShopPlan, index: number) {
   const category = (plan.category ?? '').trim().toLowerCase().replace(/\s+/g, '-');
   return `${category ? `${category}-` : ''}${plan.trafficGb}gb-${plan.days}d-${index}`;
 }
 
-function statusColor(status) {
+function statusColor(status: ShopOrder['status']) {
   if (status === 'approved') return 'green';
   if (status === 'rejected') return 'red';
   return 'gold';
@@ -115,7 +104,7 @@ export default function ShopPage() {
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   const onSave = useCallback(
-    async (values) => {
+    async (values: ShopConfigInput) => {
       setSaving(true);
       try {
         // Validate with zod
@@ -131,15 +120,16 @@ export default function ShopPage() {
         }
 
         const payload = {
-          ...values,
-          plans: values.plans.map((plan, index) => ({ ...plan, id: planId(plan, index) })),
+          ...result.data,
+          plans: result.data.plans.map((plan, index) => ({ ...plan, id: planId(plan, index) })),
         };
         const msg = await HttpUtil.post('/panel/api/shop/config', payload, {
           silent: true,
-          'Content-Type': 'application/json',
+          headers: { 'Content-Type': 'application/json' },
         });
         if (msg.success) {
           messageApi.success(t('pages.shop.toasts.save'));
+          setFormErrors({});
           setDraft(null);
           await queryClient.invalidateQueries({ queryKey: shopKeys.config });
         } else {
@@ -152,20 +142,6 @@ export default function ShopPage() {
     [messageApi, queryClient, t],
   );
 
-  const validateForm = useCallback((values) => {
-    const result = ShopConfigSchema.safeParse(values);
-    if (!result.success) {
-      const errors: Record<string, string> = {};
-      result.error.issues.forEach((issue) => {
-        errors[issue.path.join('.')] = issue.message;
-      });
-      setFormErrors(errors);
-      return false;
-    }
-    setFormErrors({});
-    return true;
-  }, []);
-
   const addPlan = useCallback(() => {
     setDraft((prev) => ({
       ...(prev ?? config),
@@ -174,7 +150,7 @@ export default function ShopPage() {
   }, [config]);
 
   const removePlan = useCallback(
-    (index) => {
+    (index: number) => {
       setDraft((prev) => ({
         ...(prev ?? config),
         plans: (prev ?? config).plans.filter((_, i) => i !== index),
@@ -184,13 +160,13 @@ export default function ShopPage() {
   );
 
   const act = useCallback(
-    async (order, action) => {
+    async (order: ShopOrder, action: 'approve' | 'reject') => {
       setBusyId(order.id);
       try {
         const msg = await HttpUtil.post(`/panel/api/shop/orders/${order.id}/${action}`, undefined, {
           silent: true,
-          'Content-Type': 'application/json',
-        } as const);
+          headers: { 'Content-Type': 'application/json' },
+        });
         if (msg.success) {
           messageApi.success(t(`pages.shop.toasts.${action}`));
           await queryClient.invalidateQueries({ queryKey: shopKeys.orders });
@@ -204,7 +180,7 @@ export default function ShopPage() {
     [messageApi, queryClient, t],
   );
 
-  const planColumns = useMemo(
+  const planColumns = useMemo<ColumnsType<ShopPlan>>(
     () => [
       {
         title: t('pages.shop.planCategory'),
@@ -317,7 +293,7 @@ export default function ShopPage() {
     [config, removePlan, t],
   );
 
-  const orderColumns = useMemo(
+  const orderColumns = useMemo<ColumnsType<ShopOrder>>(
     () => [
       { title: t('pages.shop.orderId'), dataIndex: 'id', width: 80 },
       { title: t('pages.shop.orderUser'), dataIndex: 'tgUserId', width: 150 },
@@ -537,7 +513,7 @@ export default function ShopPage() {
                               type="primary"
                               icon={<SaveOutlined aria-hidden />}
                               loading={saving}
-                              disabled={!saving && Object.keys(formErrors).length > 0}
+                              disabled={saving}
                               onClick={() => onSave(draft ?? config)}
                             >
                               {t('pages.shop.save')}
