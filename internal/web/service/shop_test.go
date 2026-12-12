@@ -10,6 +10,18 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 )
 
+func TestShopGetConfigReturnsEmptyInboundIDsWithoutStoredConfig(t *testing.T) {
+	dbtest.InitDB(t, filepath.Join(t.TempDir(), "x-ui.db"))
+
+	cfg, err := (&ShopService{}).GetConfig()
+	if err != nil {
+		t.Fatalf("get config: %v", err)
+	}
+	if cfg.InboundIds == nil || len(cfg.InboundIds) != 0 {
+		t.Fatalf("inboundIds = %#v, want an empty array", cfg.InboundIds)
+	}
+}
+
 func TestShopGetConfigNormalizesNullInboundIDs(t *testing.T) {
 	dbtest.InitDB(t, filepath.Join(t.TempDir(), "x-ui.db"))
 	if err := database.GetDB().Create(&model.ShopConfig{Id: shopConfigRowID, InboundIds: "null"}).Error; err != nil {
