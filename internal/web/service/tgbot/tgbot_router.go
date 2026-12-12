@@ -133,12 +133,14 @@ func (t *Tgbot) OnReceive() {
 			// Use goroutine with worker pool for concurrent command processing
 			go runBotHandler(func() {
 				userStateMgr.clear(messageActor(message))
-				if isAdmin, ok := t.gateCommand(&message); ok {
+				isAdmin, ok := t.gateCommand(&message)
+				if ok {
 					t.answerCommand(&message, message.Chat.ID, isAdmin)
 				}
-				// The command is litter next to the screen it opens: the bot's answer
-				// is worth keeping. Commands for another bot never reach here.
-				t.deleteIncoming(&message)
+				command, _, _ := tu.ParseCommand(message.Text)
+				if !(command == "start" && !isAdmin) {
+					t.deleteIncoming(&message)
+				}
 			})
 			return nil
 		}, th.AnyCommand())
