@@ -45,6 +45,13 @@ interface ShopPlanForm {
 }
 
 const emptyPlan: ShopPlanForm = { trafficGb: 30, days: 30, price: 100000 };
+const emptyShopConfig: ShopConfigInput = {
+  enable: false,
+  cardNumber: '',
+  cardHolder: '',
+  inboundIds: [],
+  plans: [],
+};
 
 const shopKeys = {
   config: ['shop', 'config'] as const,
@@ -101,58 +108,55 @@ export default function ShopPage() {
   const { data: inbounds = [] } = useInboundOptions();
 
   const [draft, setDraft] = useState<ShopConfigInput | null>(null);
-  const config = draft ?? configQuery.data ?? {
-    enable: false,
-    cardNumber: '',
-    cardHolder: '',
-    inboundIds: [],
-    plans: [],
-  };
+  const config = draft ?? configQuery.data ?? emptyShopConfig;
   const orders = ordersQuery.data ?? [];
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
-  const onSave = useCallback(async values => {
-    setSaving(true);
-    try {
-      // Validate with zod
-      const result = ShopConfigSchema.safeParse(values);
-      if (!result.success) {
-        const errors: Record<string, string> = {};
-        result.error.issues.forEach(issue => {
-          errors[issue.path.join('.')] = issue.message;
+  const onSave = useCallback(
+    async (values) => {
+      setSaving(true);
+      try {
+        // Validate with zod
+        const result = ShopConfigSchema.safeParse(values);
+        if (!result.success) {
+          const errors: Record<string, string> = {};
+          result.error.issues.forEach((issue) => {
+            errors[issue.path.join('.')] = issue.message;
+          });
+          setFormErrors(errors);
+          messageApi.error(t('pages.shop.validation_error'));
+          return;
+        }
+
+        const payload = {
+          ...values,
+          plans: values.plans.map((plan, index) => ({ ...plan, id: planId(plan, index) })),
+        };
+        const msg = await HttpUtil.post('/panel/api/shop/config', payload, {
+          silent: true,
+          'Content-Type': 'application/json',
         });
-        setFormErrors(errors);
-        messageApi.error(t('pages.shop.validation_error'));
-        return;
+        if (msg.success) {
+          messageApi.success(t('pages.shop.toasts.save'));
+          setDraft(null);
+          await queryClient.invalidateQueries({ queryKey: shopKeys.config });
+        } else {
+          messageApi.error(msg.msg || t('somethingWentWrong'));
+        }
+      } finally {
+        setSaving(false);
       }
+    },
+    [messageApi, queryClient, t],
+  );
 
-      const payload = {
-        ...values,
-        plans: values.plans.map((plan, index) => ({ ...plan, id: planId(plan, index) })),
-      };
-      const msg = await HttpUtil.post('/panel/api/shop/config', payload, {
-        silent: true,
-        'Content-Type': 'application/json',
-      });
-      if (msg.success) {
-        messageApi.success(t('pages.shop.toasts.save'));
-        setDraft(null);
-        await queryClient.invalidateQueries({ queryKey: shopKeys.config });
-      } else {
-        messageApi.error(msg.msg || t('somethingWentWrong'));
-      }
-    } finally {
-      setSaving(false);
-    }
-  }, [messageApi, queryClient, t]);
-
-  const validateForm = useCallback(values => {
+  const validateForm = useCallback((values) => {
     const result = ShopConfigSchema.safeParse(values);
     if (!result.success) {
       const errors: Record<string, string> = {};
-      result.error.issues.forEach(issue => {
+      result.error.issues.forEach((issue) => {
         errors[issue.path.join('.')] = issue.message;
       });
       setFormErrors(errors);
@@ -170,7 +174,7 @@ export default function ShopPage() {
   }, [config]);
 
   const removePlan = useCallback(
-    index => {
+    (index) => {
       setDraft((prev) => ({
         ...(prev ?? config),
         plans: (prev ?? config).plans.filter((_, i) => i !== index),
@@ -183,11 +187,10 @@ export default function ShopPage() {
     async (order, action) => {
       setBusyId(order.id);
       try {
-        const msg = await HttpUtil.post(
-          `/panel/api/shop/orders/${order.id}/${action}`,
-          undefined,
-          { silent: true, 'Content-Type': 'application/json' } as const,
-        );
+        const msg = await HttpUtil.post(`/panel/api/shop/orders/${order.id}/${action}`, undefined, {
+          silent: true,
+          'Content-Type': 'application/json',
+        } as const);
         if (msg.success) {
           messageApi.success(t(`pages.shop.toasts.${action}`));
           await queryClient.invalidateQueries({ queryKey: shopKeys.orders });
@@ -201,175 +204,182 @@ export default function ShopPage() {
     [messageApi, queryClient, t],
   );
 
-  const planColumns = useMemo(() => [
-    {
-      title: t('pages.shop.planCategory'),
-      dataIndex: 'category',
-      width: 180,
-      render: (_value, _record, index) => (
-        <Input
-          aria-label={t('pages.shop.planCategory')}
-          value={config.plans[index]?.category ?? ''}
-          onChange={(event) =>
-            setDraft((prev) => {
-              const base = prev ?? config;
-              return {
-                ...base,
-                plans: base.plans.map((p, i) =>
-                  i === index ? { ...p, category: event.target.value } : p
-                ),
-              };
-            })}
-        />
-      ),
-    },
-    {
-      title: t('pages.shop.planTraffic'),
-      dataIndex: 'trafficGb',
-      width: 140,
-      render: (_value, _record, index) => (
-        <InputNumber
-          aria-label={t('pages.shop.planTraffic')}
-          min={1}
-          style={{ width: '100%' }}
-          value={config.plans[index]?.trafficGb ?? 0}
-          onChange={(value) =>
-            setDraft((prev) => {
-              const base = prev ?? config;
-              return {
-                ...base,
-                plans: base.plans.map((p, i) =>
-                  i === index ? { ...p, trafficGb: Number(value ?? 0) } : p
-                ),
-              };
-            })
-          }
-        />
-      ),
-    },
-    {
-      title: t('pages.shop.planDays'),
-      dataIndex: 'days',
-      width: 120,
-      render: (_value, _record, index) => (
-        <InputNumber
-          aria-label={t('pages.shop.planDays')}
-          min={1}
-          style={{ width: '100%' }}
-          value={config.plans[index]?.days ?? 0}
-          onChange={(value) =>
-            setDraft((prev) => {
-              const base = prev ?? config;
-              return {
-                ...base,
-                plans: base.plans.map((p, i) =>
-                  i === index ? { ...p, days: Number(value ?? 0) } : p
-                ),
-              };
-            })
-          }
-        />
-      ),
-    },
-    {
-      title: t('pages.shop.planPrice'),
-      dataIndex: 'price',
-      width: 160,
-      render: (_value, _record, index) => (
-        <InputNumber
-          aria-label={t('pages.shop.planPrice')}
-          min={0}
-          style={{ width: '100%' }}
-          value={config.plans[index]?.price ?? 0}
-          onChange={(value) =>
-            setDraft((prev) => {
-              const base = prev ?? config;
-              return {
-                ...base,
-                plans: base.plans.map((p, i) =>
-                  i === index ? { ...p, price: Number(value ?? 0) } : p
-                ),
-              };
-            })
-          }
-        />
-      ),
-    },
-    {
-      title: '',
-      width: 70,
-      render: (_value, _record, index) => (
-        <Button
-          danger
-          type="text"
-          icon={<DeleteOutlined aria-hidden />}
-          aria-label={t('pages.shop.removePlan')}
-          onClick={() => removePlan(index)}
-        />
-      ),
-    },
-  ], [config.plans, removePlan, t]);
-
-  const orderColumns = useMemo(() => [
-    { title: t('pages.shop.orderId'), dataIndex: 'id', width: 80 },
-    { title: t('pages.shop.orderUser'), dataIndex: 'tgUserId', width: 150 },
-    { title: t('pages.shop.orderPlan'), dataIndex: 'planTitle', width: 140 },
-    { title: t('pages.shop.orderPrice'), dataIndex: 'price', width: 130 },
-    {
-      title: t('pages.shop.orderEmail'),
-      dataIndex: 'email',
-      render: value => (value || '-'),
-    },
-    {
-      title: t('pages.shop.orderDate'),
-      dataIndex: 'createdAt',
-      width: 180,
-      render: value => (value ? new Date(value).toLocaleString() : '-'),
-    },
-    {
-      title: t('pages.shop.orderStatus'),
-      dataIndex: 'status',
-      width: 150,
-      render: value => {
-        const color = statusColor(value);
-        return (
-          <Tag color={color}>
-            {t(`pages.shop.status${value.charAt(0).toUpperCase()}${value.slice(1)}`, {
-              defaultValue: value,
-            })}
-          </Tag>
-        );
+  const planColumns = useMemo(
+    () => [
+      {
+        title: t('pages.shop.planCategory'),
+        dataIndex: 'category',
+        width: 180,
+        render: (_value, _record, index) => (
+          <Input
+            aria-label={t('pages.shop.planCategory')}
+            value={config.plans[index]?.category ?? ''}
+            onChange={(event) =>
+              setDraft((prev) => {
+                const base = prev ?? config;
+                return {
+                  ...base,
+                  plans: base.plans.map((p, i) =>
+                    i === index ? { ...p, category: event.target.value } : p,
+                  ),
+                };
+              })
+            }
+          />
+        ),
       },
-    },
-    {
-      title: '',
-      width: 240,
-      render: (_value, record) =>
-        record.status === 'pending' ? (
-          <Space size="small">
-            <Button
-              type="primary"
-              size="small"
-              loading={busyId === record.id}
-              onClick={() => act(record, 'approve')}
-            >
-              {t('pages.shop.approve')}
-            </Button>
-            <Popconfirm
-              title={t('pages.shop.reject')}
-              okText={t('pages.shop.reject')}
-              cancelText={t('cancel')}
-              okButtonProps={{ danger: true }}
-              onConfirm={() => act(record, 'reject')}
-            >
-              <Button danger size="small" disabled={busyId === record.id}>
-                {t('pages.shop.reject')}
+      {
+        title: t('pages.shop.planTraffic'),
+        dataIndex: 'trafficGb',
+        width: 140,
+        render: (_value, _record, index) => (
+          <InputNumber
+            aria-label={t('pages.shop.planTraffic')}
+            min={1}
+            style={{ width: '100%' }}
+            value={config.plans[index]?.trafficGb ?? 0}
+            onChange={(value) =>
+              setDraft((prev) => {
+                const base = prev ?? config;
+                return {
+                  ...base,
+                  plans: base.plans.map((p, i) =>
+                    i === index ? { ...p, trafficGb: Number(value ?? 0) } : p,
+                  ),
+                };
+              })
+            }
+          />
+        ),
+      },
+      {
+        title: t('pages.shop.planDays'),
+        dataIndex: 'days',
+        width: 120,
+        render: (_value, _record, index) => (
+          <InputNumber
+            aria-label={t('pages.shop.planDays')}
+            min={1}
+            style={{ width: '100%' }}
+            value={config.plans[index]?.days ?? 0}
+            onChange={(value) =>
+              setDraft((prev) => {
+                const base = prev ?? config;
+                return {
+                  ...base,
+                  plans: base.plans.map((p, i) =>
+                    i === index ? { ...p, days: Number(value ?? 0) } : p,
+                  ),
+                };
+              })
+            }
+          />
+        ),
+      },
+      {
+        title: t('pages.shop.planPrice'),
+        dataIndex: 'price',
+        width: 160,
+        render: (_value, _record, index) => (
+          <InputNumber
+            aria-label={t('pages.shop.planPrice')}
+            min={0}
+            style={{ width: '100%' }}
+            value={config.plans[index]?.price ?? 0}
+            onChange={(value) =>
+              setDraft((prev) => {
+                const base = prev ?? config;
+                return {
+                  ...base,
+                  plans: base.plans.map((p, i) =>
+                    i === index ? { ...p, price: Number(value ?? 0) } : p,
+                  ),
+                };
+              })
+            }
+          />
+        ),
+      },
+      {
+        title: '',
+        width: 70,
+        render: (_value, _record, index) => (
+          <Button
+            danger
+            type="text"
+            icon={<DeleteOutlined aria-hidden />}
+            aria-label={t('pages.shop.removePlan')}
+            onClick={() => removePlan(index)}
+          />
+        ),
+      },
+    ],
+    [config, removePlan, t],
+  );
+
+  const orderColumns = useMemo(
+    () => [
+      { title: t('pages.shop.orderId'), dataIndex: 'id', width: 80 },
+      { title: t('pages.shop.orderUser'), dataIndex: 'tgUserId', width: 150 },
+      { title: t('pages.shop.orderPlan'), dataIndex: 'planTitle', width: 140 },
+      { title: t('pages.shop.orderPrice'), dataIndex: 'price', width: 130 },
+      {
+        title: t('pages.shop.orderEmail'),
+        dataIndex: 'email',
+        render: (value) => value || '-',
+      },
+      {
+        title: t('pages.shop.orderDate'),
+        dataIndex: 'createdAt',
+        width: 180,
+        render: (value) => (value ? new Date(value).toLocaleString() : '-'),
+      },
+      {
+        title: t('pages.shop.orderStatus'),
+        dataIndex: 'status',
+        width: 150,
+        render: (value) => {
+          const color = statusColor(value);
+          return (
+            <Tag color={color}>
+              {t(`pages.shop.status${value.charAt(0).toUpperCase()}${value.slice(1)}`, {
+                defaultValue: value,
+              })}
+            </Tag>
+          );
+        },
+      },
+      {
+        title: '',
+        width: 240,
+        render: (_value, record) =>
+          record.status === 'pending' ? (
+            <Space size="small">
+              <Button
+                type="primary"
+                size="small"
+                loading={busyId === record.id}
+                onClick={() => act(record, 'approve')}
+              >
+                {t('pages.shop.approve')}
               </Button>
-            </Popconfirm>
-          </Space>
-        ) : null,
-    },
-  ], [act, busyId, t]);
+              <Popconfirm
+                title={t('pages.shop.reject')}
+                okText={t('pages.shop.reject')}
+                cancelText={t('cancel')}
+                okButtonProps={{ danger: true }}
+                onConfirm={() => act(record, 'reject')}
+              >
+                <Button danger size="small" disabled={busyId === record.id}>
+                  {t('pages.shop.reject')}
+                </Button>
+              </Popconfirm>
+            </Space>
+          ) : null,
+      },
+    ],
+    [act, busyId, t],
+  );
 
   const pageClass = useMemo(() => {
     const classes = ['settings-page'];
@@ -380,7 +390,7 @@ export default function ShopPage() {
 
   const inboundOptions = useMemo(
     () =>
-      inbounds.map(inbound => ({
+      inbounds.map((inbound) => ({
         value: inbound.id,
         label: `${inbound.remark || `#${inbound.id}`} · ${inbound.protocol}:${inbound.port}`,
       })),
@@ -427,11 +437,11 @@ export default function ShopPage() {
                       </Typography.Title>
                       <Alert type="info" showIcon title={t('pages.shop.desc')} />
                       <Form
- layout="vertical"
-        style={{ marginTop: 16 }}
-        onFinish={onSave}
-        initialValues={config}
-      >
+                        layout="vertical"
+                        style={{ marginTop: 16 }}
+                        onFinish={onSave}
+                        initialValues={config}
+                      >
                         <Row gutter={[16, 0]}>
                           <Col xs={24} md={6}>
                             <Form.Item
@@ -455,7 +465,9 @@ export default function ShopPage() {
                             <Form.Item
                               label={t('pages.shop.cardNumber')}
                               htmlFor="shop-card-number"
-                              rules={[{ required: true, message: t('pages.shop.cardNumber_required') }]}
+                              rules={[
+                                { required: true, message: t('pages.shop.cardNumber_required') },
+                              ]}
                             >
                               <Input
                                 id="shop-card-number"
@@ -473,7 +485,9 @@ export default function ShopPage() {
                             <Form.Item
                               label={t('pages.shop.cardHolder')}
                               htmlFor="shop-card-holder"
-                              rules={[{ required: true, message: t('pages.shop.cardHolder_required') }]}
+                              rules={[
+                                { required: true, message: t('pages.shop.cardHolder_required') },
+                              ]}
                             >
                               <Input
                                 id="shop-card-holder"
@@ -514,8 +528,8 @@ export default function ShopPage() {
                         </Row>
                         {Object.keys(formErrors).length > 0 && (
                           <div style={{ color: 'red', marginTop: 8 }}>
-            {t('pages.shop.validation_error')}
-          </div>
+                            {t('pages.shop.validation_error')}
+                          </div>
                         )}
                         <Row gutter={[16, 0]}>
                           <Col xs={24} md={12} style={{ textAlign: 'right' }}>

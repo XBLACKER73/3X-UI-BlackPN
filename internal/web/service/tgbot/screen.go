@@ -249,17 +249,8 @@ func (t *Tgbot) replaceScreen(chatID int64, sc *screen) int {
 		})
 	}
 	if err != nil {
-		logger.Warning("Failed to send a screen as photo, falling back to text:", err)
-		// A missing or rejected picture must never leave the user with no
-		// answer: send the same screen as a plain text message instead.
-		sent, err = liveBot().SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: tu.ID(chatID), MessageThreadID: adminTopic(chatID),
-			Text: sc.text, ParseMode: "HTML", ReplyMarkup: sc.markup,
-		})
-		if err != nil {
-			logger.Warning("Failed to send a screen:", err)
-			return 0
-		}
+		logger.Warning("Failed to send a screen:", err)
+		return 0
 	}
 	if hadPrev && prev.msgID != 0 && !t.deleteOwnMessage(chatID, prev.msgID) {
 		t.editMessageCallbackTgBot(chatID, prev.msgID, &telego.InlineKeyboardMarkup{

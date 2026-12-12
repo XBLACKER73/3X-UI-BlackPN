@@ -15,10 +15,10 @@ func TestShopOrderPendingBlocksASecondOrder(t *testing.T) {
 	svc := &ShopService{}
 	plan := DefaultShopPlans()[0]
 
-	if _, err := svc.CreateOrder(4242, plan, 1); err != nil {
+	if _, err := svc.CreateOrder(4242, plan, []int{1}); err != nil {
 		t.Fatalf("first order: %v", err)
 	}
-	if _, err := svc.CreateOrder(4242, plan, 1); !errors.Is(err, ErrShopOrderPending) {
+	if _, err := svc.CreateOrder(4242, plan, []int{1}); !errors.Is(err, ErrShopOrderPending) {
 		t.Fatalf("second order err = %v, want ErrShopOrderPending", err)
 	}
 }
@@ -29,7 +29,7 @@ func TestShopOrderIsClaimedOnce(t *testing.T) {
 	dbtest.InitDB(t, filepath.Join(t.TempDir(), "x-ui.db"))
 	svc := &ShopService{}
 
-	order, err := svc.CreateOrder(5252, DefaultShopPlans()[0], 1)
+	order, err := svc.CreateOrder(5252, DefaultShopPlans()[0], []int{1})
 	if err != nil {
 		t.Fatalf("create order: %v", err)
 	}
