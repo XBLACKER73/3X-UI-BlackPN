@@ -12,6 +12,7 @@ import {
   InputNumber,
   Layout,
   Popconfirm,
+  Result,
   Row,
   Select,
   Space,
@@ -29,7 +30,9 @@ import { HttpUtil } from '@/utils';
 import { setMessageInstance } from '@/utils/messageBus';
 import { useTheme } from '@/hooks/useTheme';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { usePageTitle } from '@/hooks/usePageTitle';
 import { useInboundOptions } from '@/api/queries/useInboundOptions';
+import { selectTagRender } from '@/components/form/SelectTag';
 import AppSidebar from '@/layouts/AppSidebar';
 
 interface ShopPlan {
@@ -44,7 +47,7 @@ interface ShopConfig {
   enable: boolean;
   cardNumber: string;
   cardHolder: string;
-  inboundId: number;
+  inboundIds: number[];
   plans: ShopPlan[];
 }
 
@@ -62,9 +65,11 @@ const emptyConfig: ShopConfig = {
   enable: false,
   cardNumber: '',
   cardHolder: '',
-  inboundId: 0,
+  inboundIds: [],
   plans: [],
 };
+
+const JSON_HEADERS = { headers: { 'Content-Type': 'application/json' } } as const;
 
 const shopKeys = {
   config: ['shop', 'config'] as const,
@@ -76,7 +81,12 @@ async function fetchConfig(): Promise<ShopConfig> {
   if (!msg.success || !msg.obj) {
     throw new Error(msg.msg || 'Failed to load the shop settings');
   }
-  return { ...emptyConfig, ...msg.obj, plans: msg.obj.plans ?? [] };
+  return {
+    ...emptyConfig,
+    ...msg.obj,
+    inboundIds: msg.obj.inboundIds ?? [],
+    plans: msg.obj.plans ?? [],
+  };
 }
 
 async function fetchOrders(): Promise<ShopOrder[]> {
@@ -101,6 +111,7 @@ function statusColor(status: string): string {
 }
 
 export default function ShopPage() {
+  usePageTitle();
   const { t } = useTranslation();
   const { isDark, isUltra, antdThemeConfig } = useTheme();
   const { isMobile } = useMediaQuery();
@@ -115,8 +126,6 @@ export default function ShopPage() {
   const ordersQuery = useQuery({ queryKey: shopKeys.orders, queryFn: fetchOrders });
   const { data: inbounds = [] } = useInboundOptions();
 
-  // The query holds the saved settings; the draft holds the edits in progress,
-  // so a reload never edits the cached object in place.
   const [draft, setDraft] = useState<ShopConfig | null>(null);
   const config = draft ?? configQuery.data ?? emptyConfig;
   const orders = ordersQuery.data ?? [];
@@ -175,6 +184,7 @@ export default function ShopPage() {
       };
       const msg = await HttpUtil.post<ShopConfig>('/panel/api/shop/config', payload, {
         silent: true,
+        ...JSON_HEADERS,
       });
       if (msg.success) {
         messageApi.success(t('pages.shop.toasts.save'));
@@ -194,6 +204,7 @@ export default function ShopPage() {
       try {
         const msg = await HttpUtil.post(`/panel/api/shop/orders/${order.id}/${action}`, undefined, {
           silent: true,
+          ...JSON_HEADERS,
         });
         if (msg.success) {
           messageApi.success(t(`pages.shop.toasts.${action}`));
@@ -365,124 +376,157 @@ export default function ShopPage() {
         <AppSidebar />
         <Layout className="content-shell">
           <Layout.Content id="content-layout" className="content-area">
-            <Spin aria-live="off" spinning={!configQuery.isSuccess} delay={200} size="large">
-              <Row gutter={[isMobile ? 8 : 16, 12]}>
-                <Col span={24}>
-                  <Card hoverable>
-                    <Typography.Title level={4} style={{ marginTop: 0 }}>
-                      {t('pages.shop.title')}
-                    </Typography.Title>
-                    <Alert type="info" showIcon title={t('pages.shop.desc')} />
-                    <Form layout="vertical" style={{ marginTop: 16 }}>
-                      <Row gutter={[16, 0]}>
-                        <Col xs={24} md={6}>
-                          <Form.Item label={t('pages.shop.enable')} htmlFor="shop-enable">
-                            <Switch
-                              id="shop-enable"
-                              checked={config.enable}
-                              onChange={(checked) => edit({ enable: checked })}
-                            />
-                          </Form.Item>
-                        </Col>
-                        <Col xs={24} md={9}>
-                          <Form.Item label={t('pages.shop.cardNumber')} htmlFor="shop-card-number">
-                            <Input
-                              id="shop-card-number"
-                              value={config.cardNumber}
-                              onChange={(event) => edit({ cardNumber: event.target.value })}
-                            />
-                          </Form.Item>
-                        </Col>
-                        <Col xs={24} md={9}>
-                          <Form.Item label={t('pages.shop.cardHolder')} htmlFor="shop-card-holder">
-                            <Input
-                              id="shop-card-holder"
-                              value={config.cardHolder}
-                              onChange={(event) => edit({ cardHolder: event.target.value })}
-                            />
-                          </Form.Item>
-                        </Col>
-                        <Col xs={24} md={12}>
-                          <Form.Item
-                            label={t('pages.shop.inbound')}
-                            htmlFor="shop-inbound"
-                            help={t('pages.shop.inboundHint')}
+            <Spin
+              aria-live="off"
+              spinning={!configQuery.isSuccess && !configQuery.isError}
+              delay={200}
+              description={t('loading')}
+              size="large"
+            >
+              {!configQuery.isSuccess && !configQuery.isError ? (
+                <div className="loading-spacer" />
+              ) : configQuery.isError ? (
+                <Result
+                  status="error"
+                  title={t('somethingWentWrong')}
+                  subTitle={configQuery.error instanceof Error ? configQuery.error.message : ''}
+                  extra={
+                    <Button
+                      type="primary"
+                      loading={configQuery.isFetching}
+                      onClick={() => configQuery.refetch()}
+                    >
+                      {t('refresh')}
+                    </Button>
+                  }
+                />
+              ) : (
+                <Row gutter={[isMobile ? 8 : 16, 12]}>
+                  <Col span={24}>
+                    <Card hoverable>
+                      <Typography.Title level={4} style={{ marginTop: 0 }}>
+                        {t('pages.shop.title')}
+                      </Typography.Title>
+                      <Alert type="info" showIcon title={t('pages.shop.desc')} />
+                      <Form layout="vertical" style={{ marginTop: 16 }}>
+                        <Row gutter={[16, 0]}>
+                          <Col xs={24} md={6}>
+                            <Form.Item label={t('pages.shop.enable')} htmlFor="shop-enable">
+                              <Switch
+                                id="shop-enable"
+                                checked={config.enable}
+                                onChange={(checked) => edit({ enable: checked })}
+                              />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={9}>
+                            <Form.Item
+                              label={t('pages.shop.cardNumber')}
+                              htmlFor="shop-card-number"
+                            >
+                              <Input
+                                id="shop-card-number"
+                                value={config.cardNumber}
+                                onChange={(event) => edit({ cardNumber: event.target.value })}
+                              />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={9}>
+                            <Form.Item
+                              label={t('pages.shop.cardHolder')}
+                              htmlFor="shop-card-holder"
+                            >
+                              <Input
+                                id="shop-card-holder"
+                                value={config.cardHolder}
+                                onChange={(event) => edit({ cardHolder: event.target.value })}
+                              />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={12}>
+                            <Form.Item
+                              label={t('pages.shop.inbound')}
+                              htmlFor="shop-inbound"
+                              help={t('pages.shop.inboundHint')}
+                            >
+                              <Select
+                                id="shop-inbound"
+                                mode="multiple"
+                                showSearch
+                                aria-label={t('pages.shop.inbound')}
+                                optionFilterProp="label"
+                                tagRender={selectTagRender}
+                                value={config.inboundIds}
+                                options={inboundOptions}
+                                onChange={(value: number[]) => edit({ inboundIds: value })}
+                              />
+                            </Form.Item>
+                          </Col>
+                        </Row>
+                      </Form>
+                    </Card>
+                  </Col>
+
+                  <Col span={24}>
+                    <Card
+                      hoverable
+                      title={t('pages.shop.plans')}
+                      extra={
+                        <Space>
+                          <Button icon={<PlusOutlined aria-hidden />} onClick={addPlan}>
+                            {t('pages.shop.addPlan')}
+                          </Button>
+                          <Button
+                            type="primary"
+                            icon={<SaveOutlined aria-hidden />}
+                            loading={saving}
+                            onClick={() => void onSave()}
                           >
-                            <Select
-                              id="shop-inbound"
-                              showSearch
-                              aria-label={t('pages.shop.inbound')}
-                              optionFilterProp="label"
-                              value={config.inboundId || undefined}
-                              options={inboundOptions}
-                              onChange={(value: number) => edit({ inboundId: value })}
-                            />
-                          </Form.Item>
-                        </Col>
-                      </Row>
-                    </Form>
-                  </Card>
-                </Col>
+                            {t('pages.shop.save')}
+                          </Button>
+                        </Space>
+                      }
+                    >
+                      <Table<ShopPlan>
+                        rowKey={(_record, index) => String(index)}
+                        columns={planColumns}
+                        dataSource={config.plans}
+                        pagination={false}
+                        size="small"
+                        scroll={{ x: 700 }}
+                      />
+                    </Card>
+                  </Col>
 
-                <Col span={24}>
-                  <Card
-                    hoverable
-                    title={t('pages.shop.plans')}
-                    extra={
-                      <Space>
-                        <Button icon={<PlusOutlined aria-hidden />} onClick={addPlan}>
-                          {t('pages.shop.addPlan')}
-                        </Button>
+                  <Col span={24}>
+                    <Card
+                      hoverable
+                      title={t('pages.shop.orders')}
+                      extra={
                         <Button
-                          type="primary"
-                          icon={<SaveOutlined aria-hidden />}
-                          loading={saving}
-                          onClick={() => void onSave()}
+                          icon={<ReloadOutlined aria-hidden />}
+                          loading={ordersQuery.isFetching}
+                          onClick={() =>
+                            void queryClient.invalidateQueries({ queryKey: shopKeys.orders })
+                          }
                         >
-                          {t('pages.shop.save')}
+                          {t('pages.shop.refresh')}
                         </Button>
-                      </Space>
-                    }
-                  >
-                    <Table<ShopPlan>
-                      rowKey={(_record, index) => String(index)}
-                      columns={planColumns}
-                      dataSource={config.plans}
-                      pagination={false}
-                      size="small"
-                      scroll={{ x: 700 }}
-                    />
-                  </Card>
-                </Col>
-
-                <Col span={24}>
-                  <Card
-                    hoverable
-                    title={t('pages.shop.orders')}
-                    extra={
-                      <Button
-                        icon={<ReloadOutlined aria-hidden />}
-                        loading={ordersQuery.isFetching}
-                        onClick={() =>
-                          void queryClient.invalidateQueries({ queryKey: shopKeys.orders })
-                        }
-                      >
-                        {t('pages.shop.refresh')}
-                      </Button>
-                    }
-                  >
-                    <Table<ShopOrder>
-                      rowKey="id"
-                      columns={orderColumns}
-                      dataSource={orders}
-                      size="small"
-                      pagination={{ pageSize: 10 }}
-                      scroll={{ x: 900 }}
-                      locale={{ emptyText: t('pages.shop.noOrders') }}
-                    />
-                  </Card>
-                </Col>
-              </Row>
+                      }
+                    >
+                      <Table<ShopOrder>
+                        rowKey="id"
+                        columns={orderColumns}
+                        dataSource={orders}
+                        size="small"
+                        pagination={{ pageSize: 10 }}
+                        scroll={{ x: 900 }}
+                        locale={{ emptyText: t('pages.shop.noOrders') }}
+                      />
+                    </Card>
+                  </Col>
+                </Row>
+              )}
             </Spin>
           </Layout.Content>
         </Layout>

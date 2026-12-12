@@ -19475,7 +19475,7 @@
                     "Enable": true,
                     "CardNumber": "6037-0000-0000-0000",
                     "CardHolder": "Ali",
-                    "InboundId": 1,
+                    "InboundIds": [1],
                     "Plans": [
                       {
                         "id": "30gb-30d-0",
@@ -19509,7 +19509,7 @@
                 "enable": true,
                 "cardNumber": "6037-0000-0000-0000",
                 "cardHolder": "Ali",
-                "inboundId": 1,
+                "inboundIds": [1],
                 "plans": [
                   {
                     "id": "30gb-30d-0",

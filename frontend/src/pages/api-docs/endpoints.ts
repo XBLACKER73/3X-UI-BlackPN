@@ -2880,13 +2880,13 @@ export const sections: readonly Section[] = [
         path: '/panel/api/shop/config',
         summary: 'Read the shop settings and its plans.',
         response:
-          '{\n  "success": true,\n  "obj": {\n    "Enable": true,\n    "CardNumber": "6037-0000-0000-0000",\n    "CardHolder": "Ali",\n    "InboundId": 1,\n    "Plans": [\n      { "id": "30gb-30d-0", "category": "Monthly", "trafficGb": 30, "days": 30, "price": 120000 }\n    ]\n  }\n}',
+          '{\n  "success": true,\n  "obj": {\n    "Enable": true,\n    "CardNumber": "6037-0000-0000-0000",\n    "CardHolder": "Ali",\n    "InboundIds": [1],\n    "Plans": [\n      { "id": "30gb-30d-0", "category": "Monthly", "trafficGb": 30, "days": 30, "price": 120000 }\n    ]\n  }\n}',
       },
       {
         method: 'POST',
         path: '/panel/api/shop/config',
         summary: 'Save the shop settings and the whole plan list.',
-        body: '{\n  "enable": true,\n  "cardNumber": "6037-0000-0000-0000",\n  "cardHolder": "Ali",\n  "inboundId": 1,\n  "plans": [\n    { "id": "30gb-30d-0", "category": "Monthly", "trafficGb": 30, "days": 30, "price": 120000 }\n  ]\n}',
+        body: '{\n  "enable": true,\n  "cardNumber": "6037-0000-0000-0000",\n  "cardHolder": "Ali",\n  "inboundIds": [1],\n  "plans": [\n    { "id": "30gb-30d-0", "category": "Monthly", "trafficGb": 30, "days": 30, "price": 120000 }\n  ]\n}',
         response: '{\n  "success": true,\n  "msg": "Shop settings saved.",\n  "obj": {}\n}',
       },
       {

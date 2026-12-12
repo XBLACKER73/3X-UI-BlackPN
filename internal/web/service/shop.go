@@ -33,7 +33,7 @@ type ShopConfig struct {
 	Enable     bool       `json:"enable"`
 	CardNumber string     `json:"cardNumber"`
 	CardHolder string     `json:"cardHolder"`
-	InboundId  int        `json:"inboundId"`
+	InboundIds []int      `json:"inboundIds"`
 	Plans      []ShopPlan `json:"plans"`
 }
 
@@ -79,7 +79,13 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	cfg.Enable = row.Enable
 	cfg.CardNumber = row.CardNumber
 	cfg.CardHolder = row.CardHolder
-	cfg.InboundId = row.InboundId
+	cfg.InboundIds = []int{}
+	if strings.TrimSpace(row.InboundIds) != "" {
+		_ = json.Unmarshal([]byte(row.InboundIds), &cfg.InboundIds)
+	}
+	if len(cfg.InboundIds) == 0 && row.InboundId > 0 {
+		cfg.InboundIds = []int{row.InboundId}
+	}
 	if strings.TrimSpace(row.Plans) != "" {
 		var plans []ShopPlan
 		if err := json.Unmarshal([]byte(row.Plans), &plans); err == nil && len(plans) > 0 {
@@ -99,6 +105,14 @@ func (s *ShopService) SaveConfig(cfg *ShopConfig) error {
 	if err != nil {
 		return err
 	}
+	inboundIds, err := json.Marshal(cfg.InboundIds)
+	if err != nil {
+		return err
+	}
+	firstInbound := 0
+	if len(cfg.InboundIds) > 0 {
+		firstInbound = cfg.InboundIds[0]
+	}
 	// FirstOrCreate + Assign is the upsert: Save alone would UPDATE zero rows
 	// on a fresh panel and silently never store the settings.
 	row := model.ShopConfig{Id: shopConfigRowID}
@@ -107,7 +121,8 @@ func (s *ShopService) SaveConfig(cfg *ShopConfig) error {
 			Enable:     cfg.Enable,
 			CardNumber: cfg.CardNumber,
 			CardHolder: cfg.CardHolder,
-			InboundId:  cfg.InboundId,
+			InboundId:  firstInbound,
+			InboundIds: string(inboundIds),
 			Plans:      string(plans),
 		}).FirstOrCreate(&row).Error
 }
@@ -123,7 +138,7 @@ func (s *ShopService) FindPlan(cfg *ShopConfig, id string) (ShopPlan, bool) {
 }
 
 // CreateOrder records one pending order for a buyer.
-func (s *ShopService) CreateOrder(tgUserID int64, plan ShopPlan, inboundId int) (*model.ShopOrder, error) {
+func (s *ShopService) CreateOrder(tgUserID int64, plan ShopPlan, inboundIds []int) (*model.ShopOrder, error) {
 	db := database.GetDB()
 	if db == nil {
 		return nil, errors.New("database is not ready")
@@ -140,15 +155,21 @@ func (s *ShopService) CreateOrder(tgUserID int64, plan ShopPlan, inboundId int) 
 	if pending > 0 {
 		return nil, ErrShopOrderPending
 	}
+	firstInbound := 0
+	if len(inboundIds) > 0 {
+		firstInbound = inboundIds[0]
+	}
+	inboundIdsJSON, _ := json.Marshal(inboundIds)
 	order := &model.ShopOrder{
-		TgUserID:  tgUserID,
-		PlanId:    plan.Id,
-		PlanTitle: fmt.Sprintf("%dGB/%dd", plan.TrafficGB, plan.Days),
-		TrafficGB: plan.TrafficGB,
-		Days:      plan.Days,
-		Price:     plan.Price,
-		InboundId: inboundId,
-		Status:    model.ShopOrderPending,
+		TgUserID:   tgUserID,
+		PlanId:     plan.Id,
+		PlanTitle:  fmt.Sprintf("%dGB/%dd", plan.TrafficGB, plan.Days),
+		TrafficGB:  plan.TrafficGB,
+		Days:       plan.Days,
+		Price:      plan.Price,
+		InboundId:  firstInbound,
+		InboundIds: string(inboundIdsJSON),
+		Status:     model.ShopOrderPending,
 	}
 	if err := db.Create(order).Error; err != nil {
 		return nil, err
@@ -232,15 +253,27 @@ func (s *ShopService) ApproveOrder(id int) (*model.ShopOrder, error) {
 	if order.Status != model.ShopOrderPending {
 		return nil, ErrShopOrderNotPending
 	}
-	inboundID := order.InboundId
-	if inboundID <= 0 {
+	inboundIDs := []int{}
+	if strings.TrimSpace(order.InboundIds) != "" {
+		_ = json.Unmarshal([]byte(order.InboundIds), &inboundIDs)
+	}
+	if len(inboundIDs) == 0 && order.InboundId > 0 {
+		inboundIDs = []int{order.InboundId}
+	}
+	if len(inboundIDs) == 0 {
 		if cfg, cfgErr := s.GetConfig(); cfgErr == nil {
-			inboundID = cfg.InboundId
+			inboundIDs = append([]int{}, cfg.InboundIds...)
 		}
 	}
 	inboundService := InboundService{}
-	inbound, err := inboundService.GetInbound(inboundID)
-	if err != nil || inbound == nil {
+	validIDs := make([]int, 0, len(inboundIDs))
+	for _, inboundID := range inboundIDs {
+		inbound, err := inboundService.GetInbound(inboundID)
+		if err == nil && inbound != nil {
+			validIDs = append(validIDs, inbound.Id)
+		}
+	}
+	if len(validIDs) == 0 {
 		return nil, ErrShopNoInbound
 	}
 	email := s.newOrderEmail(order.TgUserID)
@@ -262,7 +295,7 @@ func (s *ShopService) ApproveOrder(id int) (*model.ShopOrder, error) {
 			SubID:      shopRandomToken(16),
 			Comment:    "shop order #" + strconv.Itoa(order.Id),
 		},
-		InboundIds: []int{inbound.Id},
+		InboundIds: validIDs,
 	})
 	if needRestart {
 		xrayService := XrayService{}

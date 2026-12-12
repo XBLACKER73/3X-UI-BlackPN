@@ -7,6 +7,9 @@ type ShopConfig struct {
 	CardNumber string `json:"cardNumber" gorm:"column:card_number"`
 	CardHolder string `json:"cardHolder" gorm:"column:card_holder"`
 	InboundId  int    `json:"inboundId" gorm:"column:inbound_id;default:0"`
+	// InboundIds stores the sale inbounds as JSON; multi-select replaces the
+	// single inboundId above, which stays for older rows.
+	InboundIds string `json:"inboundIds" gorm:"column:inbound_ids;type:text"`
 	// Plans holds the priced packages as JSON; they are small and edited as a whole.
 	Plans     string `json:"plans" gorm:"type:text"`
 	UpdatedAt int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
@@ -31,7 +34,9 @@ type ShopOrder struct {
 	Days      int    `json:"days"`
 	Price     int64  `json:"price"`
 	InboundId int    `json:"inboundId" gorm:"column:inbound_id"`
-	Status    string `json:"status" gorm:"index;default:pending"`
+	// InboundIds stores the sale inbounds used for this order as JSON.
+	InboundIds string `json:"inboundIds" gorm:"column:inbound_ids;type:text"`
+	Status     string `json:"status" gorm:"index;default:pending"`
 	// Email is the delivered client's email, empty until an admin approves.
 	Email     string `json:"email"`
 	CreatedAt int64  `json:"createdAt" gorm:"autoCreateTime:milli"`

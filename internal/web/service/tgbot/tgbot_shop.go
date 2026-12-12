@@ -1,6 +1,7 @@
 package tgbot
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
@@ -66,7 +67,7 @@ func (t *Tgbot) shopPlan(planID string) (*service.ShopConfig, service.ShopPlan, 
 
 // shopReady reports whether a buyer can actually pay and receive a config.
 func shopReady(cfg *service.ShopConfig) bool {
-	return cfg != nil && cfg.Enable && cfg.CardNumber != "" && cfg.InboundId > 0
+	return cfg != nil && cfg.Enable && cfg.CardNumber != "" && len(cfg.InboundIds) > 0
 }
 
 func (t *Tgbot) shopStatusLabel(status string) string {
@@ -156,7 +157,7 @@ func (t *Tgbot) shopBuy(chatID, userID int64, planID, callbackID string) {
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopDisabled"))
 		return
 	}
-	order, err := t.shopService.CreateOrder(userID, plan, cfg.InboundId)
+	order, err := t.shopService.CreateOrder(userID, plan, cfg.InboundIds)
 	if errors.Is(err, service.ErrShopOrderPending) {
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopOrderExists"))
 		return
@@ -200,14 +201,25 @@ func (t *Tgbot) approveShopOrder(chatID int64, orderID int, callbackID string) {
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
 		return
 	}
-	inboundID := order.InboundId
-	if inboundID <= 0 {
+	inboundIDs := []int{}
+	if strings.TrimSpace(order.InboundIds) != "" {
+		_ = json.Unmarshal([]byte(order.InboundIds), &inboundIDs)
+	}
+	if len(inboundIDs) == 0 && order.InboundId > 0 {
+		inboundIDs = []int{order.InboundId}
+	}
+	if len(inboundIDs) == 0 {
 		if cfg, err := t.shopService.GetConfig(); err == nil {
-			inboundID = cfg.InboundId
+			inboundIDs = append([]int{}, cfg.InboundIds...)
 		}
 	}
-	inbound, err := t.inboundService.GetInbound(inboundID)
-	if err != nil || inbound == nil {
+	validIDs := make([]int, 0, len(inboundIDs))
+	for _, id := range inboundIDs {
+		if inbound, err := t.inboundService.GetInbound(id); err == nil && inbound != nil {
+			validIDs = append(validIDs, inbound.Id)
+		}
+	}
+	if len(validIDs) == 0 {
 		t.shopOrderFailed(order, t.I18nBot("tgbot.messages.shopNoInbound"))
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
 		return
@@ -228,7 +240,7 @@ func (t *Tgbot) approveShopOrder(chatID int64, orderID int, callbackID string) {
 			SubID:      t.randomLowerAndNum(16),
 			Comment:    "shop order #" + strconv.Itoa(order.Id),
 		},
-		InboundIds: []int{inbound.Id},
+		InboundIds: validIDs,
 	})
 	if needRestart {
 		t.xrayService.SetToNeedRestart()
@@ -407,11 +419,18 @@ func (t *Tgbot) screenShopSettings(chatID int64) {
 		holder = t.I18nBot("tgbot.noValue")
 	}
 	inbound := t.I18nBot("tgbot.noValue")
-	if inboundModel, err := t.inboundService.GetInbound(cfg.InboundId); err == nil && inboundModel != nil {
-		inbound = inboundModel.Remark
-		if inbound == "" {
-			inbound = "#" + strconv.Itoa(inboundModel.Id)
+	inboundNames := make([]string, 0, len(cfg.InboundIds))
+	for _, id := range cfg.InboundIds {
+		if inboundModel, err := t.inboundService.GetInbound(id); err == nil && inboundModel != nil {
+			name := inboundModel.Remark
+			if name == "" {
+				name = "#" + strconv.Itoa(inboundModel.Id)
+			}
+			inboundNames = append(inboundNames, name)
 		}
+	}
+	if len(inboundNames) > 0 {
+		inbound = strings.Join(inboundNames, ", ")
 	}
 	body := t.I18nBot("tgbot.messages.shopSettingsBody",
 		"Status=="+status,
@@ -462,7 +481,7 @@ func (t *Tgbot) setShopInbound(chatID int64, inboundID int, callbackID string) {
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
 		return
 	}
-	cfg.InboundId = inboundID
+	cfg.InboundIds = []int{inboundID}
 	if err := t.shopService.SaveConfig(cfg); err != nil {
 		logger.Warning("tgbot: cannot save the shop inbound:", err)
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
