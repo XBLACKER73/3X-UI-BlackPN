@@ -138,7 +138,7 @@ func (t *Tgbot) OnReceive() {
 					t.answerCommand(&message, message.Chat.ID, isAdmin)
 				}
 				command, _, _ := tu.ParseCommand(message.Text)
-				if !(command == "start" && !isAdmin) {
+				if command != "start" || isAdmin {
 					t.deleteIncoming(&message)
 				}
 			})

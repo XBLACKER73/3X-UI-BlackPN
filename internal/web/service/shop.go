@@ -63,7 +63,7 @@ func DefaultShopPlans() []ShopPlan {
 
 // GetConfig returns the stored settings, or the disabled default on a fresh panel.
 func (s *ShopService) GetConfig() (*ShopConfig, error) {
-	cfg := &ShopConfig{Plans: DefaultShopPlans()}
+	cfg := &ShopConfig{InboundIds: []int{}, Plans: DefaultShopPlans()}
 	db := database.GetDB()
 	if db == nil {
 		return cfg, nil
@@ -85,6 +85,9 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	}
 	if len(cfg.InboundIds) == 0 && row.InboundId > 0 {
 		cfg.InboundIds = []int{row.InboundId}
+	}
+	if cfg.InboundIds == nil {
+		cfg.InboundIds = []int{}
 	}
 	if strings.TrimSpace(row.Plans) != "" {
 		var plans []ShopPlan

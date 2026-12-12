@@ -140,6 +140,7 @@
     "shop": {
       "title": "Bot shop",
       "desc": "Telegram shop settings: plans, categories, the sale inbound and the orders.",
+      "validation_error": "Lütfen vurgulanan hataları düzeltin.",
       "enable": "Shop is enabled",
       "cardNumber": "Card number",
       "cardHolder": "Card holder",
@@ -168,7 +169,6 @@
       "noPlans": "No plan yet. Add one to sell something.",
       "reset": "Discard changes",
       "planErrors": "Fix the plans marked in red.",
-      "validation_error": "Please fix the highlighted fields.",
       "errCardNumber": "Enter the card number.",
       "errCardHolder": "Enter the card holder name.",
       "errInbound": "Select at least one sale inbound.",
