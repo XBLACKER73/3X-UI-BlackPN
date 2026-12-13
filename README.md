@@ -1,7 +1,7 @@
 # 3X-UI BlackPN
 
 Fork of [3X-UI](https://github.com/MHSanaei/3x-ui) with a config shop in the Telegram bot.
-The fork's panel version is **3.12.7**, based on upstream **3.12.0**.
+The panel version is the same as upstream: **3.12.0**.
 
 ## Features
 
