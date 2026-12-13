@@ -2,6 +2,7 @@ package tgbot
 
 import (
 	"context"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -62,6 +63,45 @@ func (t *Tgbot) chooseInboundClient(callbackQuery *telego.CallbackQuery, chatId 
 		t.inboundSummaryText(inbound)+"\n"+t.I18nBot("tgbot.answers.chooseClient", "Inbound=="+inbound.Remark), rows...))
 }
 
+// reclaimLongPolling clears a webhook left on the bot by another deployment.
+// While a webhook is active Telegram refuses getUpdates with 409, so the panel
+// would send notifications yet never receive a command. Deleting the webhook
+// keeps the pending updates, so a /start sent meanwhile is still answered.
+func (t *Tgbot) reclaimLongPolling(ctx context.Context, bot *telego.Bot) {
+	if bot == nil {
+		return
+	}
+	checkCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	info, err := bot.GetWebhookInfo(checkCtx)
+	if err != nil {
+		logger.Warning("Telegram bot webhook check failed:", err)
+		return
+	}
+	if info.URL == "" {
+		return
+	}
+	logger.Warningf("Telegram bot has a webhook set (%s); the panel polls for updates, so it is removed", webhookHost(info.URL))
+	if info.LastErrorMessage != "" {
+		logger.Warning("Telegram webhook last error:", info.LastErrorMessage)
+	}
+	if err := bot.DeleteWebhook(checkCtx, &telego.DeleteWebhookParams{DropPendingUpdates: false}); err != nil {
+		logger.Error("Failed to delete the Telegram bot webhook:", err)
+		return
+	}
+	logger.Info("Telegram bot webhook removed; long polling can receive updates again")
+}
+
+// webhookHost keeps the host of a webhook target for the log without echoing
+// the full URL, whose path can carry a deployment secret.
+func webhookHost(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return "unparsable URL"
+	}
+	return u.Host
+}
+
 // OnReceive starts the message receiving loop for the Telegram liveBot().
 func (t *Tgbot) OnReceive() {
 	params := telego.GetUpdatesParams{
@@ -87,6 +127,10 @@ func (t *Tgbot) OnReceive() {
 	// Get updates channel using the context with shorter timeout for better error recovery
 	// One bot instance for the loop and the handler it feeds: reading the global twice could diverge them.
 	pollBot := liveBot()
+	// A webhook set on this token by another deployment makes Telegram answer
+	// every getUpdates with 409, so the bot stays silent while its sends still
+	// work. The panel is the only polling client, so take the token back.
+	t.reclaimLongPolling(ctx, pollBot)
 	// The menu marks these as returning to a root screen, so a screen that
 	// carries one already offers a way out. The list is global, so it is
 	// registered once instead of on every reopen of the poll.
