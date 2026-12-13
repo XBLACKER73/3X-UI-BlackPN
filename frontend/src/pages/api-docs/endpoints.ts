@@ -2873,7 +2873,7 @@ export const sections: readonly Section[] = [
     id: 'shop',
     title: 'Telegram shop',
     description:
-      'Settings, plans and orders of the Telegram bot shop. Settings and plans are separate resources: a plan editor saves one package and the card details save on their own, so the two never overwrite each other. Approving an order creates the client and delivers the links; all endpoints under /panel/api/shop.',
+      'Settings, plans, orders and wallet top-ups of the Telegram bot shop. Settings and plans are separate resources: a plan editor saves one package and the card details save on their own, so the two never overwrite each other. Approving an order creates the client and delivers the links; approving a top-up credits the buyer wallet once. All endpoints under /panel/api/shop.',
     endpoints: [
       {
         method: 'GET',
@@ -2942,6 +2942,25 @@ export const sections: readonly Section[] = [
         path: '/panel/api/shop/orders/:id/reject',
         summary: 'Reject a pending order and tell the buyer.',
         params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Order ID.' }],
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/shop/topups',
+        summary: 'List the wallet charge requests, newest first, with their receipt and status.',
+        response:
+          '{\n  "success": true,\n  "obj": [\n    {\n      "id": 1,\n      "tgUserId": 8494425182,\n      "amount": 200000,\n      "receiptFileId": "AgAC...",\n      "status": "pending"\n    }\n  ]\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/shop/topups/:id/approve',
+        summary: 'Approve a charge request, credit the wallet exactly once and tell the buyer.',
+        params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Top-up ID.' }],
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/shop/topups/:id/reject',
+        summary: 'Reject a charge request without moving money and tell the buyer.',
+        params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Top-up ID.' }],
       },
     ],
   },
