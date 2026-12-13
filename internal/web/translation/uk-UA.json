@@ -138,7 +138,6 @@
   },
   "pages": {
     "shop": {
-      "title": "Bot shop",
       "desc": "Telegram shop settings: plans, categories, the sale inbound and the orders.",
       "validation_error": "Виправте виділені помилки.",
       "enable": "Shop is enabled",
@@ -146,7 +145,6 @@
       "cardHolder": "Card holder",
       "inbound": "Sale inbound",
       "inboundHint": "The buyer's config is created in this inbound.",
-      "plans": "Plans and categories",
       "planCategory": "Category",
       "planTraffic": "Traffic (GB)",
       "planDays": "Days",
@@ -168,7 +166,6 @@
       "noOrders": "No order yet.",
       "noPlans": "No plan yet. Add one to sell something.",
       "reset": "Discard changes",
-      "planErrors": "Fix the plans marked in red.",
       "errCardNumber": "Enter the card number.",
       "errCardHolder": "Enter the card holder name.",
       "errInbound": "Select at least one sale inbound.",
@@ -183,8 +180,33 @@
         "load": "Load shop data",
         "save": "Save shop settings",
         "approve": "Approve order",
-        "reject": "Reject order"
-      }
+        "reject": "Reject order",
+        "planCreate": "Додати тариф",
+        "planSave": "Зберегти тариф",
+        "planDelete": "Видалити тариф"
+      },
+      "settings": "Налаштування",
+      "activePlans": "Активні тарифи",
+      "revenue": "Дохід",
+      "plansHint": "Призупинені тарифи залишаються в списку, але приховані від покупців.",
+      "planStatus": "Статус",
+      "planEnabled": "У продажу",
+      "planDisabled": "Призупинено",
+      "editPlan": "Змінити тариф",
+      "planModalAdd": "Додати тариф",
+      "planModalEdit": "Змінити тариф",
+      "planCategoryPlaceholder": "напр. Місячний",
+      "errCategory": "Категорія задовга (не більше 64 символів).",
+      "errPlanDuplicate": "Тариф із такою категорією, трафіком і терміном уже існує.",
+      "currency": "Томан",
+      "orderActions": "Дії",
+      "orderCount": "Усього замовлень: {{count}}",
+      "planDeleteConfirmTitle": "Видалити тариф «{{title}}»?",
+      "planDeleteConfirmContent": "Покупці більше не зможуть замовити цей тариф. Наявні замовлення збережуть конфігурацію.",
+      "approveConfirmTitle": "Підтвердити замовлення #{{order}}?",
+      "approveConfirmContent": "Для {{title}} буде створено клієнта, а посилання надіслано покупцю.",
+      "rejectConfirmTitle": "Відхилити замовлення #{{order}}?",
+      "rejectConfirmContent": "Покупцю повідомлять, що замовлення {{title}} скасовано."
     },
     "login": {
       "hello": "Привіт",
@@ -2852,8 +2874,6 @@
       "statusOk": "✅ Бот працює!"
     },
     "messages": {
-      "shopAskPlans": "📦 Send one plan per line as: GB, days, price\nExample:\n30,30,120000\n60,30,200000\n\nThis replaces every plan.",
-      "shopPlansSaved": "✅ Plans saved.",
       "shopCurrency": "Toman",
       "shopDisabled": "🛒 The shop is not available right now.",
       "shopChoosePlan": "🛒 <b>Choose a plan:</b>",
@@ -2879,7 +2899,7 @@
       "shopOrderRejectedUser": "❌ Order #{{ .Order }} was rejected.\nIf you already paid, contact the admin.",
       "shopOrderFailedAdmin": "❗ Order #{{ .Order }} was not delivered: {{ .Error }}",
       "shopNoInbound": "the shop has no sales inbound",
-      "shopSettingsBody": "🛒 <b>Shop settings</b>\n\nStatus: {{ .Status }}\n💳 Card: <code>{{ .Card }}</code>\n👤 Holder: {{ .Holder }}\n🔌 Inbound: {{ .Inbound }}\n📦 Plans: {{ .Plans }}",
+      "shopSettingsBody": "🛒 <b>Налаштування магазину</b>\n\nСтатус: {{ .Status }}\n💳 Картка: <code>{{ .Card }}</code>\n👤 Власник: {{ .Holder }}\n🔌 Інбаунд: {{ .Inbound }}\n📦 Тарифи: {{ .Plans }} · Категорії: {{ .Categories }}\n🧾 В очікуванні: {{ .Pending }}",
       "shopAskCard": "💳 Send the card number buyers must pay to.",
       "shopAskHolder": "👤 Send the card holder name.",
       "shopCardSaved": "✅ Card number saved.",
@@ -2991,7 +3011,19 @@
       "guideAndroid": "🤖 <b>Android</b>\n1. Встановіть <b>v2rayNG</b> або <b>Hiddify</b> з Google Play.\n2. Відкрийте сторінку посилань підписки в цьому боті та скопіюйте своє посилання.\n3. У застосунку натисніть <b>+</b> → <b>Import from clipboard</b>.\n4. Оновіть підписку, оберіть сервер і підключіться.",
       "guideWindows": "🪟 <b>Windows</b>\n1. Встановіть <b>Hiddify</b> або <b>v2rayN</b>.\n2. Відкрийте сторінку посилань підписки в цьому боті та скопіюйте своє посилання.\n3. У застосунку додайте підписку та вставте посилання.\n4. Оновіть підписку, оберіть сервер і підключіться.",
       "guideMacos": "💻 <b>macOS</b>\n1. Встановіть <b>Hiddify</b> або <b>V2Box</b>.\n2. Відкрийте сторінку посилань підписки в цьому боті та скопіюйте своє посилання.\n3. У застосунку додайте підписку та вставте посилання.\n4. Оновіть підписку, оберіть сервер і підключіться.",
-      "guideLinux": "🐧 <b>Linux</b>\n1. Встановіть <b>Hiddify</b> (AppImage) або <b>Nekoray</b>.\n2. Відкрийте сторінку посилань підписки в цьому боті та скопіюйте своє посилання.\n3. У застосунку додайте підписку та вставте посилання.\n4. Оновіть підписку, оберіть сервер і підключіться."
+      "guideLinux": "🐧 <b>Linux</b>\n1. Встановіть <b>Hiddify</b> (AppImage) або <b>Nekoray</b>.\n2. Відкрийте сторінку посилань підписки в цьому боті та скопіюйте своє посилання.\n3. У застосунку додайте підписку та вставте посилання.\n4. Оновіть підписку, оберіть сервер і підключіться.",
+      "shopPlanNoPlans": "Тарифів ще немає. Додайте перший пакет.",
+      "shopPlansBody": "📦 <b>Тарифів: {{ .Count }}</b>",
+      "shopPlanRow": "{{ .Index }}. {{ .Category }}{{ .Title }} · {{ .Price }} {{ .Currency }} · {{ .Status }}\n",
+      "shopPlanOnSale": "у продажу",
+      "shopPlanPaused": "призупинено",
+      "shopPlanAskNew": "Надішліть новий тариф так: категорія | ГБ | днів | ціна\nКатегорія необов'язкова: ГБ | днів | ціна",
+      "shopPlanAskEdit": "Змінити {{ .Title }} (зараз {{ .Price }} {{ .Currency }}).\nНадішліть: категорія | ГБ | днів | ціна або ГБ | днів | ціна, щоб зберегти категорію.",
+      "shopPlanCreated": "✅ Тариф додано.",
+      "shopPlanSaved": "✅ Тариф збережено.",
+      "shopPlanDeleted": "🗑 Тариф видалено.",
+      "shopPlanDeleteAsk": "Видалити {{ .Title }} ({{ .Price }} {{ .Currency }})?",
+      "shopPlanNotFound": "Цей тариф більше не існує."
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",
@@ -3073,7 +3105,13 @@
       "guideAndroid": "🤖 Android",
       "guideWindows": "🪟 Windows",
       "guideMacos": "💻 macOS",
-      "guideLinux": "🐧 Linux"
+      "guideLinux": "🐧 Linux",
+      "shopPlanAdd": "Додати тариф",
+      "shopPlanPause": "Призупинити",
+      "shopPlanResume": "Відновити",
+      "shopPlanDelete": "Видалити",
+      "shopPlanDeleteYes": "Так, видалити",
+      "shopPlanEdit": "Змінити"
     },
     "answers": {
       "shopApproved": "✅ Order #{{ .Order }} approved.",
@@ -3122,7 +3160,9 @@
       "deplete": "Running out",
       "commands": "Commands",
       "broadcast": "Broadcast",
-      "guide": "Інструкція"
+      "guide": "Інструкція",
+      "shopPlans": "Магазин · Тарифи",
+      "shopSettings": "Магазин · Налаштування"
     },
     "inline": {
       "noneTitle": "Nothing found",

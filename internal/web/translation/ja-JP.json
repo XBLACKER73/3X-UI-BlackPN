@@ -138,7 +138,6 @@
   },
   "pages": {
     "shop": {
-      "title": "Bot shop",
       "desc": "Telegram shop settings: plans, categories, the sale inbound and the orders.",
       "validation_error": "強調表示されたエラーを修正してください。",
       "enable": "Shop is enabled",
@@ -146,7 +145,6 @@
       "cardHolder": "Card holder",
       "inbound": "Sale inbound",
       "inboundHint": "The buyer's config is created in this inbound.",
-      "plans": "Plans and categories",
       "planCategory": "Category",
       "planTraffic": "Traffic (GB)",
       "planDays": "Days",
@@ -168,7 +166,6 @@
       "noOrders": "No order yet.",
       "noPlans": "No plan yet. Add one to sell something.",
       "reset": "Discard changes",
-      "planErrors": "Fix the plans marked in red.",
       "errCardNumber": "Enter the card number.",
       "errCardHolder": "Enter the card holder name.",
       "errInbound": "Select at least one sale inbound.",
@@ -183,8 +180,33 @@
         "load": "Load shop data",
         "save": "Save shop settings",
         "approve": "Approve order",
-        "reject": "Reject order"
-      }
+        "reject": "Reject order",
+        "planCreate": "プランを追加",
+        "planSave": "プランを保存",
+        "planDelete": "プランを削除"
+      },
+      "settings": "設定",
+      "activePlans": "有効なプラン",
+      "revenue": "売上",
+      "plansHint": "一時停止したプランは一覧に残りますが、購入者には表示されません。",
+      "planStatus": "ステータス",
+      "planEnabled": "販売中",
+      "planDisabled": "一時停止",
+      "editPlan": "プランを編集",
+      "planModalAdd": "プランを追加",
+      "planModalEdit": "プランを編集",
+      "planCategoryPlaceholder": "例: 月額",
+      "errCategory": "カテゴリが長すぎます（最大64文字）。",
+      "errPlanDuplicate": "同じカテゴリ・通信量・期間のプランが既に存在します。",
+      "currency": "トマン",
+      "orderActions": "操作",
+      "orderCount": "合計 {{count}} 件の注文",
+      "planDeleteConfirmTitle": "プラン「{{title}}」を削除しますか？",
+      "planDeleteConfirmContent": "購入者はこのプランを注文できなくなります。既存の注文の設定は保持されます。",
+      "approveConfirmTitle": "注文 #{{order}} を承認しますか？",
+      "approveConfirmContent": "{{title}} のクライアントを作成し、リンクを購入者に送信します。",
+      "rejectConfirmTitle": "注文 #{{order}} を却下しますか？",
+      "rejectConfirmContent": "{{title}} の注文がキャンセルされたことを購入者に通知します。"
     },
     "login": {
       "hello": "こんにちは",
@@ -2852,8 +2874,6 @@
       "statusOk": "✅ ボットは正常です！"
     },
     "messages": {
-      "shopAskPlans": "📦 Send one plan per line as: GB, days, price\nExample:\n30,30,120000\n60,30,200000\n\nThis replaces every plan.",
-      "shopPlansSaved": "✅ Plans saved.",
       "shopCurrency": "Toman",
       "shopDisabled": "🛒 The shop is not available right now.",
       "shopChoosePlan": "🛒 <b>Choose a plan:</b>",
@@ -2879,7 +2899,7 @@
       "shopOrderRejectedUser": "❌ Order #{{ .Order }} was rejected.\nIf you already paid, contact the admin.",
       "shopOrderFailedAdmin": "❗ Order #{{ .Order }} was not delivered: {{ .Error }}",
       "shopNoInbound": "the shop has no sales inbound",
-      "shopSettingsBody": "🛒 <b>Shop settings</b>\n\nStatus: {{ .Status }}\n💳 Card: <code>{{ .Card }}</code>\n👤 Holder: {{ .Holder }}\n🔌 Inbound: {{ .Inbound }}\n📦 Plans: {{ .Plans }}",
+      "shopSettingsBody": "🛒 <b>ショップ設定</b>\n\nステータス: {{ .Status }}\n💳 カード: <code>{{ .Card }}</code>\n👤 名義: {{ .Holder }}\n🔌 インバウンド: {{ .Inbound }}\n📦 プラン: {{ .Plans }} · カテゴリ: {{ .Categories }}\n🧾 保留中: {{ .Pending }}",
       "shopAskCard": "💳 Send the card number buyers must pay to.",
       "shopAskHolder": "👤 Send the card holder name.",
       "shopCardSaved": "✅ Card number saved.",
@@ -2991,7 +3011,19 @@
       "guideAndroid": "🤖 <b>Android</b>\n1. Google Play から <b>v2rayNG</b> または <b>Hiddify</b> をインストールします。\n2. このボットの購読リンクのページを開き、購読 URL をコピーします。\n3. アプリで <b>+</b> → <b>Import from clipboard</b> をタップします。\n4. 購読を更新し、サーバーを選んで接続します。",
       "guideWindows": "🪟 <b>Windows</b>\n1. <b>Hiddify</b> または <b>v2rayN</b> をインストールします。\n2. このボットの購読リンクのページを開き、購読 URL をコピーします。\n3. アプリで購読を追加し、URL を貼り付けます。\n4. 購読を更新し、サーバーを選んで接続します。",
       "guideMacos": "💻 <b>macOS</b>\n1. <b>Hiddify</b> または <b>V2Box</b> をインストールします。\n2. このボットの購読リンクのページを開き、購読 URL をコピーします。\n3. アプリで購読を追加し、URL を貼り付けます。\n4. 購読を更新し、サーバーを選んで接続します。",
-      "guideLinux": "🐧 <b>Linux</b>\n1. <b>Hiddify</b> (AppImage) または <b>Nekoray</b> をインストールします。\n2. このボットの購読リンクのページを開き、購読 URL をコピーします。\n3. アプリで購読を追加し、URL を貼り付けます。\n4. 購読を更新し、サーバーを選んで接続します。"
+      "guideLinux": "🐧 <b>Linux</b>\n1. <b>Hiddify</b> (AppImage) または <b>Nekoray</b> をインストールします。\n2. このボットの購読リンクのページを開き、購読 URL をコピーします。\n3. アプリで購読を追加し、URL を貼り付けます。\n4. 購読を更新し、サーバーを選んで接続します。",
+      "shopPlanNoPlans": "プランがまだありません。最初のパッケージを追加してください。",
+      "shopPlansBody": "📦 <b>{{ .Count }} 件のプラン</b>",
+      "shopPlanRow": "{{ .Index }}. {{ .Category }}{{ .Title }} · {{ .Price }} {{ .Currency }} · {{ .Status }}\n",
+      "shopPlanOnSale": "販売中",
+      "shopPlanPaused": "一時停止",
+      "shopPlanAskNew": "新しいプランを次の形式で送信してください: カテゴリ | GB | 日数 | 価格\nカテゴリは任意です: GB | 日数 | 価格",
+      "shopPlanAskEdit": "{{ .Title }} を編集（現在 {{ .Price }} {{ .Currency }}）。\n送信: カテゴリ | GB | 日数 | 価格、またはカテゴリを維持するには GB | 日数 | 価格。",
+      "shopPlanCreated": "✅ プランを追加しました。",
+      "shopPlanSaved": "✅ プランを保存しました。",
+      "shopPlanDeleted": "🗑 プランを削除しました。",
+      "shopPlanDeleteAsk": "{{ .Title }}（{{ .Price }} {{ .Currency }}）を削除しますか？",
+      "shopPlanNotFound": "このプランは存在しません。"
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",
@@ -3073,7 +3105,13 @@
       "guideAndroid": "🤖 Android",
       "guideWindows": "🪟 Windows",
       "guideMacos": "💻 macOS",
-      "guideLinux": "🐧 Linux"
+      "guideLinux": "🐧 Linux",
+      "shopPlanAdd": "プランを追加",
+      "shopPlanPause": "一時停止",
+      "shopPlanResume": "再開",
+      "shopPlanDelete": "削除",
+      "shopPlanDeleteYes": "はい、削除します",
+      "shopPlanEdit": "編集"
     },
     "answers": {
       "shopApproved": "✅ Order #{{ .Order }} approved.",
@@ -3122,7 +3160,9 @@
       "deplete": "Running out",
       "commands": "Commands",
       "broadcast": "Broadcast",
-      "guide": "設定ガイド"
+      "guide": "設定ガイド",
+      "shopPlans": "ショップ · プラン",
+      "shopSettings": "ショップ · 設定"
     },
     "inline": {
       "noneTitle": "Nothing found",

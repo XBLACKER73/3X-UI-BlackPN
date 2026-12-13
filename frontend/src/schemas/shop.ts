@@ -1,54 +1,40 @@
 import { z } from 'zod';
 
-// A plan as the panel edits it. The id is built on save, so it stays optional.
+// A plan as the panel edits it. The server mints the id, so a form never sends one.
 export const ShopPlanSchema = z.object({
-  id: z.string().optional(),
-  category: z.string().optional(),
-  trafficGb: z
-    .number()
-    .int('pages.shop.errTraffic')
-    .min(1, 'pages.shop.errTraffic')
-    .max(10000, 'pages.shop.errTraffic'),
-  days: z
-    .number()
-    .int('pages.shop.errDays')
-    .min(1, 'pages.shop.errDays')
-    .max(3650, 'pages.shop.errDays'),
-  price: z.number().int('pages.shop.errPrice').min(0, 'pages.shop.errPrice'),
+  id: z.string(),
+  category: z.string(),
+  trafficGb: z.number(),
+  days: z.number(),
+  price: z.number(),
+  disabled: z.boolean(),
 });
 
 export type ShopPlan = z.infer<typeof ShopPlanSchema>;
 
-// The shop settings the bot reads, with the plans decoded.
-export const ShopConfigSchema = z.object({
+// The shop settings the bot reads, without the plans: a plan is saved on its own.
+export const ShopSettingsSchema = z.object({
   enable: z.boolean(),
   cardNumber: z.string(),
   cardHolder: z.string(),
   inboundIds: z.array(z.number().int()),
-  plans: z.array(ShopPlanSchema),
 });
 
-export type ShopConfig = z.infer<typeof ShopConfigSchema>;
+export type ShopSettings = z.infer<typeof ShopSettingsSchema>;
 
-// Saving an enabled shop needs a card, a sale inbound and one plan; a disabled
-// shop may stay empty. Every message is a translation key the page resolves.
-export const ShopConfigInputSchema = ShopConfigSchema.superRefine((cfg, ctx) => {
-  if (!cfg.enable) {
-    return;
-  }
-  if (cfg.cardNumber.trim() === '') {
-    ctx.addIssue({ code: 'custom', path: ['cardNumber'], message: 'pages.shop.errCardNumber' });
-  }
-  if (cfg.cardHolder.trim() === '') {
-    ctx.addIssue({ code: 'custom', path: ['cardHolder'], message: 'pages.shop.errCardHolder' });
-  }
-  if (cfg.inboundIds.length === 0) {
-    ctx.addIssue({ code: 'custom', path: ['inboundIds'], message: 'pages.shop.errInbound' });
-  }
-  if (cfg.plans.length === 0) {
-    ctx.addIssue({ code: 'custom', path: ['plans'], message: 'pages.shop.errPlan' });
-  }
+// The numbers behind the page's summary cards.
+export const ShopStatsSchema = z.object({
+  orders: z.number(),
+  pending: z.number(),
+  approved: z.number(),
+  rejected: z.number(),
+  revenue: z.number(),
+  plans: z.number(),
+  activePlans: z.number(),
+  categories: z.number(),
 });
+
+export type ShopStats = z.infer<typeof ShopStatsSchema>;
 
 // One order in the panel's list; the panel only reads it.
 export const ShopOrderSchema = z.object({
@@ -67,19 +53,68 @@ export const ShopOrderSchema = z.object({
 export type ShopOrder = z.infer<typeof ShopOrderSchema>;
 
 // Server data can miss a field; fill the gaps before the strict schema sees it.
-export function parseShopConfig(raw: unknown): ShopConfig {
-  const value = (raw ?? {}) as Partial<ShopConfig>;
-  return ShopConfigSchema.parse({
+export function parseShopSettings(raw: unknown): ShopSettings {
+  const value = (raw ?? {}) as Partial<ShopSettings>;
+  return ShopSettingsSchema.parse({
     enable: Boolean(value.enable),
     cardNumber: value.cardNumber ?? '',
     cardHolder: value.cardHolder ?? '',
     inboundIds: (value.inboundIds ?? []).map((id) => Number(id)),
-    plans: (value.plans ?? []).map((plan) => ({
-      id: plan.id ?? '',
-      category: plan.category ?? '',
-      trafficGb: Number(plan.trafficGb ?? 0),
-      days: Number(plan.days ?? 0),
-      price: Number(plan.price ?? 0),
-    })),
+  });
+}
+
+export function parseShopPlans(raw: unknown): ShopPlan[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((row) => {
+    const value = (row ?? {}) as Record<string, unknown>;
+    const id = String(value.id ?? '');
+    if (!id) return [];
+    return [
+      ShopPlanSchema.parse({
+        id,
+        category: String(value.category ?? ''),
+        trafficGb: Number(value.trafficGb ?? 0),
+        days: Number(value.days ?? 0),
+        price: Number(value.price ?? 0),
+        disabled: Boolean(value.disabled),
+      }),
+    ];
+  });
+}
+
+export function parseShopStats(raw: unknown): ShopStats {
+  const value = (raw ?? {}) as Record<string, unknown>;
+  return ShopStatsSchema.parse({
+    orders: Number(value.orders ?? 0),
+    pending: Number(value.pending ?? 0),
+    approved: Number(value.approved ?? 0),
+    rejected: Number(value.rejected ?? 0),
+    revenue: Number(value.revenue ?? 0),
+    plans: Number(value.plans ?? 0),
+    activePlans: Number(value.activePlans ?? 0),
+    categories: Number(value.categories ?? 0),
+  });
+}
+
+export function parseShopOrders(raw: unknown): ShopOrder[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((row) => {
+    const value = (row ?? {}) as Record<string, unknown>;
+    const parsed = ShopOrderSchema.safeParse({
+      ...value,
+      id: Number(value.id ?? 0),
+      tgUserId: Number(value.tgUserId ?? 0),
+      price: Number(value.price ?? 0),
+      trafficGb:
+        value.trafficGb === undefined || value.trafficGb === null
+          ? undefined
+          : Number(value.trafficGb),
+      days: value.days === undefined || value.days === null ? undefined : Number(value.days),
+      createdAt:
+        value.createdAt === undefined || value.createdAt === null
+          ? undefined
+          : Number(value.createdAt),
+    });
+    return parsed.success ? [parsed.data] : [];
   });
 }

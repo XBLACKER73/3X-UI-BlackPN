@@ -1,0 +1,41 @@
+/* The page shell and card styling live in page-shell.css / page-cards.css,
+   keyed by .shop-page like every other panel page. Only the shop's own pieces
+   stay here. */
+.shop-page .card-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.shop-page .card-empty {
+  padding: 24px 12px;
+  color: var(--ant-color-text-secondary);
+  text-align: center;
+}
+
+.shop-page .shop-form {
+  margin-top: 16px;
+}
+
+/* A form field's help line carries either the hint or the error, so the row
+   heights stay aligned while the error is shown. */
+.shop-page .shop-form .ant-form-item {
+  margin-bottom: 16px;
+}
+
+.shop-page .shop-plan-price {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 576px) {
+  .shop-page .ant-card-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .shop-page .ant-card-head .ant-card-extra {
+    margin-inline-start: 0;
+  }
+}

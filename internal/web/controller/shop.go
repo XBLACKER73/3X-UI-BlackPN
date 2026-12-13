@@ -25,7 +25,12 @@ func NewShopController(g *gin.RouterGroup) *ShopController {
 func (a *ShopController) initRouter(g *gin.RouterGroup) {
 	g.GET("/config", a.getConfig)
 	g.POST("/config", a.saveConfig)
+	g.GET("/plans", a.plans)
+	g.POST("/plans", a.createPlan)
+	g.POST("/plans/:id/update", a.updatePlan)
+	g.POST("/plans/:id/delete", a.deletePlan)
 	g.GET("/orders", a.orders)
+	g.GET("/stats", a.stats)
 	g.POST("/orders/:id/approve", a.approve)
 	g.POST("/orders/:id/reject", a.reject)
 }
@@ -36,26 +41,68 @@ func (a *ShopController) getConfig(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.load"), err)
 		return
 	}
-	jsonObj(c, cfg, nil)
+	// Settings and plans have their own endpoints: a plan editor saves one
+	// plan, and saving the card details must never race it.
+	jsonObj(c, &cfg.ShopSettings, nil)
 }
 
 func (a *ShopController) saveConfig(c *gin.Context) {
-	// The payload is the shop's own settings type: the panel edits the same
-	// fields the bot reads, so no second shape can drift from it.
-	var body service.ShopConfig
+	var body service.ShopSettings
 	if err := c.ShouldBindJSON(&body); err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.save"), err)
 		return
 	}
-	if body.Plans == nil {
-		body.Plans = []service.ShopPlan{}
-	}
-	cfg := body
-	if err := a.shopService.SaveConfig(&cfg); err != nil {
+	if err := a.shopService.SaveSettings(body); err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.save"), err)
 		return
 	}
-	jsonMsgObj(c, I18nWeb(c, "pages.shop.toasts.save"), cfg, nil)
+	jsonMsgObj(c, I18nWeb(c, "pages.shop.toasts.save"), body, nil)
+}
+
+func (a *ShopController) plans(c *gin.Context) {
+	plans, err := a.shopService.ListPlans()
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.load"), err)
+		return
+	}
+	jsonObj(c, plans, nil)
+}
+
+func (a *ShopController) createPlan(c *gin.Context) {
+	var body service.ShopPlan
+	if err := c.ShouldBindJSON(&body); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.planCreate"), err)
+		return
+	}
+	plan, err := a.shopService.CreatePlan(body)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.planCreate"), err)
+		return
+	}
+	jsonMsgObj(c, I18nWeb(c, "pages.shop.toasts.planCreate"), plan, nil)
+}
+
+func (a *ShopController) updatePlan(c *gin.Context) {
+	id := c.Param("id")
+	var body service.ShopPlan
+	if err := c.ShouldBindJSON(&body); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.planSave"), err)
+		return
+	}
+	plan, err := a.shopService.UpdatePlan(id, body)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.planSave"), err)
+		return
+	}
+	jsonMsgObj(c, I18nWeb(c, "pages.shop.toasts.planSave"), plan, nil)
+}
+
+func (a *ShopController) deletePlan(c *gin.Context) {
+	if err := a.shopService.DeletePlan(c.Param("id")); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.planDelete"), err)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.shop.toasts.planDelete"), nil)
 }
 
 func (a *ShopController) orders(c *gin.Context) {
@@ -65,6 +112,15 @@ func (a *ShopController) orders(c *gin.Context) {
 		return
 	}
 	jsonObj(c, orders, nil)
+}
+
+func (a *ShopController) stats(c *gin.Context) {
+	stats, err := a.shopService.GetStats()
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.load"), err)
+		return
+	}
+	jsonObj(c, stats, nil)
 }
 
 // approve delivers an order from the panel through the same code path as the

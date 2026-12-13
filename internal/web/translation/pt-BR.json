@@ -138,7 +138,6 @@
   },
   "pages": {
     "shop": {
-      "title": "Bot shop",
       "desc": "Telegram shop settings: plans, categories, the sale inbound and the orders.",
       "validation_error": "Corrija os erros destacados.",
       "enable": "Shop is enabled",
@@ -146,7 +145,6 @@
       "cardHolder": "Card holder",
       "inbound": "Sale inbound",
       "inboundHint": "The buyer's config is created in this inbound.",
-      "plans": "Plans and categories",
       "planCategory": "Category",
       "planTraffic": "Traffic (GB)",
       "planDays": "Days",
@@ -168,7 +166,6 @@
       "noOrders": "No order yet.",
       "noPlans": "No plan yet. Add one to sell something.",
       "reset": "Discard changes",
-      "planErrors": "Fix the plans marked in red.",
       "errCardNumber": "Enter the card number.",
       "errCardHolder": "Enter the card holder name.",
       "errInbound": "Select at least one sale inbound.",
@@ -183,8 +180,33 @@
         "load": "Load shop data",
         "save": "Save shop settings",
         "approve": "Approve order",
-        "reject": "Reject order"
-      }
+        "reject": "Reject order",
+        "planCreate": "Adicionar plano",
+        "planSave": "Salvar plano",
+        "planDelete": "Excluir plano"
+      },
+      "settings": "Configurações",
+      "activePlans": "Planos ativos",
+      "revenue": "Receita",
+      "plansHint": "Planos pausados continuam na lista, mas ficam ocultos para os compradores.",
+      "planStatus": "Status",
+      "planEnabled": "À venda",
+      "planDisabled": "Pausado",
+      "editPlan": "Editar plano",
+      "planModalAdd": "Adicionar plano",
+      "planModalEdit": "Editar plano",
+      "planCategoryPlaceholder": "ex.: Mensal",
+      "errCategory": "A categoria é longa demais (máx. 64 caracteres).",
+      "errPlanDuplicate": "Já existe um plano com esta categoria, tráfego e duração.",
+      "currency": "Toman",
+      "orderActions": "Ações",
+      "orderCount": "{{count}} pedidos no total",
+      "planDeleteConfirmTitle": "Excluir o plano «{{title}}»?",
+      "planDeleteConfirmContent": "Os compradores não poderão mais pedir este plano. Os pedidos existentes mantêm a configuração.",
+      "approveConfirmTitle": "Aprovar o pedido #{{order}}?",
+      "approveConfirmContent": "Um cliente de {{title}} é criado e os links são enviados ao comprador.",
+      "rejectConfirmTitle": "Recusar o pedido #{{order}}?",
+      "rejectConfirmContent": "O comprador é avisado de que o pedido de {{title}} foi cancelado."
     },
     "login": {
       "hello": "Olá",
@@ -2852,8 +2874,6 @@
       "statusOk": "✅ O bot está OK!"
     },
     "messages": {
-      "shopAskPlans": "📦 Send one plan per line as: GB, days, price\nExample:\n30,30,120000\n60,30,200000\n\nThis replaces every plan.",
-      "shopPlansSaved": "✅ Plans saved.",
       "shopCurrency": "Toman",
       "shopDisabled": "🛒 The shop is not available right now.",
       "shopChoosePlan": "🛒 <b>Choose a plan:</b>",
@@ -2879,7 +2899,7 @@
       "shopOrderRejectedUser": "❌ Order #{{ .Order }} was rejected.\nIf you already paid, contact the admin.",
       "shopOrderFailedAdmin": "❗ Order #{{ .Order }} was not delivered: {{ .Error }}",
       "shopNoInbound": "the shop has no sales inbound",
-      "shopSettingsBody": "🛒 <b>Shop settings</b>\n\nStatus: {{ .Status }}\n💳 Card: <code>{{ .Card }}</code>\n👤 Holder: {{ .Holder }}\n🔌 Inbound: {{ .Inbound }}\n📦 Plans: {{ .Plans }}",
+      "shopSettingsBody": "🛒 <b>Configurações da loja</b>\n\nStatus: {{ .Status }}\n💳 Cartão: <code>{{ .Card }}</code>\n👤 Titular: {{ .Holder }}\n🔌 Entrada: {{ .Inbound }}\n📦 Planos: {{ .Plans }} · Categorias: {{ .Categories }}\n🧾 Pendentes: {{ .Pending }}",
       "shopAskCard": "💳 Send the card number buyers must pay to.",
       "shopAskHolder": "👤 Send the card holder name.",
       "shopCardSaved": "✅ Card number saved.",
@@ -2991,7 +3011,19 @@
       "guideAndroid": "🤖 <b>Android</b>\n1. Instale <b>v2rayNG</b> ou <b>Hiddify</b> pelo Google Play.\n2. Abra a página de links de assinatura neste bot e copie sua URL.\n3. No app, toque em <b>+</b> → <b>Import from clipboard</b>.\n4. Atualize a assinatura, escolha um servidor e conecte.",
       "guideWindows": "🪟 <b>Windows</b>\n1. Instale <b>Hiddify</b> ou <b>v2rayN</b>.\n2. Abra a página de links de assinatura neste bot e copie sua URL.\n3. No app, adicione uma assinatura e cole a URL.\n4. Atualize a assinatura, escolha um servidor e conecte.",
       "guideMacos": "💻 <b>macOS</b>\n1. Instale <b>Hiddify</b> ou <b>V2Box</b>.\n2. Abra a página de links de assinatura neste bot e copie sua URL.\n3. No app, adicione uma assinatura e cole a URL.\n4. Atualize a assinatura, escolha um servidor e conecte.",
-      "guideLinux": "🐧 <b>Linux</b>\n1. Instale <b>Hiddify</b> (AppImage) ou <b>Nekoray</b>.\n2. Abra a página de links de assinatura neste bot e copie sua URL.\n3. No app, adicione uma assinatura e cole a URL.\n4. Atualize a assinatura, escolha um servidor e conecte."
+      "guideLinux": "🐧 <b>Linux</b>\n1. Instale <b>Hiddify</b> (AppImage) ou <b>Nekoray</b>.\n2. Abra a página de links de assinatura neste bot e copie sua URL.\n3. No app, adicione uma assinatura e cole a URL.\n4. Atualize a assinatura, escolha um servidor e conecte.",
+      "shopPlanNoPlans": "Ainda não há planos. Adicione o primeiro pacote.",
+      "shopPlansBody": "📦 <b>{{ .Count }} planos</b>",
+      "shopPlanRow": "{{ .Index }}. {{ .Category }}{{ .Title }} · {{ .Price }} {{ .Currency }} · {{ .Status }}\n",
+      "shopPlanOnSale": "à venda",
+      "shopPlanPaused": "pausado",
+      "shopPlanAskNew": "Envie o novo plano assim: categoria | GB | dias | preço\nA categoria é opcional: GB | dias | preço",
+      "shopPlanAskEdit": "Editar {{ .Title }} (atualmente {{ .Price }} {{ .Currency }}).\nEnvie: categoria | GB | dias | preço, ou GB | dias | preço para manter a categoria.",
+      "shopPlanCreated": "✅ Plano adicionado.",
+      "shopPlanSaved": "✅ Plano salvo.",
+      "shopPlanDeleted": "🗑 Plano excluído.",
+      "shopPlanDeleteAsk": "Excluir {{ .Title }} ({{ .Price }} {{ .Currency }})?",
+      "shopPlanNotFound": "Este plano não existe mais."
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",
@@ -3073,7 +3105,13 @@
       "guideAndroid": "🤖 Android",
       "guideWindows": "🪟 Windows",
       "guideMacos": "💻 macOS",
-      "guideLinux": "🐧 Linux"
+      "guideLinux": "🐧 Linux",
+      "shopPlanAdd": "Adicionar plano",
+      "shopPlanPause": "Pausar",
+      "shopPlanResume": "Retomar",
+      "shopPlanDelete": "Excluir",
+      "shopPlanDeleteYes": "Sim, excluir",
+      "shopPlanEdit": "Editar"
     },
     "answers": {
       "shopApproved": "✅ Order #{{ .Order }} approved.",
@@ -3122,7 +3160,9 @@
       "deplete": "Running out",
       "commands": "Commands",
       "broadcast": "Broadcast",
-      "guide": "Guia de instalação"
+      "guide": "Guia de instalação",
+      "shopPlans": "Loja · Planos",
+      "shopSettings": "Loja · Configurações"
     },
     "inline": {
       "noneTitle": "Nothing found",

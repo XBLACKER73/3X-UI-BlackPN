@@ -138,7 +138,6 @@
   },
   "pages": {
     "shop": {
-      "title": "Bot shop",
       "desc": "Telegram shop settings: plans, categories, the sale inbound and the orders.",
       "validation_error": "Vui lòng sửa các lỗi được đánh dấu.",
       "enable": "Shop is enabled",
@@ -146,7 +145,6 @@
       "cardHolder": "Card holder",
       "inbound": "Sale inbound",
       "inboundHint": "The buyer's config is created in this inbound.",
-      "plans": "Plans and categories",
       "planCategory": "Category",
       "planTraffic": "Traffic (GB)",
       "planDays": "Days",
@@ -168,7 +166,6 @@
       "noOrders": "No order yet.",
       "noPlans": "No plan yet. Add one to sell something.",
       "reset": "Discard changes",
-      "planErrors": "Fix the plans marked in red.",
       "errCardNumber": "Enter the card number.",
       "errCardHolder": "Enter the card holder name.",
       "errInbound": "Select at least one sale inbound.",
@@ -183,8 +180,33 @@
         "load": "Load shop data",
         "save": "Save shop settings",
         "approve": "Approve order",
-        "reject": "Reject order"
-      }
+        "reject": "Reject order",
+        "planCreate": "Thêm gói",
+        "planSave": "Lưu gói",
+        "planDelete": "Xóa gói"
+      },
+      "settings": "Cài đặt",
+      "activePlans": "Gói đang bán",
+      "revenue": "Doanh thu",
+      "plansHint": "Gói tạm dừng vẫn nằm trong danh sách nhưng không hiển thị với người mua.",
+      "planStatus": "Trạng thái",
+      "planEnabled": "Đang bán",
+      "planDisabled": "Tạm dừng",
+      "editPlan": "Sửa gói",
+      "planModalAdd": "Thêm gói",
+      "planModalEdit": "Sửa gói",
+      "planCategoryPlaceholder": "vd. Hàng tháng",
+      "errCategory": "Danh mục quá dài (tối đa 64 ký tự).",
+      "errPlanDuplicate": "Đã có gói với cùng danh mục, dung lượng và thời hạn.",
+      "currency": "Toman",
+      "orderActions": "Thao tác",
+      "orderCount": "Tổng {{count}} đơn hàng",
+      "planDeleteConfirmTitle": "Xóa gói «{{title}}»?",
+      "planDeleteConfirmContent": "Người mua sẽ không thể đặt gói này nữa. Các đơn hiện có vẫn giữ cấu hình.",
+      "approveConfirmTitle": "Duyệt đơn #{{order}}?",
+      "approveConfirmContent": "Một client cho {{title}} sẽ được tạo và liên kết được gửi cho người mua.",
+      "rejectConfirmTitle": "Từ chối đơn #{{order}}?",
+      "rejectConfirmContent": "Người mua được thông báo đơn {{title}} đã bị hủy."
     },
     "login": {
       "hello": "Xin chào",
@@ -2852,8 +2874,6 @@
       "statusOk": "✅ Bot hoạt động bình thường!"
     },
     "messages": {
-      "shopAskPlans": "📦 Send one plan per line as: GB, days, price\nExample:\n30,30,120000\n60,30,200000\n\nThis replaces every plan.",
-      "shopPlansSaved": "✅ Plans saved.",
       "shopCurrency": "Toman",
       "shopDisabled": "🛒 The shop is not available right now.",
       "shopChoosePlan": "🛒 <b>Choose a plan:</b>",
@@ -2879,7 +2899,7 @@
       "shopOrderRejectedUser": "❌ Order #{{ .Order }} was rejected.\nIf you already paid, contact the admin.",
       "shopOrderFailedAdmin": "❗ Order #{{ .Order }} was not delivered: {{ .Error }}",
       "shopNoInbound": "the shop has no sales inbound",
-      "shopSettingsBody": "🛒 <b>Shop settings</b>\n\nStatus: {{ .Status }}\n💳 Card: <code>{{ .Card }}</code>\n👤 Holder: {{ .Holder }}\n🔌 Inbound: {{ .Inbound }}\n📦 Plans: {{ .Plans }}",
+      "shopSettingsBody": "🛒 <b>Cài đặt cửa hàng</b>\n\nTrạng thái: {{ .Status }}\n💳 Thẻ: <code>{{ .Card }}</code>\n👤 Chủ thẻ: {{ .Holder }}\n🔌 Inbound: {{ .Inbound }}\n📦 Gói: {{ .Plans }} · Danh mục: {{ .Categories }}\n🧾 Chờ xử lý: {{ .Pending }}",
       "shopAskCard": "💳 Send the card number buyers must pay to.",
       "shopAskHolder": "👤 Send the card holder name.",
       "shopCardSaved": "✅ Card number saved.",
@@ -2991,7 +3011,19 @@
       "guideAndroid": "🤖 <b>Android</b>\n1. Cài <b>v2rayNG</b> hoặc <b>Hiddify</b> từ Google Play.\n2. Mở trang link đăng ký trong bot này và sao chép URL của bạn.\n3. Trong ứng dụng, nhấn <b>+</b> → <b>Import from clipboard</b>.\n4. Làm mới đăng ký, chọn máy chủ rồi kết nối.",
       "guideWindows": "🪟 <b>Windows</b>\n1. Cài <b>Hiddify</b> hoặc <b>v2rayN</b>.\n2. Mở trang link đăng ký trong bot này và sao chép URL của bạn.\n3. Trong ứng dụng, thêm một đăng ký và dán URL vào.\n4. Cập nhật đăng ký, chọn máy chủ rồi kết nối.",
       "guideMacos": "💻 <b>macOS</b>\n1. Cài <b>Hiddify</b> hoặc <b>V2Box</b>.\n2. Mở trang link đăng ký trong bot này và sao chép URL của bạn.\n3. Trong ứng dụng, thêm một đăng ký và dán URL vào.\n4. Cập nhật đăng ký, chọn máy chủ rồi kết nối.",
-      "guideLinux": "🐧 <b>Linux</b>\n1. Cài <b>Hiddify</b> (AppImage) hoặc <b>Nekoray</b>.\n2. Mở trang link đăng ký trong bot này và sao chép URL của bạn.\n3. Trong ứng dụng, thêm một đăng ký và dán URL vào.\n4. Cập nhật đăng ký, chọn máy chủ rồi kết nối."
+      "guideLinux": "🐧 <b>Linux</b>\n1. Cài <b>Hiddify</b> (AppImage) hoặc <b>Nekoray</b>.\n2. Mở trang link đăng ký trong bot này và sao chép URL của bạn.\n3. Trong ứng dụng, thêm một đăng ký và dán URL vào.\n4. Cập nhật đăng ký, chọn máy chủ rồi kết nối.",
+      "shopPlanNoPlans": "Chưa có gói nào. Hãy thêm gói đầu tiên.",
+      "shopPlansBody": "📦 <b>{{ .Count }} gói</b>",
+      "shopPlanRow": "{{ .Index }}. {{ .Category }}{{ .Title }} · {{ .Price }} {{ .Currency }} · {{ .Status }}\n",
+      "shopPlanOnSale": "đang bán",
+      "shopPlanPaused": "tạm dừng",
+      "shopPlanAskNew": "Gửi gói mới theo dạng: danh mục | GB | ngày | giá\nDanh mục là tùy chọn: GB | ngày | giá",
+      "shopPlanAskEdit": "Sửa {{ .Title }} (hiện {{ .Price }} {{ .Currency }}).\nGửi: danh mục | GB | ngày | giá, hoặc GB | ngày | giá để giữ danh mục.",
+      "shopPlanCreated": "✅ Đã thêm gói.",
+      "shopPlanSaved": "✅ Đã lưu gói.",
+      "shopPlanDeleted": "🗑 Đã xóa gói.",
+      "shopPlanDeleteAsk": "Xóa {{ .Title }} ({{ .Price }} {{ .Currency }})?",
+      "shopPlanNotFound": "Gói này không còn tồn tại."
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",
@@ -3073,7 +3105,13 @@
       "guideAndroid": "🤖 Android",
       "guideWindows": "🪟 Windows",
       "guideMacos": "💻 macOS",
-      "guideLinux": "🐧 Linux"
+      "guideLinux": "🐧 Linux",
+      "shopPlanAdd": "Thêm gói",
+      "shopPlanPause": "Tạm dừng",
+      "shopPlanResume": "Tiếp tục",
+      "shopPlanDelete": "Xóa",
+      "shopPlanDeleteYes": "Có, xóa",
+      "shopPlanEdit": "Sửa"
     },
     "answers": {
       "shopApproved": "✅ Order #{{ .Order }} approved.",
@@ -3122,7 +3160,9 @@
       "deplete": "Running out",
       "commands": "Commands",
       "broadcast": "Broadcast",
-      "guide": "Hướng dẫn cài đặt"
+      "guide": "Hướng dẫn cài đặt",
+      "shopPlans": "Cửa hàng · Gói",
+      "shopSettings": "Cửa hàng · Cài đặt"
     },
     "inline": {
       "noneTitle": "Nothing found",

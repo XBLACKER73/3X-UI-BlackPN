@@ -2873,21 +2873,49 @@ export const sections: readonly Section[] = [
     id: 'shop',
     title: 'Telegram shop',
     description:
-      'Settings, plans and orders of the Telegram bot shop. A plan carries an optional category, its traffic in gigabytes, its duration in days and its price. Approving an order creates the client and delivers the links; all endpoints under /panel/api/shop.',
+      'Settings, plans and orders of the Telegram bot shop. Settings and plans are separate resources: a plan editor saves one package and the card details save on their own, so the two never overwrite each other. Approving an order creates the client and delivers the links; all endpoints under /panel/api/shop.',
     endpoints: [
       {
         method: 'GET',
         path: '/panel/api/shop/config',
-        summary: 'Read the shop settings and its plans.',
+        summary: 'Read the shop settings (open state, card and sale inbounds).',
         response:
-          '{\n  "success": true,\n  "obj": {\n    "Enable": true,\n    "CardNumber": "6037-0000-0000-0000",\n    "CardHolder": "Ali",\n    "InboundIds": [1],\n    "Plans": [\n      { "id": "30gb-30d-0", "category": "Monthly", "trafficGb": 30, "days": 30, "price": 120000 }\n    ]\n  }\n}',
+          '{\n  "success": true,\n  "obj": {\n    "enable": true,\n    "cardNumber": "6037-0000-0000-0000",\n    "cardHolder": "Ali",\n    "inboundIds": [1]\n  }\n}',
       },
       {
         method: 'POST',
         path: '/panel/api/shop/config',
-        summary: 'Save the shop settings and the whole plan list.',
-        body: '{\n  "enable": true,\n  "cardNumber": "6037-0000-0000-0000",\n  "cardHolder": "Ali",\n  "inboundIds": [1],\n  "plans": [\n    { "id": "30gb-30d-0", "category": "Monthly", "trafficGb": 30, "days": 30, "price": 120000 }\n  ]\n}',
-        response: '{\n  "success": true,\n  "msg": "Shop settings saved.",\n  "obj": {}\n}',
+        summary: 'Save the shop settings without touching the plans.',
+        body: '{\n  "enable": true,\n  "cardNumber": "6037-0000-0000-0000",\n  "cardHolder": "Ali",\n  "inboundIds": [1]\n}',
+        response: '{\n  "success": true,\n  "msg": "Save shop settings",\n  "obj": {}\n}',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/shop/plans',
+        summary: 'List every plan, paused ones included.',
+        response:
+          '{\n  "success": true,\n  "obj": [\n    { "id": "monthly-30gb-30d", "category": "Monthly", "trafficGb": 30, "days": 30, "price": 120000 }\n  ]\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/shop/plans',
+        summary: 'Add one plan. The server mints a stable id from the category, traffic and days.',
+        body: '{\n  "category": "Monthly",\n  "trafficGb": 30,\n  "days": 30,\n  "price": 120000,\n  "disabled": false\n}',
+        response:
+          '{\n  "success": true,\n  "msg": "Add plan",\n  "obj": { "id": "monthly-30gb-30d", "category": "Monthly", "trafficGb": 30, "days": 30, "price": 120000 }\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/shop/plans/:id/update',
+        summary: 'Replace one plan; the id stays the same so delivered buttons keep working.',
+        params: [{ name: 'id', in: 'path', type: 'string', desc: 'Plan ID.' }],
+        body: '{\n  "category": "Monthly",\n  "trafficGb": 60,\n  "days": 30,\n  "price": 200000,\n  "disabled": false\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/shop/plans/:id/delete',
+        summary: 'Delete one plan. Existing orders keep their snapshot and config.',
+        params: [{ name: 'id', in: 'path', type: 'string', desc: 'Plan ID.' }],
       },
       {
         method: 'GET',
@@ -2895,6 +2923,13 @@ export const sections: readonly Section[] = [
         summary: 'List the newest shop orders.',
         response:
           '{\n  "success": true,\n  "obj": [\n    {\n      "id": 1,\n      "tgUserId": 8494425182,\n      "planTitle": "30GB/30d",\n      "price": 120000,\n      "status": "pending",\n      "email": ""\n    }\n  ]\n}',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/shop/stats',
+        summary: 'Order counts, approved revenue and plan counts for the summary cards.',
+        response:
+          '{\n  "success": true,\n  "obj": {\n    "orders": 4,\n    "pending": 1,\n    "approved": 2,\n    "rejected": 1,\n    "revenue": 240000,\n    "plans": 3,\n    "activePlans": 2,\n    "categories": 1\n  }\n}',
       },
       {
         method: 'POST',

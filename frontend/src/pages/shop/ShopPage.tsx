@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
+  AutoComplete,
   Button,
   Card,
   Col,
@@ -11,20 +11,36 @@ import {
   Input,
   InputNumber,
   Layout,
-  Popconfirm,
+  Modal,
   Result,
   Row,
+  Segmented,
   Select,
   Space,
   Spin,
+  Statistic,
   Switch,
   Table,
   Tag,
+  Tooltip,
   Typography,
   message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { DeleteOutlined, PlusOutlined, ReloadOutlined, SaveOutlined } from '@ant-design/icons';
+import {
+  CheckCircleOutlined,
+  ClockCircleOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+  SaveOutlined,
+  ShopOutlined,
+  TagsOutlined,
+  UnorderedListOutlined,
+  WalletOutlined,
+} from '@ant-design/icons';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { HttpUtil } from '@/utils';
 import { setMessageInstance } from '@/utils/messageBus';
@@ -34,86 +50,73 @@ import { usePageTitle } from '@/hooks/usePageTitle';
 import { useInboundOptions } from '@/api/queries/useInboundOptions';
 import { selectTagRender } from '@/components/form/SelectTag';
 import {
-  parseShopConfig,
-  ShopConfigInputSchema,
-  ShopOrderSchema,
-  type ShopConfig,
+  parseShopOrders,
+  parseShopPlans,
+  parseShopSettings,
+  parseShopStats,
   type ShopOrder,
   type ShopPlan,
+  type ShopSettings,
 } from '@/schemas/shop';
 import AppSidebar from '@/layouts/AppSidebar';
+import './ShopPage.css';
 
-const emptyConfig: ShopConfig = {
+const emptySettings: ShopSettings = {
   enable: false,
   cardNumber: '',
   cardHolder: '',
   inboundIds: [],
-  plans: [],
 };
 
-const emptyPlan: ShopPlan = { category: '', trafficGb: 30, days: 30, price: 100000 };
+const planDefaults = { category: '', trafficGb: 30, days: 30, price: 100000, enabled: true };
 
 const shopKeys = {
-  config: ['shop', 'config'] as const,
+  settings: ['shop', 'settings'] as const,
+  plans: ['shop', 'plans'] as const,
   orders: ['shop', 'orders'] as const,
+  stats: ['shop', 'stats'] as const,
 };
 
-async function fetchConfig(): Promise<ShopConfig> {
+async function fetchSettings(): Promise<ShopSettings> {
   const msg = await HttpUtil.get('/panel/api/shop/config', undefined, { silent: true });
-  if (!msg.success || !msg.obj) {
-    throw new Error(msg.msg || 'Failed to load the shop settings');
-  }
-  return parseShopConfig(msg.obj);
+  if (!msg.success) throw new Error(msg.msg || 'Failed to load the shop settings');
+  return parseShopSettings(msg.obj);
+}
+
+async function fetchPlans(): Promise<ShopPlan[]> {
+  const msg = await HttpUtil.get('/panel/api/shop/plans', undefined, { silent: true });
+  if (!msg.success) throw new Error(msg.msg || 'Failed to load the shop plans');
+  return parseShopPlans(msg.obj);
 }
 
 async function fetchOrders(): Promise<ShopOrder[]> {
   const msg = await HttpUtil.get('/panel/api/shop/orders', undefined, { silent: true });
-  if (!msg.success || !Array.isArray(msg.obj)) {
-    throw new Error(msg.msg || 'Failed to load the shop orders');
-  }
-  const rows = msg.obj as Record<string, unknown>[];
-  return rows.flatMap((row) => {
-    const parsed = ShopOrderSchema.safeParse({
-      ...row,
-      price: Number(row.price ?? 0),
-      tgUserId: Number(row.tgUserId ?? 0),
-    });
-    return parsed.success ? [parsed.data] : [];
-  });
+  if (!msg.success) throw new Error(msg.msg || 'Failed to load the shop orders');
+  return parseShopOrders(msg.obj);
 }
 
-// The bot names a plan by its id, so a saved id must survive an edit; a new
-// plan gets one built from its category, traffic and days.
-function planStableId(plan: ShopPlan, index: number): string {
-  if (plan.id && plan.id.trim() !== '') {
-    return plan.id.trim();
-  }
-  const slug = (plan.category ?? '')
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-  const base = `${slug ? `${slug}-` : ''}${plan.trafficGb}gb-${plan.days}d`;
-  return `${base}-${index}`;
+async function fetchStats() {
+  const msg = await HttpUtil.get('/panel/api/shop/stats', undefined, { silent: true });
+  if (!msg.success) throw new Error(msg.msg || 'Failed to load the shop summary');
+  return parseShopStats(msg.obj);
 }
 
-function statusColor(status: string): string {
-  if (status === 'approved') return 'green';
-  if (status === 'rejected') return 'red';
-  return 'gold';
+function planLabel(plan: ShopPlan): string {
+  return `${plan.trafficGb} GB / ${plan.days}d`;
 }
 
-function RequiredLabel({ text, required }: { text: string; required?: boolean }) {
-  return (
-    <>
-      {text}
-      {required && (
-        <span aria-hidden style={{ color: '#ff4d4f', marginInlineStart: 4 }}>
-          *
-        </span>
-      )}
-    </>
-  );
+function formatPrice(value: number): string {
+  return new Intl.NumberFormat().format(value || 0);
+}
+
+const statusMeta: Record<string, { key: string; color: string }> = {
+  pending: { key: 'pages.shop.statusPending', color: 'gold' },
+  approved: { key: 'pages.shop.statusApproved', color: 'green' },
+  rejected: { key: 'pages.shop.statusRejected', color: 'red' },
+};
+
+function statusTag(status: string) {
+  return statusMeta[status] ?? { key: '', color: 'default' };
 }
 
 export default function ShopPage() {
@@ -122,96 +125,69 @@ export default function ShopPage() {
   const { isDark, isUltra, antdThemeConfig } = useTheme();
   const { isMobile } = useMediaQuery();
   const [messageApi, messageContextHolder] = message.useMessage();
+  const [modal, modalContextHolder] = Modal.useModal();
+  const [planForm] = Form.useForm<typeof planDefaults>();
   const queryClient = useQueryClient();
 
   useEffect(() => {
     setMessageInstance(messageApi);
   }, [messageApi]);
 
-  const configQuery = useQuery({ queryKey: shopKeys.config, queryFn: fetchConfig });
+  const settingsQuery = useQuery({ queryKey: shopKeys.settings, queryFn: fetchSettings });
+  const plansQuery = useQuery({ queryKey: shopKeys.plans, queryFn: fetchPlans });
   const ordersQuery = useQuery({ queryKey: shopKeys.orders, queryFn: fetchOrders });
+  const statsQuery = useQuery({ queryKey: shopKeys.stats, queryFn: fetchStats });
   const { data: inbounds = [] } = useInboundOptions();
 
-  const saved = configQuery.data ?? emptyConfig;
-  const [draft, setDraft] = useState<ShopConfig | null>(null);
-  const config = draft ?? saved;
+  const savedSettings = settingsQuery.data ?? emptySettings;
+  const [draft, setDraft] = useState<ShopSettings | null>(null);
+  const settings = draft ?? savedSettings;
+  const plans = useMemo(() => plansQuery.data ?? [], [plansQuery.data]);
+  const orders = useMemo(() => ordersQuery.data ?? [], [ordersQuery.data]);
+  const activePlans = plans.filter((plan) => !plan.disabled).length;
+  const pendingOrders = orders.filter((order) => order.status === 'pending').length;
 
-  const [saving, setSaving] = useState(false);
-  const [busyId, setBusyId] = useState<number | null>(null);
-
-  const validation = useMemo(() => ShopConfigInputSchema.safeParse(config), [config]);
-
-  const errors = useMemo(() => {
-    const out: Record<string, string> = {};
-    if (validation.success) return out;
-    for (const issue of validation.error.issues) {
-      const key = issue.path.join('.');
-      if (out[key] === undefined) out[key] = t(issue.message);
-    }
-    return out;
-  }, [t, validation]);
-
-  const planErrors = useMemo(
-    () =>
-      Object.entries(errors)
-        .filter(([key]) => key.startsWith('plans'))
-        .map(([, value]) => value),
-    [errors],
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsTouched, setSettingsTouched] = useState(false);
+  const [planModalOpen, setPlanModalOpen] = useState(false);
+  const [planTarget, setPlanTarget] = useState<ShopPlan | null>(null);
+  const [planSaving, setPlanSaving] = useState(false);
+  const [busyPlanId, setBusyPlanId] = useState<string | null>(null);
+  const [busyOrderId, setBusyOrderId] = useState<number | null>(null);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>(
+    'all',
   );
 
-  const patch = useCallback(
-    (changes: Partial<ShopConfig>) => {
-      setDraft((prev) => ({ ...(prev ?? saved), ...changes }));
+  const settingErrors = useMemo(() => {
+    const errors: Record<string, string> = {};
+    if (!settings.enable) return errors;
+    if (!settings.cardNumber.trim()) errors.cardNumber = t('pages.shop.errCardNumber');
+    if (!settings.cardHolder.trim()) errors.cardHolder = t('pages.shop.errCardHolder');
+    if (settings.inboundIds.length === 0) errors.inboundIds = t('pages.shop.errInbound');
+    if (activePlans === 0) errors.plans = t('pages.shop.errPlan');
+    return errors;
+  }, [activePlans, settings, t]);
+
+  const patchSettings = useCallback(
+    (changes: Partial<ShopSettings>) => {
+      setSettingsTouched(true);
+      setDraft((prev) => ({ ...(prev ?? savedSettings), ...changes }));
     },
-    [saved],
+    [savedSettings],
   );
 
-  const updatePlan = useCallback(
-    (index: number, changes: Partial<ShopPlan>) => {
-      setDraft((prev) => {
-        const base = prev ?? saved;
-        return {
-          ...base,
-          plans: base.plans.map((plan, i) => (i === index ? { ...plan, ...changes } : plan)),
-        };
-      });
-    },
-    [saved],
-  );
-
-  const addPlan = useCallback(() => {
-    setDraft((prev) => {
-      const base = prev ?? saved;
-      return { ...base, plans: [...base.plans, { ...emptyPlan }] };
-    });
-  }, [saved]);
-
-  const removePlan = useCallback(
-    (index: number) => {
-      setDraft((prev) => {
-        const base = prev ?? saved;
-        return { ...base, plans: base.plans.filter((_, i) => i !== index) };
-      });
-    },
-    [saved],
-  );
-
-  const onSave = useCallback(async () => {
-    if (!validation.success) {
+  const saveSettings = useCallback(async () => {
+    setSettingsTouched(true);
+    if (Object.keys(settingErrors).length > 0) {
       messageApi.error(t('pages.shop.validation_error'));
       return;
     }
-    setSaving(true);
+    setSavingSettings(true);
     try {
-      const payload: ShopConfig = {
-        ...validation.data,
-        cardNumber: validation.data.cardNumber.trim(),
-        cardHolder: validation.data.cardHolder.trim(),
-        plans: validation.data.plans.map((plan, index) => ({
-          ...plan,
-          category: (plan.category ?? '').trim(),
-          id: planStableId(plan, index),
-        })),
+      const payload: ShopSettings = {
+        ...settings,
+        cardNumber: settings.cardNumber.trim(),
+        cardHolder: settings.cardHolder.trim(),
       };
       const msg = await HttpUtil.post('/panel/api/shop/config', payload, {
         silent: true,
@@ -223,17 +199,170 @@ export default function ShopPage() {
       }
       messageApi.success(msg.msg || t('pages.shop.toasts.save'));
       setDraft(null);
-      await queryClient.invalidateQueries({ queryKey: shopKeys.config });
+      setSettingsTouched(false);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: shopKeys.settings }),
+        queryClient.invalidateQueries({ queryKey: shopKeys.stats }),
+      ]);
     } catch (error) {
       messageApi.error(error instanceof Error ? error.message : t('somethingWentWrong'));
     } finally {
-      setSaving(false);
+      setSavingSettings(false);
     }
-  }, [messageApi, queryClient, t, validation]);
+  }, [messageApi, queryClient, settingErrors, settings, t]);
 
-  const act = useCallback(
+  useEffect(() => {
+    if (!planModalOpen) return;
+    planForm.setFieldsValue(
+      planTarget
+        ? {
+            category: planTarget.category,
+            trafficGb: planTarget.trafficGb,
+            days: planTarget.days,
+            price: planTarget.price,
+            enabled: !planTarget.disabled,
+          }
+        : planDefaults,
+    );
+  }, [planForm, planModalOpen, planTarget]);
+
+  const openPlanModal = useCallback((plan?: ShopPlan) => {
+    setPlanTarget(plan ?? null);
+    setPlanModalOpen(true);
+  }, []);
+
+  const closePlanModal = useCallback(() => {
+    setPlanModalOpen(false);
+    setPlanTarget(null);
+    planForm.resetFields();
+  }, [planForm]);
+
+  const savePlan = useCallback(async () => {
+    let values: typeof planDefaults;
+    try {
+      values = await planForm.validateFields();
+    } catch {
+      messageApi.error(t('pages.shop.validation_error'));
+      return;
+    }
+    const category = (values.category ?? '').trim();
+    const duplicate = plans.some(
+      (plan) =>
+        plan.id !== planTarget?.id &&
+        plan.category.trim().toLowerCase() === category.toLowerCase() &&
+        plan.trafficGb === values.trafficGb &&
+        plan.days === values.days,
+    );
+    if (duplicate) {
+      messageApi.error(t('pages.shop.errPlanDuplicate'));
+      return;
+    }
+    setPlanSaving(true);
+    try {
+      const payload = {
+        category,
+        trafficGb: values.trafficGb,
+        days: values.days,
+        price: values.price,
+        disabled: !values.enabled,
+      };
+      const url = planTarget
+        ? `/panel/api/shop/plans/${encodeURIComponent(planTarget.id)}/update`
+        : '/panel/api/shop/plans';
+      const msg = await HttpUtil.post(url, payload, {
+        silent: true,
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (!msg.success) {
+        messageApi.error(msg.msg || t('somethingWentWrong'));
+        return;
+      }
+      messageApi.success(
+        msg.msg || t(planTarget ? 'pages.shop.toasts.planSave' : 'pages.shop.toasts.planCreate'),
+      );
+      closePlanModal();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: shopKeys.plans }),
+        queryClient.invalidateQueries({ queryKey: shopKeys.stats }),
+      ]);
+    } catch (error) {
+      messageApi.error(error instanceof Error ? error.message : t('somethingWentWrong'));
+    } finally {
+      setPlanSaving(false);
+    }
+  }, [closePlanModal, messageApi, planForm, planTarget, plans, queryClient, t]);
+
+  const togglePlan = useCallback(
+    async (plan: ShopPlan, enabled: boolean) => {
+      setBusyPlanId(plan.id);
+      try {
+        const msg = await HttpUtil.post(
+          `/panel/api/shop/plans/${encodeURIComponent(plan.id)}/update`,
+          {
+            category: plan.category,
+            trafficGb: plan.trafficGb,
+            days: plan.days,
+            price: plan.price,
+            disabled: !enabled,
+          },
+          { silent: true, headers: { 'Content-Type': 'application/json' } },
+        );
+        if (!msg.success) {
+          messageApi.error(msg.msg || t('somethingWentWrong'));
+          return;
+        }
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: shopKeys.plans }),
+          queryClient.invalidateQueries({ queryKey: shopKeys.stats }),
+        ]);
+      } catch (error) {
+        messageApi.error(error instanceof Error ? error.message : t('somethingWentWrong'));
+      } finally {
+        setBusyPlanId(null);
+      }
+    },
+    [messageApi, queryClient, t],
+  );
+
+  const confirmDeletePlan = useCallback(
+    (plan: ShopPlan) => {
+      modal.confirm({
+        title: t('pages.shop.planDeleteConfirmTitle', { title: planLabel(plan) }),
+        content: t('pages.shop.planDeleteConfirmContent'),
+        okText: t('delete'),
+        okType: 'danger',
+        cancelText: t('cancel'),
+        onOk: async () => {
+          setBusyPlanId(plan.id);
+          try {
+            const msg = await HttpUtil.post(
+              `/panel/api/shop/plans/${encodeURIComponent(plan.id)}/delete`,
+              undefined,
+              { silent: true },
+            );
+            if (!msg.success) {
+              messageApi.error(msg.msg || t('somethingWentWrong'));
+              return;
+            }
+            messageApi.success(msg.msg || t('pages.shop.toasts.planDelete'));
+            await Promise.all([
+              queryClient.invalidateQueries({ queryKey: shopKeys.plans }),
+              queryClient.invalidateQueries({ queryKey: shopKeys.stats }),
+            ]);
+          } catch (error) {
+            messageApi.error(error instanceof Error ? error.message : t('somethingWentWrong'));
+          } finally {
+            setBusyPlanId(null);
+          }
+        },
+      });
+    },
+    [messageApi, modal, queryClient, t],
+  );
+
+  const actOnOrder = useCallback(
     async (order: ShopOrder, action: 'approve' | 'reject') => {
-      setBusyId(order.id);
+      setBusyOrderId(order.id);
       try {
         const msg = await HttpUtil.post(`/panel/api/shop/orders/${order.id}/${action}`, undefined, {
           silent: true,
@@ -243,14 +372,58 @@ export default function ShopPage() {
           return;
         }
         messageApi.success(msg.msg || t(`pages.shop.toasts.${action}`));
-        await queryClient.invalidateQueries({ queryKey: shopKeys.orders });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: shopKeys.orders }),
+          queryClient.invalidateQueries({ queryKey: shopKeys.stats }),
+        ]);
       } catch (error) {
         messageApi.error(error instanceof Error ? error.message : t('somethingWentWrong'));
       } finally {
-        setBusyId(null);
+        setBusyOrderId(null);
       }
     },
     [messageApi, queryClient, t],
+  );
+
+  const confirmOrderAction = useCallback(
+    (order: ShopOrder, action: 'approve' | 'reject') => {
+      modal.confirm({
+        title: t(
+          action === 'approve' ? 'pages.shop.approveConfirmTitle' : 'pages.shop.rejectConfirmTitle',
+          { order: order.id },
+        ),
+        content: t(
+          action === 'approve'
+            ? 'pages.shop.approveConfirmContent'
+            : 'pages.shop.rejectConfirmContent',
+          {
+            title: order.planTitle || `${order.trafficGb ?? 0} GB / ${order.days ?? 0}d`,
+          },
+        ),
+        okText: t(action === 'approve' ? 'pages.shop.approve' : 'pages.shop.reject'),
+        okType: action === 'reject' ? 'danger' : 'primary',
+        cancelText: t('cancel'),
+        onOk: () => actOnOrder(order, action),
+      });
+    },
+    [actOnOrder, modal, t],
+  );
+
+  const inboundOptions = useMemo(
+    () =>
+      inbounds.map((inbound) => ({
+        value: inbound.id,
+        label: `${inbound.remark || `#${inbound.id}`} · ${inbound.protocol ?? ''}:${inbound.port ?? ''}`,
+      })),
+    [inbounds],
+  );
+
+  const categoryOptions = useMemo(
+    () =>
+      Array.from(new Set(plans.map((plan) => plan.category.trim()).filter(Boolean))).map(
+        (category) => ({ value: category }),
+      ),
+    [plans],
   );
 
   const planColumns = useMemo<ColumnsType<ShopPlan>>(
@@ -258,409 +431,463 @@ export default function ShopPage() {
       {
         title: t('pages.shop.planCategory'),
         dataIndex: 'category',
-        width: 180,
-        render: (_value, _record, index) => (
-          <Input
-            aria-label={t('pages.shop.planCategory')}
-            value={config.plans[index]?.category ?? ''}
-            onChange={(event) => updatePlan(index, { category: event.target.value })}
-          />
-        ),
+        width: 170,
+        render: (value: string) =>
+          value ? (
+            <Tag color="geekblue" style={{ margin: 0 }}>
+              {value}
+            </Tag>
+          ) : (
+            <Typography.Text type="secondary">-</Typography.Text>
+          ),
       },
       {
         title: t('pages.shop.planTraffic'),
         dataIndex: 'trafficGb',
-        width: 150,
-        render: (_value, _record, index) => {
-          const help = errors[`plans.${index}.trafficGb`];
-          return (
-            <InputNumber
-              aria-label={t('pages.shop.planTraffic')}
-              aria-invalid={Boolean(help)}
-              title={help}
-              status={help ? 'error' : undefined}
-              min={1}
-              style={{ width: '100%' }}
-              value={config.plans[index]?.trafficGb ?? 0}
-              onChange={(value) => {
-                updatePlan(index, { trafficGb: Number(value ?? 0) });
-              }}
-            />
-          );
-        },
+        width: 130,
+        render: (value: number) => `${value} GB`,
       },
       {
         title: t('pages.shop.planDays'),
         dataIndex: 'days',
-        width: 130,
-        render: (_value, _record, index) => {
-          const help = errors[`plans.${index}.days`];
-          return (
-            <InputNumber
-              aria-label={t('pages.shop.planDays')}
-              aria-invalid={Boolean(help)}
-              title={help}
-              status={help ? 'error' : undefined}
-              min={1}
-              style={{ width: '100%' }}
-              value={config.plans[index]?.days ?? 0}
-              onChange={(value) => {
-                updatePlan(index, { days: Number(value ?? 0) });
-              }}
-            />
-          );
-        },
+        width: 110,
+        render: (value: number) => `${value}`,
       },
       {
         title: t('pages.shop.planPrice'),
         dataIndex: 'price',
-        width: 170,
-        render: (_value, _record, index) => {
-          const help = errors[`plans.${index}.price`];
-          return (
-            <InputNumber
-              aria-label={t('pages.shop.planPrice')}
-              aria-invalid={Boolean(help)}
-              title={help}
-              status={help ? 'error' : undefined}
-              min={0}
-              style={{ width: '100%' }}
-              value={config.plans[index]?.price ?? 0}
-              onChange={(value) => {
-                updatePlan(index, { price: Number(value ?? 0) });
-              }}
-            />
-          );
-        },
+        width: 150,
+        align: 'end',
+        render: (value: number) => (
+          <span className="shop-plan-price">
+            {formatPrice(value)} {t('pages.shop.currency')}
+          </span>
+        ),
       },
       {
-        title: '',
-        width: 70,
-        render: (_value, _record, index) => (
-          <Button
-            danger
-            type="text"
-            icon={<DeleteOutlined aria-hidden />}
-            aria-label={t('pages.shop.removePlan')}
-            onClick={() => {
-              removePlan(index);
-            }}
-          />
+        title: t('pages.shop.planStatus'),
+        dataIndex: 'disabled',
+        width: 190,
+        render: (_value, record) => (
+          <Space size={8}>
+            <Switch
+              size="small"
+              checked={!record.disabled}
+              loading={busyPlanId === record.id}
+              aria-label={t('pages.shop.planStatus')}
+              onChange={(checked) => void togglePlan(record, checked)}
+            />
+            <Tag color={record.disabled ? 'red' : 'green'} style={{ margin: 0 }}>
+              {t(record.disabled ? 'pages.shop.planDisabled' : 'pages.shop.planEnabled')}
+            </Tag>
+          </Space>
+        ),
+      },
+      {
+        title: t('pages.shop.orderActions'),
+        width: 120,
+        render: (_value, record) => (
+          <Space size={4}>
+            <Tooltip title={t('pages.shop.editPlan')}>
+              <Button
+                type="text"
+                size="small"
+                aria-label={`${t('pages.shop.editPlan')}: ${planLabel(record)}`}
+                icon={<EditOutlined aria-hidden />}
+                onClick={() => openPlanModal(record)}
+              />
+            </Tooltip>
+            <Tooltip title={t('pages.shop.removePlan')}>
+              <Button
+                type="text"
+                danger
+                size="small"
+                aria-label={`${t('pages.shop.removePlan')}: ${planLabel(record)}`}
+                icon={<DeleteOutlined aria-hidden />}
+                onClick={() => confirmDeletePlan(record)}
+              />
+            </Tooltip>
+          </Space>
         ),
       },
     ],
-    [config.plans, errors, removePlan, t, updatePlan],
+    [busyPlanId, confirmDeletePlan, openPlanModal, t, togglePlan],
   );
 
   const orderColumns = useMemo<ColumnsType<ShopOrder>>(
     () => [
       { title: t('pages.shop.orderId'), dataIndex: 'id', width: 80 },
-      { title: t('pages.shop.orderUser'), dataIndex: 'tgUserId', width: 150 },
+      {
+        title: t('pages.shop.orderUser'),
+        dataIndex: 'tgUserId',
+        width: 150,
+        render: (value: number) => (value ? <code>{value}</code> : '-'),
+      },
       {
         title: t('pages.shop.orderPlan'),
         dataIndex: 'planTitle',
-        width: 140,
+        width: 170,
         render: (value: string | undefined) => value || '-',
       },
-      { title: t('pages.shop.orderPrice'), dataIndex: 'price', width: 130 },
+      {
+        title: t('pages.shop.orderPrice'),
+        dataIndex: 'price',
+        width: 140,
+        align: 'end',
+        render: (value: number) => `${formatPrice(value)} ${t('pages.shop.currency')}`,
+      },
       {
         title: t('pages.shop.orderEmail'),
         dataIndex: 'email',
-        render: (value: string | undefined) => value || '-',
+        width: 190,
+        render: (value: string | undefined) =>
+          value ? (
+            <Typography.Text copyable={{ text: value }} ellipsis style={{ maxWidth: 170 }}>
+              {value}
+            </Typography.Text>
+          ) : (
+            '-'
+          ),
       },
       {
         title: t('pages.shop.orderDate'),
         dataIndex: 'createdAt',
-        width: 180,
+        width: 170,
         render: (value: number | undefined) => (value ? new Date(value).toLocaleString() : '-'),
       },
       {
         title: t('pages.shop.orderStatus'),
         dataIndex: 'status',
-        width: 150,
-        render: (value: string) => (
-          <Tag color={statusColor(value)}>
-            {t(`pages.shop.status${value.charAt(0).toUpperCase()}${value.slice(1)}`, {
-              defaultValue: value,
-            })}
-          </Tag>
-        ),
+        width: 130,
+        render: (value: string) => {
+          const meta = statusTag(value);
+          return meta.key ? <Tag color={meta.color}>{t(meta.key)}</Tag> : <Tag>{value}</Tag>;
+        },
       },
       {
-        title: '',
-        width: 240,
+        title: t('pages.shop.orderActions'),
+        width: 200,
         render: (_value, record) =>
           record.status === 'pending' ? (
-            <Space size="small">
+            <Space size="small" wrap>
               <Button
                 type="primary"
                 size="small"
-                loading={busyId === record.id}
-                onClick={() => void act(record, 'approve')}
+                loading={busyOrderId === record.id}
+                onClick={() => confirmOrderAction(record, 'approve')}
               >
                 {t('pages.shop.approve')}
               </Button>
-              <Popconfirm
-                title={t('pages.shop.reject')}
-                okText={t('pages.shop.reject')}
-                cancelText={t('cancel')}
-                okButtonProps={{ danger: true }}
-                onConfirm={() => void act(record, 'reject')}
+              <Button
+                danger
+                size="small"
+                disabled={busyOrderId === record.id}
+                onClick={() => confirmOrderAction(record, 'reject')}
               >
-                <Button danger size="small" disabled={busyId === record.id}>
-                  {t('pages.shop.reject')}
-                </Button>
-              </Popconfirm>
+                {t('pages.shop.reject')}
+              </Button>
             </Space>
           ) : null,
       },
     ],
-    [act, busyId, t],
+    [busyOrderId, confirmOrderAction, t],
   );
 
-  const inboundOptions = useMemo(
+  const filteredOrders = useMemo(
     () =>
-      inbounds.map((inbound) => ({
-        value: inbound.id,
-        label: `${inbound.remark || `#${inbound.id}`} · ${inbound.protocol}:${inbound.port}`,
-      })),
-    [inbounds],
+      statusFilter === 'all' ? orders : orders.filter((order) => order.status === statusFilter),
+    [orders, statusFilter],
   );
 
   const pageClass = useMemo(() => {
-    const classes = ['settings-page'];
+    const classes = ['shop-page'];
     if (isDark) classes.push('is-dark');
     if (isUltra) classes.push('is-ultra');
     return classes.join(' ');
   }, [isDark, isUltra]);
 
-  const saveDisabled = saving || !validation.success;
-
-  const errorText = useCallback(
-    (key: string) =>
-      errors[key] ? (
-        <Typography.Text type="danger" role="alert">
-          {errors[key]}
-        </Typography.Text>
-      ) : undefined,
-    [errors],
-  );
+  const fetched = settingsQuery.isSuccess || settingsQuery.isError;
+  const stats = statsQuery.data;
+  const displayOrders = stats?.orders ?? orders.length;
+  const displayPending = stats?.pending ?? pendingOrders;
+  const displayRevenue =
+    stats?.revenue ??
+    orders.filter((o) => o.status === 'approved').reduce((sum, o) => sum + o.price, 0);
+  const showSettingsError = (key: string) =>
+    settingsTouched && settingErrors[key] ? settingErrors[key] : undefined;
 
   return (
     <ConfigProvider theme={antdThemeConfig}>
       {messageContextHolder}
+      {modalContextHolder}
       <Layout className={pageClass}>
         <AppSidebar />
         <Layout className="content-shell">
           <Layout.Content id="content-layout" className="content-area">
             <Spin
               aria-live="off"
-              spinning={!configQuery.isSuccess && !configQuery.isError}
+              spinning={!fetched}
               delay={200}
               description={t('loading')}
               size="large"
             >
-              {!configQuery.isSuccess && !configQuery.isError ? (
+              {!fetched ? (
                 <div className="loading-spacer" />
-              ) : configQuery.isError ? (
+              ) : settingsQuery.isError ? (
                 <Result
                   status="error"
                   title={t('somethingWentWrong')}
-                  subTitle={configQuery.error instanceof Error ? configQuery.error.message : ''}
+                  subTitle={settingsQuery.error instanceof Error ? settingsQuery.error.message : ''}
                   extra={
                     <Button
                       type="primary"
-                      loading={configQuery.isFetching}
-                      onClick={() => void configQuery.refetch()}
+                      loading={settingsQuery.isFetching}
+                      onClick={() => void settingsQuery.refetch()}
                     >
                       {t('refresh')}
                     </Button>
                   }
                 />
               ) : (
-                <Row gutter={[isMobile ? 8 : 16, 12]}>
+                <Row gutter={[isMobile ? 8 : 16, isMobile ? 8 : 12]}>
                   <Col span={24}>
-                    <Card hoverable>
-                      <Typography.Title level={4} style={{ marginTop: 0 }}>
-                        {t('pages.shop.title')}
-                      </Typography.Title>
+                    <Card size="small" hoverable className="summary-card">
+                      <Row gutter={[16, isMobile ? 16 : 12]}>
+                        <Col xs={12} sm={12} md={6}>
+                          <Statistic
+                            title={t('pages.shop.enable')}
+                            value={settings.enable ? t('enabled') : t('disabled')}
+                            prefix={<ShopOutlined aria-hidden />}
+                          />
+                        </Col>
+                        <Col xs={12} sm={12} md={6}>
+                          <Statistic
+                            title={t('pages.shop.activePlans')}
+                            value={`${activePlans} / ${plans.length}`}
+                            prefix={<TagsOutlined aria-hidden />}
+                          />
+                        </Col>
+                        <Col xs={12} sm={12} md={6}>
+                          <Statistic
+                            title={t('pages.shop.statusPending')}
+                            value={displayPending}
+                            prefix={<ClockCircleOutlined aria-hidden />}
+                          />
+                        </Col>
+                        <Col xs={12} sm={12} md={6}>
+                          <Statistic
+                            title={t('pages.shop.revenue')}
+                            value={formatPrice(displayRevenue)}
+                            suffix={t('pages.shop.currency')}
+                            prefix={<WalletOutlined aria-hidden />}
+                          />
+                        </Col>
+                      </Row>
+                    </Card>
+                  </Col>
+
+                  <Col span={24}>
+                    <Card
+                      size="small"
+                      hoverable
+                      title={t('pages.shop.settings')}
+                      extra={
+                        <div className="card-toolbar">
+                          <Button
+                            onClick={() => {
+                              setDraft(null);
+                              setSettingsTouched(false);
+                            }}
+                            disabled={savingSettings || draft === null}
+                          >
+                            {t('pages.shop.reset')}
+                          </Button>
+                          <Button
+                            type="primary"
+                            icon={<SaveOutlined aria-hidden />}
+                            loading={savingSettings}
+                            onClick={() => void saveSettings()}
+                          >
+                            {t('pages.shop.save')}
+                          </Button>
+                        </div>
+                      }
+                    >
                       <Alert type="info" showIcon title={t('pages.shop.desc')} />
                       <Form
                         layout="vertical"
-                        style={{ marginTop: 16 }}
-                        onFinish={() => void onSave()}
+                        className="shop-form"
+                        onFinish={() => void saveSettings()}
                       >
                         <Row gutter={[16, 0]}>
-                          <Col xs={24} md={6}>
+                          <Col xs={24} sm={8} md={6}>
                             <Form.Item label={t('pages.shop.enable')} htmlFor="shop-enable">
                               <Switch
                                 id="shop-enable"
-                                checked={config.enable}
-                                onChange={(checked) => patch({ enable: checked })}
+                                checked={settings.enable}
+                                onChange={(checked) => patchSettings({ enable: checked })}
                               />
                             </Form.Item>
                           </Col>
-                          <Col xs={24} md={9}>
+                          <Col xs={24} sm={16} md={9}>
                             <Form.Item
-                              label={
-                                <RequiredLabel
-                                  text={t('pages.shop.cardNumber')}
-                                  required={config.enable}
-                                />
-                              }
+                              label={t('pages.shop.cardNumber')}
                               htmlFor="shop-card-number"
-                              validateStatus={errors.cardNumber ? 'error' : undefined}
-                              help={errorText('cardNumber')}
+                              validateStatus={showSettingsError('cardNumber') ? 'error' : undefined}
+                              help={showSettingsError('cardNumber')}
                             >
                               <Input
                                 id="shop-card-number"
-                                aria-required={config.enable}
-                                aria-invalid={Boolean(errors.cardNumber)}
-                                value={config.cardNumber}
-                                onChange={(event) => patch({ cardNumber: event.target.value })}
+                                aria-invalid={Boolean(showSettingsError('cardNumber'))}
+                                value={settings.cardNumber}
+                                onChange={(event) =>
+                                  patchSettings({ cardNumber: event.target.value })
+                                }
                               />
                             </Form.Item>
                           </Col>
                           <Col xs={24} md={9}>
                             <Form.Item
-                              label={
-                                <RequiredLabel
-                                  text={t('pages.shop.cardHolder')}
-                                  required={config.enable}
-                                />
-                              }
+                              label={t('pages.shop.cardHolder')}
                               htmlFor="shop-card-holder"
-                              validateStatus={errors.cardHolder ? 'error' : undefined}
-                              help={errorText('cardHolder')}
+                              validateStatus={showSettingsError('cardHolder') ? 'error' : undefined}
+                              help={showSettingsError('cardHolder')}
                             >
                               <Input
                                 id="shop-card-holder"
-                                aria-required={config.enable}
-                                aria-invalid={Boolean(errors.cardHolder)}
-                                value={config.cardHolder}
-                                onChange={(event) => patch({ cardHolder: event.target.value })}
+                                aria-invalid={Boolean(showSettingsError('cardHolder'))}
+                                value={settings.cardHolder}
+                                onChange={(event) =>
+                                  patchSettings({ cardHolder: event.target.value })
+                                }
                               />
                             </Form.Item>
                           </Col>
-                          <Col xs={24} md={12}>
+                          <Col xs={24}>
                             <Form.Item
-                              label={
-                                <RequiredLabel
-                                  text={t('pages.shop.inbound')}
-                                  required={config.enable}
-                                />
-                              }
+                              label={t('pages.shop.inbound')}
                               htmlFor="shop-inbound"
-                              validateStatus={errors.inboundIds ? 'error' : undefined}
-                              help={errors.inboundIds ?? t('pages.shop.inboundHint')}
+                              validateStatus={showSettingsError('inboundIds') ? 'error' : undefined}
+                              help={showSettingsError('inboundIds') ?? t('pages.shop.inboundHint')}
                             >
                               <Select
                                 id="shop-inbound"
                                 mode="multiple"
                                 showSearch
                                 aria-label={t('pages.shop.inbound')}
-                                aria-invalid={Boolean(errors.inboundIds)}
+                                aria-invalid={Boolean(showSettingsError('inboundIds'))}
                                 optionFilterProp="label"
                                 tagRender={selectTagRender}
-                                value={config.inboundIds}
+                                value={settings.inboundIds}
                                 options={inboundOptions}
-                                onChange={(value: number[]) => patch({ inboundIds: value })}
+                                onChange={(value: number[]) => patchSettings({ inboundIds: value })}
                               />
                             </Form.Item>
                           </Col>
                         </Row>
-                        <Row gutter={[16, 0]}>
-                          <Col span={24} style={{ textAlign: 'right' }}>
-                            <Space>
-                              <Button
-                                onClick={() => {
-                                  setDraft(null);
-                                }}
-                                disabled={saving || draft === null}
-                              >
-                                {t('pages.shop.reset')}
-                              </Button>
-                              <Button
-                                type="primary"
-                                htmlType="submit"
-                                icon={<SaveOutlined aria-hidden />}
-                                loading={saving}
-                                disabled={saveDisabled}
-                              >
-                                {t('pages.shop.save')}
-                              </Button>
-                            </Space>
-                          </Col>
-                        </Row>
+                        {showSettingsError('plans') && (
+                          <Typography.Text type="danger" role="alert">
+                            {showSettingsError('plans')}
+                          </Typography.Text>
+                        )}
                       </Form>
                     </Card>
                   </Col>
 
                   <Col span={24}>
                     <Card
+                      size="small"
                       hoverable
-                      title={t('pages.shop.plans')}
-                      extra={
-                        <Space>
-                          <Button icon={<PlusOutlined aria-hidden />} onClick={addPlan}>
-                            {t('pages.shop.addPlan')}
-                          </Button>
+                      title={
+                        <div className="card-toolbar">
                           <Button
                             type="primary"
-                            icon={<SaveOutlined aria-hidden />}
-                            loading={saving}
-                            disabled={saveDisabled}
-                            onClick={() => void onSave()}
+                            icon={<PlusOutlined aria-hidden />}
+                            onClick={() => openPlanModal()}
                           >
-                            {t('pages.shop.save')}
+                            {!isMobile && t('pages.shop.addPlan')}
                           </Button>
-                        </Space>
+                        </div>
+                      }
+                      extra={
+                        <Typography.Text type="secondary">
+                          {t('pages.shop.plansHint')}
+                        </Typography.Text>
                       }
                     >
+                      {plansQuery.isError && (
+                        <Alert
+                          type="error"
+                          showIcon
+                          style={{ marginBottom: 12 }}
+                          title={
+                            plansQuery.error instanceof Error
+                              ? plansQuery.error.message
+                              : t('somethingWentWrong')
+                          }
+                          action={
+                            <Button size="small" onClick={() => void plansQuery.refetch()}>
+                              {t('refresh')}
+                            </Button>
+                          }
+                        />
+                      )}
                       <Table<ShopPlan>
-                        rowKey={(_record, index) => String(index)}
+                        rowKey="id"
                         columns={planColumns}
-                        dataSource={config.plans}
+                        dataSource={plans}
+                        loading={plansQuery.isFetching}
                         pagination={false}
                         size="small"
-                        scroll={{ x: 700 }}
-                        locale={{ emptyText: t('pages.shop.noPlans') }}
+                        scroll={{ x: 900 }}
+                        locale={{
+                          emptyText: (
+                            <div className="card-empty">
+                              <TagsOutlined aria-hidden style={{ fontSize: 28, marginBottom: 8 }} />
+                              <div>{t('pages.shop.noPlans')}</div>
+                            </div>
+                          ),
+                        }}
                       />
-                      {errors.plans && (
-                        <Typography.Text
-                          type="danger"
-                          role="alert"
-                          style={{ display: 'block', marginTop: 8 }}
-                        >
-                          {errors.plans}
-                        </Typography.Text>
-                      )}
-                      {planErrors.length > 0 && !errors.plans && (
-                        <Typography.Text
-                          type="danger"
-                          role="alert"
-                          style={{ display: 'block', marginTop: 8 }}
-                        >
-                          {t('pages.shop.planErrors')}
-                        </Typography.Text>
-                      )}
                     </Card>
                   </Col>
 
                   <Col span={24}>
                     <Card
+                      size="small"
                       hoverable
-                      title={t('pages.shop.orders')}
+                      title={
+                        <Space size={12} wrap>
+                          <span>{t('pages.shop.orders')}</span>
+                          <Tag color="gold" style={{ margin: 0 }}>
+                            {pendingOrders} {t('pages.shop.statusPending')}
+                          </Tag>
+                        </Space>
+                      }
                       extra={
-                        <Button
-                          icon={<ReloadOutlined aria-hidden />}
-                          loading={ordersQuery.isFetching}
-                          onClick={() => {
-                            void queryClient.invalidateQueries({ queryKey: shopKeys.orders });
-                          }}
-                        >
-                          {t('pages.shop.refresh')}
-                        </Button>
+                        <div className="card-toolbar">
+                          <Segmented
+                            size="small"
+                            value={statusFilter}
+                            onChange={(value) => setStatusFilter(value as typeof statusFilter)}
+                            options={[
+                              { value: 'all', label: t('all') },
+                              { value: 'pending', label: t('pages.shop.statusPending') },
+                              { value: 'approved', label: t('pages.shop.statusApproved') },
+                              { value: 'rejected', label: t('pages.shop.statusRejected') },
+                            ]}
+                          />
+                          <Button
+                            icon={<ReloadOutlined aria-hidden />}
+                            loading={ordersQuery.isFetching || statsQuery.isFetching}
+                            onClick={() => {
+                              void queryClient.invalidateQueries({ queryKey: shopKeys.orders });
+                              void queryClient.invalidateQueries({ queryKey: shopKeys.stats });
+                            }}
+                          >
+                            {!isMobile && t('pages.shop.refresh')}
+                          </Button>
+                        </div>
                       }
                     >
                       {ordersQuery.isError ? (
@@ -672,17 +899,42 @@ export default function ShopPage() {
                               ? ordersQuery.error.message
                               : t('somethingWentWrong')
                           }
+                          action={
+                            <Button size="small" onClick={() => void ordersQuery.refetch()}>
+                              {t('refresh')}
+                            </Button>
+                          }
                         />
                       ) : (
                         <Table<ShopOrder>
                           rowKey="id"
                           columns={orderColumns}
-                          dataSource={ordersQuery.data ?? []}
+                          dataSource={filteredOrders}
+                          loading={ordersQuery.isFetching}
                           size="small"
-                          pagination={{ pageSize: 10 }}
-                          locale={{ emptyText: t('pages.shop.noOrders') }}
+                          scroll={{ x: 1080 }}
+                          pagination={{
+                            pageSize: 10,
+                            hideOnSinglePage: true,
+                            showSizeChanger: false,
+                          }}
+                          locale={{
+                            emptyText: (
+                              <div className="card-empty">
+                                <CheckCircleOutlined
+                                  aria-hidden
+                                  style={{ fontSize: 28, marginBottom: 8 }}
+                                />
+                                <div>{t('pages.shop.noOrders')}</div>
+                              </div>
+                            ),
+                          }}
                         />
                       )}
+                      <Typography.Text type="secondary" style={{ display: 'block', marginTop: 12 }}>
+                        <UnorderedListOutlined aria-hidden />{' '}
+                        {t('pages.shop.orderCount', { count: displayOrders })}
+                      </Typography.Text>
                     </Card>
                   </Col>
                 </Row>
@@ -690,6 +942,98 @@ export default function ShopPage() {
             </Spin>
           </Layout.Content>
         </Layout>
+
+        <Modal
+          open={planModalOpen}
+          title={planTarget ? t('pages.shop.planModalEdit') : t('pages.shop.planModalAdd')}
+          okText={planTarget ? t('save') : t('create')}
+          cancelText={t('cancel')}
+          confirmLoading={planSaving}
+          mask={{ closable: false }}
+          onOk={() => void savePlan()}
+          onCancel={closePlanModal}
+          destroyOnHidden
+          width={560}
+        >
+          <Form form={planForm} layout="vertical" requiredMark preserve={false}>
+            <Form.Item
+              name="category"
+              label={t('pages.shop.planCategory')}
+              rules={[{ max: 64, message: t('pages.shop.errCategory') }]}
+            >
+              <AutoComplete
+                options={categoryOptions}
+                placeholder={t('pages.shop.planCategoryPlaceholder')}
+                allowClear
+                filterOption={(input, option) =>
+                  String(option?.value ?? '')
+                    .toLowerCase()
+                    .includes(input.toLowerCase())
+                }
+              />
+            </Form.Item>
+            <Row gutter={16}>
+              <Col xs={24} sm={8}>
+                <Form.Item
+                  name="trafficGb"
+                  label={t('pages.shop.planTraffic')}
+                  rules={[
+                    { required: true, message: t('pages.shop.errTraffic') },
+                    { type: 'number', min: 1, max: 10000, message: t('pages.shop.errTraffic') },
+                  ]}
+                >
+                  <InputNumber
+                    min={1}
+                    max={10000}
+                    precision={0}
+                    style={{ width: '100%' }}
+                    addonAfter="GB"
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={8}>
+                <Form.Item
+                  name="days"
+                  label={t('pages.shop.planDays')}
+                  rules={[
+                    { required: true, message: t('pages.shop.errDays') },
+                    { type: 'number', min: 1, max: 3650, message: t('pages.shop.errDays') },
+                  ]}
+                >
+                  <InputNumber min={1} max={3650} precision={0} style={{ width: '100%' }} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={8}>
+                <Form.Item
+                  name="price"
+                  label={t('pages.shop.planPrice')}
+                  rules={[
+                    { required: true, message: t('pages.shop.errPrice') },
+                    { type: 'number', min: 0, message: t('pages.shop.errPrice') },
+                  ]}
+                >
+                  <InputNumber
+                    min={0}
+                    precision={0}
+                    style={{ width: '100%' }}
+                    addonAfter={t('pages.shop.currency')}
+                  />
+                </Form.Item>
+              </Col>
+            </Row>
+            <Form.Item
+              name="enabled"
+              label={t('pages.shop.planStatus')}
+              valuePropName="checked"
+              extra={t('pages.shop.plansHint')}
+            >
+              <Switch
+                checkedChildren={t('pages.shop.planEnabled')}
+                unCheckedChildren={t('pages.shop.planDisabled')}
+              />
+            </Form.Item>
+          </Form>
+        </Modal>
       </Layout>
     </ConfigProvider>
   );

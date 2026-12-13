@@ -1,13 +1,11 @@
 package tgbot
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
@@ -18,7 +16,9 @@ import (
 )
 
 // The shop sells one plan per order: the buyer pays outside the bot, an admin
-// confirms the payment, and the bot creates and delivers the config here.
+// confirms the payment, and the bot creates and delivers the config here. The
+// admin screens edit the same settings and plans the panel edits, through the
+// same ShopService, so the two surfaces can never disagree.
 const (
 	cbShop          = "shop"
 	cbShopOrders    = "shop_orders"
@@ -33,16 +33,46 @@ const (
 	shopCallbackReject  = "shopord_reject"
 	shopCallbackPick    = "shopcfg_pick"
 
-	shopStateCard   = "awaiting_shop_card"
-	shopStateHolder = "awaiting_shop_holder"
-	shopStatePlans  = "awaiting_shop_plans"
+	shopCallbackPlanAdd     = "shopcfg_plan_add"
+	shopCallbackPlanEdit    = "shopcfg_plan_edit"
+	shopCallbackPlanToggle  = "shopcfg_plan_toggle"
+	shopCallbackPlanDelete  = "shopcfg_plan_delete"
+	shopCallbackPlanConfirm = "shopcfg_plan_confirm"
+
+	shopStateCard     = "awaiting_shop_card"
+	shopStateHolder   = "awaiting_shop_holder"
+	shopStatePlanNew  = "awaiting_shop_plan_new"
+	shopStatePlanEdit = "awaiting_shop_plan_edit:"
 )
 
-// shopEnabled is the client menu's gate: a shop without a plan or an admin's
-// consent must not show up at all.
+// activeShopPlans keeps the packages a buyer may actually order.
+func activeShopPlans(cfg *service.ShopConfig) []service.ShopPlan {
+	if cfg == nil {
+		return nil
+	}
+	out := make([]service.ShopPlan, 0, len(cfg.Plans))
+	for _, plan := range cfg.Plans {
+		if plan.Active() {
+			out = append(out, plan)
+		}
+	}
+	return out
+}
+
+// shopEnabled is the client menu's gate: a shop without an on-sale plan or an
+// admin's consent must not show up at all.
 func (t *Tgbot) shopEnabled() bool {
 	cfg, err := t.shopService.GetConfig()
-	return err == nil && cfg.Enable && len(cfg.Plans) > 0
+	return err == nil && cfg.Enable && len(activeShopPlans(cfg)) > 0
+}
+
+// shopReady reports whether a buyer can actually pay and receive a config.
+func shopReady(cfg *service.ShopConfig) bool {
+	return cfg != nil && cfg.Enable &&
+		strings.TrimSpace(cfg.CardNumber) != "" &&
+		strings.TrimSpace(cfg.CardHolder) != "" &&
+		len(cfg.InboundIds) > 0 &&
+		len(activeShopPlans(cfg)) > 0
 }
 
 // shopPlanTitle is the button label of one plan.
@@ -54,20 +84,18 @@ func (t *Tgbot) shopPlanTitle(plan service.ShopPlan) string {
 		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"))
 }
 
-// shopPlan resolves a plan id against the live settings; a plan removed since
-// the keyboard was sent is simply gone.
+// shopPlan resolves an on-sale plan id against the live settings; a plan paused
+// or removed since the keyboard was sent is simply gone.
 func (t *Tgbot) shopPlan(planID string) (*service.ShopConfig, service.ShopPlan, bool) {
 	cfg, err := t.shopService.GetConfig()
 	if err != nil || !cfg.Enable {
 		return nil, service.ShopPlan{}, false
 	}
 	plan, ok := t.shopService.FindPlan(cfg, planID)
-	return cfg, plan, ok
-}
-
-// shopReady reports whether a buyer can actually pay and receive a config.
-func shopReady(cfg *service.ShopConfig) bool {
-	return cfg != nil && cfg.Enable && cfg.CardNumber != "" && len(cfg.InboundIds) > 0
+	if !ok || !plan.Active() {
+		return nil, service.ShopPlan{}, false
+	}
+	return cfg, plan, true
 }
 
 func (t *Tgbot) shopStatusLabel(status string) string {
@@ -81,48 +109,53 @@ func (t *Tgbot) shopStatusLabel(status string) string {
 	}
 }
 
-// screenShop is the client's plan list: the categories first, then every plan
-// that has no category. A shop with no categories keeps the flat list.
+// screenShop is the client's plan list: the categories first, then every
+// on-sale plan that has no category. A shop with no categories keeps the flat
+// list they are used to.
 func (t *Tgbot) screenShop(chatID int64) {
 	cfg, err := t.shopService.GetConfig()
 	if err != nil || !shopReady(cfg) {
 		t.renderScreen(chatID, t.newScreen("shop", t.I18nBot("tgbot.messages.shopDisabled")))
 		return
 	}
-	rows := make([][]telego.InlineKeyboardButton, 0, len(cfg.Plans)+2)
-	for index, category := range service.ShopCategories(cfg.Plans) {
+	plans := activeShopPlans(cfg)
+	rows := make([][]telego.InlineKeyboardButton, 0, len(plans)+2)
+	for index, category := range service.ShopCategories(plans) {
 		rows = append(rows, tu.InlineKeyboardRow(
 			tu.InlineKeyboardButton("📁 "+category).WithCallbackData(fmt.Sprintf("shop_cat %d", index))))
 	}
-	for _, plan := range service.PlansInCategory(cfg.Plans, "") {
+	for _, plan := range service.PlansInCategory(plans, "") {
 		rows = append(rows, tu.InlineKeyboardRow(
-			tu.InlineKeyboardButton(t.shopPlanTitle(plan)).WithCallbackData(t.encodeQuery("shop_plan "+plan.Id))))
+			tu.InlineKeyboardButton("📦 "+t.shopPlanTitle(plan)).
+				WithCallbackData(t.encodeQuery("shop_plan "+plan.Id))))
 	}
 	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders)))
 	t.renderScreen(chatID, t.newScreen("shop", t.I18nBot("tgbot.messages.shopChoosePlan"), rows...))
 }
 
-// screenShopCategory shows the plans filed under one category.
+// screenShopCategory shows the on-sale plans filed under one category.
 func (t *Tgbot) screenShopCategory(chatID int64, index int) {
 	cfg, err := t.shopService.GetConfig()
 	if err != nil || !shopReady(cfg) {
 		t.sendNotice(chatID, t.I18nBot("tgbot.messages.shopDisabled"))
 		return
 	}
-	categories := service.ShopCategories(cfg.Plans)
+	plans := activeShopPlans(cfg)
+	categories := service.ShopCategories(plans)
 	if index < 0 || index >= len(categories) {
 		t.screenShop(chatID)
 		return
 	}
 	category := categories[index]
-	plans := service.PlansInCategory(cfg.Plans, category)
-	rows := make([][]telego.InlineKeyboardButton, 0, len(plans)+1)
-	for _, plan := range plans {
+	inCategory := service.PlansInCategory(plans, category)
+	rows := make([][]telego.InlineKeyboardButton, 0, len(inCategory)+1)
+	for _, plan := range inCategory {
 		rows = append(rows, tu.InlineKeyboardRow(
-			tu.InlineKeyboardButton(t.shopPlanTitle(plan)).WithCallbackData(t.encodeQuery("shop_plan "+plan.Id))))
+			tu.InlineKeyboardButton("📦 "+t.shopPlanTitle(plan)).
+				WithCallbackData(t.encodeQuery("shop_plan "+plan.Id))))
 	}
 	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
-	t.renderScreen(chatID, t.newScreen("shop", "📁 <b>"+category+"</b>", rows...))
+	t.renderScreen(chatID, t.newScreen("shop", "📁 <b>"+html.EscapeString(category)+"</b>", rows...))
 }
 
 // screenShopConfirm shows the card and the exact amount before anything is ordered.
@@ -132,20 +165,17 @@ func (t *Tgbot) screenShopConfirm(chatID int64, planID string) {
 		t.sendNotice(chatID, t.I18nBot("tgbot.messages.shopDisabled"))
 		return
 	}
-	holder := cfg.CardHolder
-	if holder == "" {
-		holder = t.I18nBot("tgbot.noValue")
-	}
 	body := t.I18nBot("tgbot.messages.shopConfirm",
 		"Title=="+t.shopPlanTitle(plan),
 		"Traffic=="+strconv.FormatInt(plan.TrafficGB, 10),
 		"Days=="+strconv.Itoa(plan.Days),
 		"Price=="+formatShopPrice(plan.Price),
 		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"),
-		"Card=="+cfg.CardNumber,
-		"Holder=="+holder)
+		"Card=="+html.EscapeString(cfg.CardNumber),
+		"Holder=="+html.EscapeString(cfg.CardHolder))
 	rows := [][]telego.InlineKeyboardButton{
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopPay", t.encodeQuery("shop_pay "+plan.Id))),
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)),
 	}
 	t.renderScreen(chatID, t.newScreen("shop", body, rows...))
 }
@@ -194,68 +224,29 @@ func (t *Tgbot) notifyAdminsShopOrder(order *model.ShopOrder) {
 	t.SendMsgToTgbotAdmins(body, markup)
 }
 
-// approveShopOrder claims the order, creates the client and delivers its links.
+// approveShopOrder delivers through ShopService.ApproveOrder, the same path the
+// panel's approve button uses, so only one place creates the client.
 func (t *Tgbot) approveShopOrder(chatID int64, orderID int, callbackID string) {
 	order, err := t.shopService.GetOrder(orderID)
 	if err != nil || order.Status != model.ShopOrderPending {
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
 		return
 	}
-	inboundIDs := []int{}
-	if strings.TrimSpace(order.InboundIds) != "" {
-		_ = json.Unmarshal([]byte(order.InboundIds), &inboundIDs)
-	}
-	if len(inboundIDs) == 0 && order.InboundId > 0 {
-		inboundIDs = []int{order.InboundId}
-	}
-	if len(inboundIDs) == 0 {
-		if cfg, err := t.shopService.GetConfig(); err == nil {
-			inboundIDs = append([]int{}, cfg.InboundIds...)
-		}
-	}
-	validIDs := make([]int, 0, len(inboundIDs))
-	for _, id := range inboundIDs {
-		if inbound, err := t.inboundService.GetInbound(id); err == nil && inbound != nil {
-			validIDs = append(validIDs, inbound.Id)
-		}
-	}
-	if len(validIDs) == 0 {
-		t.shopOrderFailed(order, t.I18nBot("tgbot.messages.shopNoInbound"))
-		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
-		return
-	}
-	email := t.newShopEmail(order.TgUserID)
-	claimed, err := t.shopService.ClaimOrder(orderID, email)
-	if err != nil || !claimed {
-		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
-		return
-	}
-	needRestart, err := t.clientService.Create(&t.inboundService, &service.ClientCreatePayload{
-		Client: model.Client{
-			Email:      email,
-			Enable:     true,
-			TotalGB:    order.TrafficGB * 1024 * 1024 * 1024,
-			ExpiryTime: time.Now().AddDate(0, 0, order.Days).UnixMilli(),
-			TgID:       order.TgUserID,
-			SubID:      t.randomLowerAndNum(16),
-			Comment:    "shop order #" + strconv.Itoa(order.Id),
-		},
-		InboundIds: validIDs,
-	})
-	if needRestart {
-		t.xrayService.SetToNeedRestart()
-	}
+	approved, err := t.shopService.ApproveOrder(orderID)
 	if err != nil {
-		if reopenErr := t.shopService.ReopenOrder(orderID); reopenErr != nil {
-			logger.Warning("tgbot: cannot reopen shop order", orderID, reopenErr)
+		reason := err.Error()
+		if errors.Is(err, service.ErrShopOrderNotPending) {
+			reason = t.I18nBot("tgbot.messages.shopOrderExists")
+		} else if errors.Is(err, service.ErrShopNoInbound) {
+			reason = t.I18nBot("tgbot.messages.shopNoInbound")
 		}
-		t.shopOrderFailed(order, err.Error())
+		t.shopOrderFailed(order, reason)
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+		t.screenShopOrders(chatID)
 		return
 	}
-	order.Email = email
-	t.deliverShopOrder(order)
-	t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.shopApproved", "Order=="+strconv.Itoa(order.Id)))
+	t.deliverShopOrder(approved)
+	t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.shopApproved", "Order=="+strconv.Itoa(approved.Id)))
 	t.screenShopOrders(chatID)
 }
 
@@ -324,18 +315,6 @@ func (t *Tgbot) deliverShopOrder(order *model.ShopOrder) {
 	t.SendMsgToTgbot(order.TgUserID, body.String())
 }
 
-// newShopEmail builds an unbound client email for a buyer, retrying on a clash.
-func (t *Tgbot) newShopEmail(tgUserID int64) string {
-	prefix := "tg" + strconv.FormatInt(tgUserID, 10)
-	for range 3 {
-		email := prefix + "-" + t.randomLowerAndNum(6)
-		if _, _, err := t.inboundService.GetClientByEmail(email); err != nil {
-			return email
-		}
-	}
-	return prefix + "-" + t.randomLowerAndNum(10)
-}
-
 // screenMyOrders is the buyer's own order history.
 func (t *Tgbot) screenMyOrders(chatID, userID int64) {
 	orders, err := t.shopService.OrdersOfUser(userID, 10)
@@ -344,7 +323,7 @@ func (t *Tgbot) screenMyOrders(chatID, userID int64) {
 		if t.shopEnabled() {
 			orderRows = append(orderRows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
 		}
-		t.renderScreen(chatID, t.newScreen("shop", t.I18nBot("tgbot.messages.shopNoOrders"), orderRows...))
+		t.renderScreen(chatID, t.newScreen("shopOrders", t.I18nBot("tgbot.messages.shopNoOrders"), orderRows...))
 		return
 	}
 	var body strings.Builder
@@ -360,7 +339,7 @@ func (t *Tgbot) screenMyOrders(chatID, userID int64) {
 	if t.shopEnabled() {
 		orderRows = append(orderRows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
 	}
-	t.renderScreen(chatID, t.newScreen("shop", body.String(), orderRows...))
+	t.renderScreen(chatID, t.newScreen("shopOrders", body.String(), orderRows...))
 }
 
 // screenShopOrders is the admin's pending-order list.
@@ -384,7 +363,7 @@ func (t *Tgbot) screenShopOrders(chatID int64) {
 				"Currency=="+t.I18nBot("tgbot.messages.shopCurrency")))
 		}
 	}
-	rows := make([][]telego.InlineKeyboardButton, 0, len(orders))
+	rows := make([][]telego.InlineKeyboardButton, 0, len(orders)+1)
 	for _, order := range orders {
 		id := strconv.Itoa(order.Id)
 		rows = append(rows, tu.InlineKeyboardRow(
@@ -394,6 +373,7 @@ func (t *Tgbot) screenShopOrders(chatID int64) {
 				WithCallbackData(shopCallbackReject+" "+id),
 		))
 	}
+	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopSettings", cbShopSettings)))
 	t.renderScreen(chatID, t.newScreen("shopOrders", body.String(), rows...))
 }
 
@@ -432,12 +412,20 @@ func (t *Tgbot) screenShopSettings(chatID int64) {
 	if len(inboundNames) > 0 {
 		inbound = strings.Join(inboundNames, ", ")
 	}
+	plans := len(cfg.Plans)
+	active := len(activeShopPlans(cfg))
+	pending := 0
+	if orders, err := t.shopService.PendingOrders(); err == nil {
+		pending = len(orders)
+	}
 	body := t.I18nBot("tgbot.messages.shopSettingsBody",
 		"Status=="+status,
-		"Card=="+card,
-		"Holder=="+holder,
-		"Inbound=="+inbound,
-		"Plans=="+strconv.Itoa(len(cfg.Plans)))
+		"Card=="+html.EscapeString(card),
+		"Holder=="+html.EscapeString(holder),
+		"Inbound=="+html.EscapeString(inbound),
+		"Plans=="+strconv.Itoa(active)+"/"+strconv.Itoa(plans),
+		"Categories=="+strconv.Itoa(len(service.ShopCategories(cfg.Plans))),
+		"Pending=="+strconv.Itoa(pending))
 	rows := [][]telego.InlineKeyboardButton{
 		tu.InlineKeyboardRow(t.btn(toggleKey, cbShopToggle)),
 		tu.InlineKeyboardRow(
@@ -448,18 +436,81 @@ func (t *Tgbot) screenShopSettings(chatID int64) {
 			t.btn("tgbot.buttons.shopSetPlans", cbShopSetPlans),
 			t.btn("tgbot.buttons.shopSetInbound", cbShopInbound),
 		),
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopOrders", cbShopOrders)),
 	}
-	t.renderScreen(chatID, t.newScreen("shopOrders", body, rows...))
+	t.renderScreen(chatID, t.newScreen("shopSettings", body, rows...))
 }
 
-// screenShopInboundPicker lists the enabled inbounds a plan may sell.
+// screenShopPlans lists every package with its own edit, pause and delete
+// controls, the same operations the panel's plans table offers.
+func (t *Tgbot) screenShopPlans(chatID int64) {
+	cfg, err := t.shopService.GetConfig()
+	if err != nil {
+		t.sendNotice(chatID, t.I18nBot("tgbot.answers.errorOperation"))
+		return
+	}
+	var body strings.Builder
+	if len(cfg.Plans) == 0 {
+		body.WriteString(t.I18nBot("tgbot.messages.shopPlanNoPlans"))
+	} else {
+		body.WriteString(t.I18nBot("tgbot.messages.shopPlansBody", "Count=="+strconv.Itoa(len(cfg.Plans))))
+		body.WriteString("\r\n\r\n")
+		for index, plan := range cfg.Plans {
+			category := ""
+			if strings.TrimSpace(plan.Category) != "" {
+				category = plan.Category + " · "
+			}
+			status := t.I18nBot("tgbot.messages.shopPlanOnSale")
+			if !plan.Active() {
+				status = t.I18nBot("tgbot.messages.shopPlanPaused")
+			}
+			body.WriteString(t.I18nBot("tgbot.messages.shopPlanRow",
+				"Index=="+strconv.Itoa(index+1),
+				"Category=="+category,
+				"Title=="+plan.Title(),
+				"Price=="+formatShopPrice(plan.Price),
+				"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"),
+				"Status=="+status))
+		}
+	}
+	rows := make([][]telego.InlineKeyboardButton, 0, len(cfg.Plans)+2)
+	for _, plan := range cfg.Plans {
+		toggleKey := "tgbot.buttons.shopPlanPause"
+		if !plan.Active() {
+			toggleKey = "tgbot.buttons.shopPlanResume"
+		}
+		rows = append(rows, tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton("✏️ "+t.I18nBot("tgbot.buttons.shopPlanEdit")+" · "+plan.Title()).
+				WithCallbackData(shopCallbackPlanEdit + " " + plan.Id),
+			t.btn(toggleKey, shopCallbackPlanToggle+" "+plan.Id),
+			t.btn("tgbot.buttons.shopPlanDelete", shopCallbackPlanDelete+" "+plan.Id),
+		))
+	}
+	rows = append(rows,
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopPlanAdd", shopCallbackPlanAdd)),
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.back", cbShopSettings)),
+	)
+	t.renderScreen(chatID, t.newScreen("shopPlans", body.String(), rows...))
+}
+
+// screenShopInboundPicker lists the enabled inbounds and toggles the shop's
+// selection in place; the panel's select is the same list.
 func (t *Tgbot) screenShopInboundPicker(chatID int64) {
+	cfg, err := t.shopService.GetConfig()
+	if err != nil {
+		t.sendNotice(chatID, t.I18nBot("tgbot.answers.errorOperation"))
+		return
+	}
 	inbounds, err := t.inboundService.GetAllInbounds()
 	if err != nil || len(inbounds) == 0 {
 		t.sendNotice(chatID, t.I18nBot("tgbot.noInbounds"))
 		return
 	}
-	rows := make([][]telego.InlineKeyboardButton, 0, len(inbounds))
+	selected := map[int]bool{}
+	for _, id := range cfg.InboundIds {
+		selected[id] = true
+	}
+	rows := make([][]telego.InlineKeyboardButton, 0, len(inbounds)+1)
 	for _, inbound := range inbounds {
 		if !inbound.Enable {
 			continue
@@ -469,26 +520,45 @@ func (t *Tgbot) screenShopInboundPicker(chatID int64) {
 			label = "#" + strconv.Itoa(inbound.Id)
 		}
 		label += " · " + string(inbound.Protocol) + ":" + strconv.Itoa(inbound.Port)
+		mark := "➕ "
+		if selected[inbound.Id] {
+			mark = "✅ "
+		}
 		rows = append(rows, tu.InlineKeyboardRow(
-			tu.InlineKeyboardButton(label).WithCallbackData(fmt.Sprintf("%s %d", shopCallbackPick, inbound.Id))))
+			tu.InlineKeyboardButton(mark+label).WithCallbackData(fmt.Sprintf("%s %d", shopCallbackPick, inbound.Id))))
 	}
-	t.renderScreen(chatID, t.newScreen("shopOrders", t.I18nBot("tgbot.messages.shopChooseInbound"), rows...))
+	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.back", cbShopSettings)))
+	t.renderScreen(chatID, t.newScreen("shopSettings", t.I18nBot("tgbot.messages.shopChooseInbound"), rows...))
 }
 
-func (t *Tgbot) setShopInbound(chatID int64, inboundID int, callbackID string) {
+// toggleShopInbound adds or removes one inbound from the shop's selection.
+func (t *Tgbot) toggleShopInbound(chatID int64, inboundID int, callbackID string) {
 	cfg, err := t.shopService.GetConfig()
 	if err != nil {
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
 		return
 	}
-	cfg.InboundIds = []int{inboundID}
-	if err := t.shopService.SaveConfig(cfg); err != nil {
+	next := make([]int, 0, len(cfg.InboundIds)+1)
+	found := false
+	for _, id := range cfg.InboundIds {
+		if id == inboundID {
+			found = true
+			continue
+		}
+		next = append(next, id)
+	}
+	if !found {
+		next = append(next, inboundID)
+	}
+	settings := cfg.ShopSettings
+	settings.InboundIds = next
+	if err := t.shopService.SaveSettings(settings); err != nil {
 		logger.Warning("tgbot: cannot save the shop inbound:", err)
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
 		return
 	}
 	t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopInboundSaved"))
-	t.screenShopSettings(chatID)
+	t.screenShopInboundPicker(chatID)
 }
 
 func (t *Tgbot) toggleShop(chatID int64, callbackID string) {
@@ -497,8 +567,9 @@ func (t *Tgbot) toggleShop(chatID int64, callbackID string) {
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
 		return
 	}
-	cfg.Enable = !cfg.Enable
-	if err := t.shopService.SaveConfig(cfg); err != nil {
+	settings := cfg.ShopSettings
+	settings.Enable = !settings.Enable
+	if err := t.shopService.SaveSettings(settings); err != nil {
 		logger.Warning("tgbot: cannot save the shop settings:", err)
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
 		return
@@ -513,99 +584,292 @@ func (t *Tgbot) askShopValue(actor chatUser, state, promptKey string) {
 	rows := [][]telego.InlineKeyboardButton{
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.back", cbShopSettings)),
 	}
-	t.renderScreen(actor.chatID, t.newScreen("shopOrders", t.I18nBot(promptKey), rows...))
+	t.renderScreen(actor.chatID, t.newScreen("shopSettings", t.I18nBot(promptKey), rows...))
 }
 
-// askShopPlans turns the next admin message into the whole plan list.
-func (t *Tgbot) askShopPlans(actor chatUser) {
-	userStateMgr.set(actor, shopStatePlans)
+// askShopPlanNew turns the next admin message into one new plan.
+func (t *Tgbot) askShopPlanNew(actor chatUser) {
+	userStateMgr.set(actor, shopStatePlanNew)
 	rows := [][]telego.InlineKeyboardButton{
-		tu.InlineKeyboardRow(t.btn("tgbot.buttons.back", cbShopSettings)),
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.back", cbShopSetPlans)),
 	}
-	t.renderScreen(actor.chatID, t.newScreen("shopOrders", t.I18nBot("tgbot.messages.shopAskPlans"), rows...))
+	t.renderScreen(actor.chatID, t.newScreen("shopPlans", t.I18nBot("tgbot.messages.shopPlanAskNew"), rows...))
 }
 
-// parseShopPlans reads "GB, days, price" per line; one bad line rejects the
-// whole list so a half-entered price list never goes on sale.
-func parseShopPlans(raw string) ([]service.ShopPlan, bool) {
-	plans := make([]service.ShopPlan, 0)
-	seen := map[string]bool{}
-	for _, line := range strings.Split(raw, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		fields := strings.FieldsFunc(line, func(r rune) bool {
-			return r == ',' || r == '،' || r == ' '
-		})
-		if len(fields) != 3 {
-			return nil, false
-		}
-		gb, gbErr := strconv.ParseInt(fields[0], 10, 64)
-		days, daysErr := strconv.Atoi(fields[1])
-		price, priceErr := strconv.ParseInt(fields[2], 10, 64)
-		if gbErr != nil || daysErr != nil || priceErr != nil || gb <= 0 || days <= 0 || price < 0 {
-			return nil, false
-		}
-		id := fmt.Sprintf("%dgb-%dd", gb, days)
-		if seen[id] {
-			return nil, false
-		}
-		seen[id] = true
-		plans = append(plans, service.ShopPlan{Id: id, TrafficGB: gb, Days: days, Price: price})
+// askShopPlanEdit turns the next admin message into the edit of one plan.
+func (t *Tgbot) askShopPlanEdit(actor chatUser, planID string) {
+	cfg, err := t.shopService.GetConfig()
+	if err != nil {
+		t.sendNotice(actor.chatID, t.I18nBot("tgbot.answers.errorOperation"))
+		return
 	}
-	if len(plans) == 0 {
-		return nil, false
+	plan, ok := t.shopService.FindPlan(cfg, planID)
+	if !ok {
+		t.sendNotice(actor.chatID, t.I18nBot("tgbot.messages.shopPlanNotFound"))
+		return
 	}
-	return plans, true
+	userStateMgr.set(actor, shopStatePlanEdit+plan.Id)
+	body := t.I18nBot("tgbot.messages.shopPlanAskEdit",
+		"Title=="+plan.Title(),
+		"Price=="+formatShopPrice(plan.Price),
+		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"))
+	rows := [][]telego.InlineKeyboardButton{
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.back", cbShopSetPlans)),
+	}
+	t.renderScreen(actor.chatID, t.newScreen("shopPlans", body, rows...))
+}
+
+// toggleShopPlan pauses or resumes one plan without deleting it.
+func (t *Tgbot) toggleShopPlan(chatID int64, planID, callbackID string) {
+	cfg, err := t.shopService.GetConfig()
+	if err != nil {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+		return
+	}
+	plan, ok := t.shopService.FindPlan(cfg, planID)
+	if !ok {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopPlanNotFound"))
+		t.screenShopPlans(chatID)
+		return
+	}
+	plan.Disabled = !plan.Disabled
+	if _, err := t.shopService.UpdatePlan(plan.Id, plan); err != nil {
+		logger.Warning("tgbot: cannot toggle the shop plan:", err)
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+		return
+	}
+	t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopPlanSaved"))
+	t.screenShopPlans(chatID)
+}
+
+// confirmShopPlanDelete asks before removing a plan, because the bot has no undo.
+func (t *Tgbot) confirmShopPlanDelete(chatID int64, planID string) {
+	cfg, err := t.shopService.GetConfig()
+	if err != nil {
+		t.sendNotice(chatID, t.I18nBot("tgbot.answers.errorOperation"))
+		return
+	}
+	plan, ok := t.shopService.FindPlan(cfg, planID)
+	if !ok {
+		t.sendNotice(chatID, t.I18nBot("tgbot.messages.shopPlanNotFound"))
+		return
+	}
+	body := t.I18nBot("tgbot.messages.shopPlanDeleteAsk",
+		"Title=="+plan.Title(),
+		"Price=="+formatShopPrice(plan.Price),
+		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"))
+	rows := [][]telego.InlineKeyboardButton{
+		tu.InlineKeyboardRow(
+			t.btn("tgbot.buttons.shopPlanDeleteYes", shopCallbackPlanConfirm+" "+plan.Id),
+			t.btn("tgbot.buttons.back", cbShopSetPlans),
+		),
+	}
+	t.renderScreen(chatID, t.newScreen("shopPlans", body, rows...))
+}
+
+// deleteShopPlan removes the plan and redraws the list.
+func (t *Tgbot) deleteShopPlan(chatID int64, planID, callbackID string) {
+	if err := t.shopService.DeletePlan(planID); err != nil {
+		if errors.Is(err, service.ErrShopPlanNotFound) {
+			t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopPlanNotFound"))
+		} else {
+			logger.Warning("tgbot: cannot delete the shop plan:", err)
+			t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+		}
+		t.screenShopPlans(chatID)
+		return
+	}
+	t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopPlanDeleted"))
+	t.screenShopPlans(chatID)
+}
+
+// splitShopAdminCallback parses one admin plan/inbound callback.
+func splitShopAdminCallback(data string) (action, value string, ok bool) {
+	for _, candidate := range []string{
+		shopCallbackPick,
+		shopCallbackPlanAdd,
+		shopCallbackPlanEdit,
+		shopCallbackPlanToggle,
+		shopCallbackPlanDelete,
+		shopCallbackPlanConfirm,
+	} {
+		if data == candidate {
+			return candidate, "", true
+		}
+		if rest, found := strings.CutPrefix(data, candidate+" "); found && rest != "" {
+			return candidate, rest, true
+		}
+	}
+	return "", "", false
+}
+
+// handleShopAdminCallback routes the plan and inbound buttons. It returns false
+// for any callback the shop does not own, so the caller can keep routing.
+func (t *Tgbot) handleShopAdminCallback(chatID int64, actor chatUser, query *telego.CallbackQuery) bool {
+	action, value, ok := splitShopAdminCallback(query.Data)
+	if !ok {
+		return false
+	}
+	switch action {
+	case shopCallbackPick:
+		inboundID, err := strconv.Atoi(value)
+		if err != nil {
+			t.sendCallbackAnswerTgBot(query.ID, t.I18nBot("tgbot.answers.errorOperation"))
+			return true
+		}
+		t.toggleShopInbound(chatID, inboundID, query.ID)
+	case shopCallbackPlanAdd:
+		t.answerSilent(query.ID)
+		t.askShopPlanNew(actor)
+	case shopCallbackPlanEdit:
+		t.answerSilent(query.ID)
+		t.askShopPlanEdit(actor, value)
+	case shopCallbackPlanToggle:
+		t.toggleShopPlan(chatID, value, query.ID)
+	case shopCallbackPlanDelete:
+		t.answerSilent(query.ID)
+		t.confirmShopPlanDelete(chatID, value)
+	case shopCallbackPlanConfirm:
+		t.deleteShopPlan(chatID, value, query.ID)
+	}
+	return true
+}
+
+// parseShopPlanInput reads one plan from "category | GB | days | price". Three
+// fields (GB, days, price) are also accepted for a plan with no category; a
+// lone "-" clears the category on edit.
+func parseShopPlanInput(raw string) (plan service.ShopPlan, hasCategory bool, ok bool) {
+	text := strings.TrimSpace(raw)
+	if text == "" {
+		return service.ShopPlan{}, false, false
+	}
+	var fields []string
+	if strings.ContainsAny(text, "|،") {
+		fields = strings.FieldsFunc(text, func(r rune) bool { return r == '|' || r == '،' })
+	} else {
+		fields = strings.Fields(text)
+	}
+	cleaned := make([]string, 0, len(fields))
+	for _, field := range fields {
+		field = strings.TrimSpace(field)
+		if field != "" {
+			cleaned = append(cleaned, field)
+		}
+	}
+	if len(cleaned) < 3 || len(cleaned) > 4 {
+		return service.ShopPlan{}, false, false
+	}
+	category := ""
+	index := 0
+	if len(cleaned) == 4 {
+		category = cleaned[0]
+		hasCategory = true
+		index = 1
+	}
+	gb, gbErr := strconv.ParseInt(cleaned[index], 10, 64)
+	days, daysErr := strconv.Atoi(cleaned[index+1])
+	price, priceErr := strconv.ParseInt(cleaned[index+2], 10, 64)
+	if gbErr != nil || daysErr != nil || priceErr != nil {
+		return service.ShopPlan{}, false, false
+	}
+	if category == "-" {
+		category = ""
+	}
+	return service.ShopPlan{Category: category, TrafficGB: gb, Days: days, Price: price}, hasCategory, true
 }
 
 // handleShopInput stores the admin's typed value; false means the state is not
 // the shop's and the caller keeps going.
 func (t *Tgbot) handleShopInput(message *telego.Message, actor chatUser, state string) bool {
-	if state != shopStateCard && state != shopStateHolder && state != shopStatePlans {
-		return false
+	switch {
+	case state == shopStateCard || state == shopStateHolder:
+		t.saveShopPaymentValue(message, actor, state)
+		return true
+	case state == shopStatePlanNew:
+		t.saveShopPlanInput(message, actor, "")
+		return true
+	case strings.HasPrefix(state, shopStatePlanEdit):
+		t.saveShopPlanInput(message, actor, strings.TrimPrefix(state, shopStatePlanEdit))
+		return true
 	}
+	return false
+}
+
+// saveShopPaymentValue stores a card number or holder typed by the admin.
+func (t *Tgbot) saveShopPaymentValue(message *telego.Message, actor chatUser, state string) {
 	value := strings.TrimSpace(message.Text)
+	if value == "" {
+		t.deleteIncoming(message)
+		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.shopInvalidValue"))
+		return
+	}
 	cfg, err := t.shopService.GetConfig()
 	if err != nil {
 		userStateMgr.clear(actor)
 		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.answers.errorOperation"))
-		return true
+		return
 	}
-	if value == "" && state != shopStatePlans {
-		t.deleteIncoming(message)
-		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.shopInvalidValue"))
-		return true
-	}
+	settings := cfg.ShopSettings
 	savedKey := "tgbot.messages.shopCardSaved"
-	switch state {
-	case shopStateCard:
-		cfg.CardNumber = value
-	case shopStateHolder:
-		cfg.CardHolder = value
+	if state == shopStateCard {
+		settings.CardNumber = value
+	} else {
+		settings.CardHolder = value
 		savedKey = "tgbot.messages.shopHolderSaved"
-	case shopStatePlans:
-		plans, ok := parseShopPlans(message.Text)
-		if !ok {
-			t.deleteIncoming(message)
-			t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.shopInvalidValue"))
-			return true
-		}
-		cfg.Plans = plans
-		savedKey = "tgbot.messages.shopPlansSaved"
 	}
-	if err := t.shopService.SaveConfig(cfg); err != nil {
+	if err := t.shopService.SaveSettings(settings); err != nil {
 		logger.Warning("tgbot: cannot save the shop settings:", err)
 		userStateMgr.clear(actor)
 		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.answers.errorOperation"))
-		return true
+		return
 	}
 	userStateMgr.clear(actor)
 	t.deleteIncoming(message)
 	t.sendNotice(message.Chat.ID, t.I18nBot(savedKey))
 	t.screenShopSettings(message.Chat.ID)
-	return true
+}
+
+// saveShopPlanInput creates or updates one plan from the admin's message.
+func (t *Tgbot) saveShopPlanInput(message *telego.Message, actor chatUser, editID string) {
+	plan, hasCategory, ok := parseShopPlanInput(message.Text)
+	if !ok {
+		t.deleteIncoming(message)
+		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.shopInvalidValue"))
+		return
+	}
+	savedKey := "tgbot.messages.shopPlanCreated"
+	var err error
+	if editID != "" {
+		cfg, cfgErr := t.shopService.GetConfig()
+		if cfgErr != nil {
+			userStateMgr.clear(actor)
+			t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.answers.errorOperation"))
+			return
+		}
+		existing, found := t.shopService.FindPlan(cfg, editID)
+		if !found {
+			userStateMgr.clear(actor)
+			t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.shopPlanNotFound"))
+			return
+		}
+		if !hasCategory {
+			plan.Category = existing.Category
+		}
+		_, err = t.shopService.UpdatePlan(editID, plan)
+		savedKey = "tgbot.messages.shopPlanSaved"
+	} else {
+		_, err = t.shopService.CreatePlan(plan)
+	}
+	if err != nil {
+		logger.Warning("tgbot: cannot save the shop plan:", err)
+		t.deleteIncoming(message)
+		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.shopInvalidValue"))
+		return
+	}
+	userStateMgr.clear(actor)
+	t.deleteIncoming(message)
+	t.sendNotice(message.Chat.ID, t.I18nBot(savedKey))
+	t.screenShopPlans(message.Chat.ID)
 }
 
 // splitShopCallback splits "shop_plan <id>" and "shop_pay <id>".

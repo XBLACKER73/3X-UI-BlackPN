@@ -138,7 +138,6 @@
   },
   "pages": {
     "shop": {
-      "title": "Bot shop",
       "desc": "Telegram shop settings: plans, categories, the sale inbound and the orders.",
       "validation_error": "請修正標示的錯誤。",
       "enable": "Shop is enabled",
@@ -146,7 +145,6 @@
       "cardHolder": "Card holder",
       "inbound": "Sale inbound",
       "inboundHint": "The buyer's config is created in this inbound.",
-      "plans": "Plans and categories",
       "planCategory": "Category",
       "planTraffic": "Traffic (GB)",
       "planDays": "Days",
@@ -168,7 +166,6 @@
       "noOrders": "No order yet.",
       "noPlans": "No plan yet. Add one to sell something.",
       "reset": "Discard changes",
-      "planErrors": "Fix the plans marked in red.",
       "errCardNumber": "Enter the card number.",
       "errCardHolder": "Enter the card holder name.",
       "errInbound": "Select at least one sale inbound.",
@@ -183,8 +180,33 @@
         "load": "Load shop data",
         "save": "Save shop settings",
         "approve": "Approve order",
-        "reject": "Reject order"
-      }
+        "reject": "Reject order",
+        "planCreate": "新增方案",
+        "planSave": "儲存方案",
+        "planDelete": "刪除方案"
+      },
+      "settings": "設定",
+      "activePlans": "在售方案",
+      "revenue": "收入",
+      "plansHint": "暫停的方案仍留在清單中，但不會向買家顯示。",
+      "planStatus": "狀態",
+      "planEnabled": "在售",
+      "planDisabled": "已暫停",
+      "editPlan": "編輯方案",
+      "planModalAdd": "新增方案",
+      "planModalEdit": "編輯方案",
+      "planCategoryPlaceholder": "例如：月租",
+      "errCategory": "分類過長（最多 64 個字元）。",
+      "errPlanDuplicate": "已存在相同分類、流量與時長的方案。",
+      "currency": "托曼",
+      "orderActions": "操作",
+      "orderCount": "共 {{count}} 筆訂單",
+      "planDeleteConfirmTitle": "刪除方案「{{title}}」？",
+      "planDeleteConfirmContent": "買家將無法再訂購此方案。現有訂單會保留其設定。",
+      "approveConfirmTitle": "核准訂單 #{{order}}？",
+      "approveConfirmContent": "將為 {{title}} 建立用戶端，並把連結傳送給買家。",
+      "rejectConfirmTitle": "拒絕訂單 #{{order}}？",
+      "rejectConfirmContent": "將通知買家 {{title}} 訂單已取消。"
     },
     "login": {
       "hello": "你好",
@@ -2852,8 +2874,6 @@
       "statusOk": "✅ 機器人運作正常！"
     },
     "messages": {
-      "shopAskPlans": "📦 Send one plan per line as: GB, days, price\nExample:\n30,30,120000\n60,30,200000\n\nThis replaces every plan.",
-      "shopPlansSaved": "✅ Plans saved.",
       "shopCurrency": "Toman",
       "shopDisabled": "🛒 The shop is not available right now.",
       "shopChoosePlan": "🛒 <b>Choose a plan:</b>",
@@ -2879,7 +2899,7 @@
       "shopOrderRejectedUser": "❌ Order #{{ .Order }} was rejected.\nIf you already paid, contact the admin.",
       "shopOrderFailedAdmin": "❗ Order #{{ .Order }} was not delivered: {{ .Error }}",
       "shopNoInbound": "the shop has no sales inbound",
-      "shopSettingsBody": "🛒 <b>Shop settings</b>\n\nStatus: {{ .Status }}\n💳 Card: <code>{{ .Card }}</code>\n👤 Holder: {{ .Holder }}\n🔌 Inbound: {{ .Inbound }}\n📦 Plans: {{ .Plans }}",
+      "shopSettingsBody": "🛒 <b>商店設定</b>\n\n狀態：{{ .Status }}\n💳 卡號：<code>{{ .Card }}</code>\n👤 持卡人：{{ .Holder }}\n🔌 入站：{{ .Inbound }}\n📦 方案：{{ .Plans }} · 分類：{{ .Categories }}\n🧾 待處理：{{ .Pending }}",
       "shopAskCard": "💳 Send the card number buyers must pay to.",
       "shopAskHolder": "👤 Send the card holder name.",
       "shopCardSaved": "✅ Card number saved.",
@@ -2991,7 +3011,19 @@
       "guideAndroid": "🤖 <b>Android</b>\n1. 從 Google Play 安裝 <b>v2rayNG</b> 或 <b>Hiddify</b>。\n2. 在本機器人中開啟訂閱連結頁面，複製您的訂閱網址。\n3. 在應用程式中點擊 <b>+</b> → <b>Import from clipboard</b>。\n4. 更新訂閱，選擇伺服器並連線。",
       "guideWindows": "🪟 <b>Windows</b>\n1. 安裝 <b>Hiddify</b> 或 <b>v2rayN</b>。\n2. 在本機器人中開啟訂閱連結頁面，複製您的訂閱網址。\n3. 在應用程式中新增訂閱並貼上網址。\n4. 更新訂閱，選擇伺服器並連線。",
       "guideMacos": "💻 <b>macOS</b>\n1. 安裝 <b>Hiddify</b> 或 <b>V2Box</b>。\n2. 在本機器人中開啟訂閱連結頁面，複製您的訂閱網址。\n3. 在應用程式中新增訂閱並貼上網址。\n4. 更新訂閱，選擇伺服器並連線。",
-      "guideLinux": "🐧 <b>Linux</b>\n1. 安裝 <b>Hiddify</b>（AppImage）或 <b>Nekoray</b>。\n2. 在本機器人中開啟訂閱連結頁面，複製您的訂閱網址。\n3. 在應用程式中新增訂閱並貼上網址。\n4. 更新訂閱，選擇伺服器並連線。"
+      "guideLinux": "🐧 <b>Linux</b>\n1. 安裝 <b>Hiddify</b>（AppImage）或 <b>Nekoray</b>。\n2. 在本機器人中開啟訂閱連結頁面，複製您的訂閱網址。\n3. 在應用程式中新增訂閱並貼上網址。\n4. 更新訂閱，選擇伺服器並連線。",
+      "shopPlanNoPlans": "尚無方案。請新增第一個方案。",
+      "shopPlansBody": "📦 <b>{{ .Count }} 個方案</b>",
+      "shopPlanRow": "{{ .Index }}. {{ .Category }}{{ .Title }} · {{ .Price }} {{ .Currency }} · {{ .Status }}\n",
+      "shopPlanOnSale": "在售",
+      "shopPlanPaused": "已暫停",
+      "shopPlanAskNew": "請依此格式傳送新方案：分類 | GB | 天 | 價格\n分類為選填：GB | 天 | 價格",
+      "shopPlanAskEdit": "編輯 {{ .Title }}（目前 {{ .Price }} {{ .Currency }}）。\n傳送：分類 | GB | 天 | 價格，或 GB | 天 | 價格 以保留分類。",
+      "shopPlanCreated": "✅ 方案已新增。",
+      "shopPlanSaved": "✅ 方案已儲存。",
+      "shopPlanDeleted": "🗑 方案已刪除。",
+      "shopPlanDeleteAsk": "刪除 {{ .Title }}（{{ .Price }} {{ .Currency }}）？",
+      "shopPlanNotFound": "此方案已不存在。"
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",
@@ -3073,7 +3105,13 @@
       "guideAndroid": "🤖 Android",
       "guideWindows": "🪟 Windows",
       "guideMacos": "💻 macOS",
-      "guideLinux": "🐧 Linux"
+      "guideLinux": "🐧 Linux",
+      "shopPlanAdd": "新增方案",
+      "shopPlanPause": "暫停",
+      "shopPlanResume": "恢復",
+      "shopPlanDelete": "刪除",
+      "shopPlanDeleteYes": "是，刪除",
+      "shopPlanEdit": "編輯"
     },
     "answers": {
       "shopApproved": "✅ Order #{{ .Order }} approved.",
@@ -3122,7 +3160,9 @@
       "deplete": "Running out",
       "commands": "Commands",
       "broadcast": "Broadcast",
-      "guide": "使用指南"
+      "guide": "使用指南",
+      "shopPlans": "商店 · 方案",
+      "shopSettings": "商店 · 設定"
     },
     "inline": {
       "noneTitle": "Nothing found",

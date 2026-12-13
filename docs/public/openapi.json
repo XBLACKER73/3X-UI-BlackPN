@@ -7638,7 +7638,7 @@
     },
     {
       "name": "Telegram shop",
-      "description": "Settings, plans and orders of the Telegram bot shop. A plan carries an optional category, its traffic in gigabytes, its duration in days and its price. Approving an order creates the client and delivers the links; all endpoints under /panel/api/shop."
+      "description": "Settings, plans and orders of the Telegram bot shop. Settings and plans are separate resources: a plan editor saves one package and the card details save on their own, so the two never overwrite each other. Approving an order creates the client and delivers the links; all endpoints under /panel/api/shop."
     },
     {
       "name": "REALITY watch",
@@ -19450,7 +19450,7 @@
         "tags": [
           "Telegram shop"
         ],
-        "summary": "Read the shop settings and its plans.",
+        "summary": "Read the shop settings (open state, card and sale inbounds).",
         "operationId": "get_panel_api_shop_config",
         "responses": {
           "200": {
@@ -19472,20 +19472,11 @@
                 "example": {
                   "success": true,
                   "obj": {
-                    "Enable": true,
-                    "CardNumber": "6037-0000-0000-0000",
-                    "CardHolder": "Ali",
-                    "InboundIds": [
+                    "enable": true,
+                    "cardNumber": "6037-0000-0000-0000",
+                    "cardHolder": "Ali",
+                    "inboundIds": [
                       1
-                    ],
-                    "Plans": [
-                      {
-                        "id": "30gb-30d-0",
-                        "category": "Monthly",
-                        "trafficGb": 30,
-                        "days": 30,
-                        "price": 120000
-                      }
                     ]
                   }
                 }
@@ -19498,7 +19489,7 @@
         "tags": [
           "Telegram shop"
         ],
-        "summary": "Save the shop settings and the whole plan list.",
+        "summary": "Save the shop settings without touching the plans.",
         "operationId": "post_panel_api_shop_config",
         "requestBody": {
           "required": true,
@@ -19513,15 +19504,6 @@
                 "cardHolder": "Ali",
                 "inboundIds": [
                   1
-                ],
-                "plans": [
-                  {
-                    "id": "30gb-30d-0",
-                    "category": "Monthly",
-                    "trafficGb": 30,
-                    "days": 30,
-                    "price": 120000
-                  }
                 ]
               }
             }
@@ -19546,8 +19528,205 @@
                 },
                 "example": {
                   "success": true,
-                  "msg": "Shop settings saved.",
+                  "msg": "Save shop settings",
                   "obj": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/shop/plans": {
+      "get": {
+        "tags": [
+          "Telegram shop"
+        ],
+        "summary": "List every plan, paused ones included.",
+        "operationId": "get_panel_api_shop_plans",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "id": "monthly-30gb-30d",
+                      "category": "Monthly",
+                      "trafficGb": 30,
+                      "days": 30,
+                      "price": 120000
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Telegram shop"
+        ],
+        "summary": "Add one plan. The server mints a stable id from the category, traffic and days.",
+        "operationId": "post_panel_api_shop_plans",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "category": "Monthly",
+                "trafficGb": 30,
+                "days": 30,
+                "price": 120000,
+                "disabled": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "msg": "Add plan",
+                  "obj": {
+                    "id": "monthly-30gb-30d",
+                    "category": "Monthly",
+                    "trafficGb": 30,
+                    "days": 30,
+                    "price": 120000
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/shop/plans/{id}/update": {
+      "post": {
+        "tags": [
+          "Telegram shop"
+        ],
+        "summary": "Replace one plan; the id stays the same so delivered buttons keep working.",
+        "operationId": "post_panel_api_shop_plans_id_update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Plan ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "category": "Monthly",
+                "trafficGb": 60,
+                "days": 30,
+                "price": 200000,
+                "disabled": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/shop/plans/{id}/delete": {
+      "post": {
+        "tags": [
+          "Telegram shop"
+        ],
+        "summary": "Delete one plan. Existing orders keep their snapshot and config.",
+        "operationId": "post_panel_api_shop_plans_id_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Plan ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
                 }
               }
             }
@@ -19591,6 +19770,49 @@
                       "email": ""
                     }
                   ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/shop/stats": {
+      "get": {
+        "tags": [
+          "Telegram shop"
+        ],
+        "summary": "Order counts, approved revenue and plan counts for the summary cards.",
+        "operationId": "get_panel_api_shop_stats",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "orders": 4,
+                    "pending": 1,
+                    "approved": 2,
+                    "rejected": 1,
+                    "revenue": 240000,
+                    "plans": 3,
+                    "activePlans": 2,
+                    "categories": 1
+                  }
                 }
               }
             }

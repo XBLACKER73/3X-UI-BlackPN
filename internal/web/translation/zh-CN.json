@@ -138,7 +138,6 @@
   },
   "pages": {
     "shop": {
-      "title": "Bot shop",
       "desc": "Telegram shop settings: plans, categories, the sale inbound and the orders.",
       "validation_error": "请修正标出的错误。",
       "enable": "Shop is enabled",
@@ -146,7 +145,6 @@
       "cardHolder": "Card holder",
       "inbound": "Sale inbound",
       "inboundHint": "The buyer's config is created in this inbound.",
-      "plans": "Plans and categories",
       "planCategory": "Category",
       "planTraffic": "Traffic (GB)",
       "planDays": "Days",
@@ -168,7 +166,6 @@
       "noOrders": "No order yet.",
       "noPlans": "No plan yet. Add one to sell something.",
       "reset": "Discard changes",
-      "planErrors": "Fix the plans marked in red.",
       "errCardNumber": "Enter the card number.",
       "errCardHolder": "Enter the card holder name.",
       "errInbound": "Select at least one sale inbound.",
@@ -183,8 +180,33 @@
         "load": "Load shop data",
         "save": "Save shop settings",
         "approve": "Approve order",
-        "reject": "Reject order"
-      }
+        "reject": "Reject order",
+        "planCreate": "添加套餐",
+        "planSave": "保存套餐",
+        "planDelete": "删除套餐"
+      },
+      "settings": "设置",
+      "activePlans": "在售套餐",
+      "revenue": "收入",
+      "plansHint": "暂停的套餐仍保留在列表中，但不会向买家显示。",
+      "planStatus": "状态",
+      "planEnabled": "在售",
+      "planDisabled": "已暂停",
+      "editPlan": "编辑套餐",
+      "planModalAdd": "添加套餐",
+      "planModalEdit": "编辑套餐",
+      "planCategoryPlaceholder": "例如：包月",
+      "errCategory": "分类过长（最多 64 个字符）。",
+      "errPlanDuplicate": "已存在相同分类、流量和时长的套餐。",
+      "currency": "托曼",
+      "orderActions": "操作",
+      "orderCount": "共 {{count}} 个订单",
+      "planDeleteConfirmTitle": "删除套餐「{{title}}」？",
+      "planDeleteConfirmContent": "买家将无法再订购此套餐。现有订单会保留其配置。",
+      "approveConfirmTitle": "批准订单 #{{order}}？",
+      "approveConfirmContent": "将为 {{title}} 创建客户端，并把链接发送给买家。",
+      "rejectConfirmTitle": "拒绝订单 #{{order}}？",
+      "rejectConfirmContent": "将通知买家 {{title}} 订单已取消。"
     },
     "login": {
       "hello": "你好",
@@ -2852,8 +2874,6 @@
       "statusOk": "✅ 机器人运行正常！"
     },
     "messages": {
-      "shopAskPlans": "📦 Send one plan per line as: GB, days, price\nExample:\n30,30,120000\n60,30,200000\n\nThis replaces every plan.",
-      "shopPlansSaved": "✅ Plans saved.",
       "shopCurrency": "Toman",
       "shopDisabled": "🛒 The shop is not available right now.",
       "shopChoosePlan": "🛒 <b>Choose a plan:</b>",
@@ -2879,7 +2899,7 @@
       "shopOrderRejectedUser": "❌ Order #{{ .Order }} was rejected.\nIf you already paid, contact the admin.",
       "shopOrderFailedAdmin": "❗ Order #{{ .Order }} was not delivered: {{ .Error }}",
       "shopNoInbound": "the shop has no sales inbound",
-      "shopSettingsBody": "🛒 <b>Shop settings</b>\n\nStatus: {{ .Status }}\n💳 Card: <code>{{ .Card }}</code>\n👤 Holder: {{ .Holder }}\n🔌 Inbound: {{ .Inbound }}\n📦 Plans: {{ .Plans }}",
+      "shopSettingsBody": "🛒 <b>商店设置</b>\n\n状态：{{ .Status }}\n💳 卡号：<code>{{ .Card }}</code>\n👤 持卡人：{{ .Holder }}\n🔌 入站：{{ .Inbound }}\n📦 套餐：{{ .Plans }} · 分类：{{ .Categories }}\n🧾 待处理：{{ .Pending }}",
       "shopAskCard": "💳 Send the card number buyers must pay to.",
       "shopAskHolder": "👤 Send the card holder name.",
       "shopCardSaved": "✅ Card number saved.",
@@ -2991,7 +3011,19 @@
       "guideAndroid": "🤖 <b>安卓</b>\n1. 从 Google Play 安装 <b>v2rayNG</b> 或 <b>Hiddify</b>。\n2. 在本机器人中打开订阅链接页面，复制您的订阅地址。\n3. 在应用中点击 <b>+</b> → <b>Import from clipboard</b>。\n4. 更新订阅，选择服务器并连接。",
       "guideWindows": "🪟 <b>Windows</b>\n1. 安装 <b>Hiddify</b> 或 <b>v2rayN</b>。\n2. 在本机器人中打开订阅链接页面，复制您的订阅地址。\n3. 在应用中添加订阅并粘贴地址。\n4. 更新订阅，选择服务器并连接。",
       "guideMacos": "💻 <b>macOS</b>\n1. 安装 <b>Hiddify</b> 或 <b>V2Box</b>。\n2. 在本机器人中打开订阅链接页面，复制您的订阅地址。\n3. 在应用中添加订阅并粘贴地址。\n4. 更新订阅，选择服务器并连接。",
-      "guideLinux": "🐧 <b>Linux</b>\n1. 安装 <b>Hiddify</b>（AppImage）或 <b>Nekoray</b>。\n2. 在本机器人中打开订阅链接页面，复制您的订阅地址。\n3. 在应用中添加订阅并粘贴地址。\n4. 更新订阅，选择服务器并连接。"
+      "guideLinux": "🐧 <b>Linux</b>\n1. 安装 <b>Hiddify</b>（AppImage）或 <b>Nekoray</b>。\n2. 在本机器人中打开订阅链接页面，复制您的订阅地址。\n3. 在应用中添加订阅并粘贴地址。\n4. 更新订阅，选择服务器并连接。",
+      "shopPlanNoPlans": "还没有套餐。请添加第一个套餐。",
+      "shopPlansBody": "📦 <b>{{ .Count }} 个套餐</b>",
+      "shopPlanRow": "{{ .Index }}. {{ .Category }}{{ .Title }} · {{ .Price }} {{ .Currency }} · {{ .Status }}\n",
+      "shopPlanOnSale": "在售",
+      "shopPlanPaused": "已暂停",
+      "shopPlanAskNew": "请按此格式发送新套餐：分类 | GB | 天 | 价格\n分类可选：GB | 天 | 价格",
+      "shopPlanAskEdit": "编辑 {{ .Title }}（当前 {{ .Price }} {{ .Currency }}）。\n发送：分类 | GB | 天 | 价格，或 GB | 天 | 价格 以保留分类。",
+      "shopPlanCreated": "✅ 套餐已添加。",
+      "shopPlanSaved": "✅ 套餐已保存。",
+      "shopPlanDeleted": "🗑 套餐已删除。",
+      "shopPlanDeleteAsk": "删除 {{ .Title }}（{{ .Price }} {{ .Currency }}）？",
+      "shopPlanNotFound": "此套餐已不存在。"
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",
@@ -3073,7 +3105,13 @@
       "guideAndroid": "🤖 安卓",
       "guideWindows": "🪟 Windows",
       "guideMacos": "💻 macOS",
-      "guideLinux": "🐧 Linux"
+      "guideLinux": "🐧 Linux",
+      "shopPlanAdd": "添加套餐",
+      "shopPlanPause": "暂停",
+      "shopPlanResume": "恢复",
+      "shopPlanDelete": "删除",
+      "shopPlanDeleteYes": "是的，删除",
+      "shopPlanEdit": "编辑"
     },
     "answers": {
       "shopApproved": "✅ Order #{{ .Order }} approved.",
@@ -3122,7 +3160,9 @@
       "deplete": "Running out",
       "commands": "Commands",
       "broadcast": "Broadcast",
-      "guide": "使用指南"
+      "guide": "使用指南",
+      "shopPlans": "商店 · 套餐",
+      "shopSettings": "商店 · 设置"
     },
     "inline": {
       "noneTitle": "Nothing found",

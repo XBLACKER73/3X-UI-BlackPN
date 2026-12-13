@@ -12,47 +12,102 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+
+	"gorm.io/gorm"
 )
 
-// ShopService stores the bot shop's settings and the orders customers place.
+// ShopService stores the bot shop's settings, its priced plans and the orders
+// customers place. The panel, the bot and the delivery path all read and write
+// through this one service, so the shop has a single definition everywhere.
 type ShopService struct{}
 
 // ShopPlan is one priced package the bot offers. Category groups plans into a
-// menu section; an empty category keeps the plan on the top-level list.
+// menu section; an empty category keeps the plan on the top-level list. A plan
+// is on sale unless Disabled is set, which keeps legacy rows (saved before the
+// flag existed) on sale.
 type ShopPlan struct {
 	Id        string `json:"id"`
 	Category  string `json:"category,omitempty"`
 	TrafficGB int64  `json:"trafficGb"`
 	Days      int    `json:"days"`
 	Price     int64  `json:"price"`
+	Disabled  bool   `json:"disabled,omitempty"`
 }
 
-// ShopConfig is the shop's settings with its plans decoded. The panel edits
-// this exact shape, so its JSON names stay stable.
+// Active reports whether buyers may order this plan.
+func (p ShopPlan) Active() bool { return !p.Disabled }
+
+// Title is the short human label used on order snapshots and bot buttons.
+func (p ShopPlan) Title() string { return fmt.Sprintf("%dGB/%dd", p.TrafficGB, p.Days) }
+
+// ShopSettings is everything about the shop that is not a plan: whether it is
+// open, where buyers pay, and which inbounds deliver the config.
+type ShopSettings struct {
+	Enable     bool   `json:"enable"`
+	CardNumber string `json:"cardNumber"`
+	CardHolder string `json:"cardHolder"`
+	InboundIds []int  `json:"inboundIds"`
+}
+
+// ShopConfig is the settings with the plans decoded. The bot edits this exact
+// shape, so the panel and the bot can never drift apart.
 type ShopConfig struct {
-	Enable     bool       `json:"enable"`
-	CardNumber string     `json:"cardNumber"`
-	CardHolder string     `json:"cardHolder"`
-	InboundIds []int      `json:"inboundIds"`
-	Plans      []ShopPlan `json:"plans"`
+	ShopSettings
+	Plans []ShopPlan `json:"plans"`
+}
+
+// ShopStats powers the panel's summary cards without loading every order.
+type ShopStats struct {
+	Orders      int64 `json:"orders"`
+	Pending     int64 `json:"pending"`
+	Approved    int64 `json:"approved"`
+	Rejected    int64 `json:"rejected"`
+	Revenue     int64 `json:"revenue"`
+	Plans       int   `json:"plans"`
+	ActivePlans int   `json:"activePlans"`
+	Categories  int   `json:"categories"`
 }
 
 const shopConfigRowID = 1
 
-// ErrShopOrderPending stops a buyer from stacking unpaid orders.
-var ErrShopOrderPending = errors.New("a shop order is already pending for this user")
+// Plan limits match the panel form and reject a value the bot would otherwise
+// sell as a nonsense package.
+const (
+	shopMaxCategoryLen = 64
+	shopMaxTrafficGB   = 10000
+	shopMaxDays        = 3650
+)
 
-// ErrShopOrderNotPending refuses to act on an order an admin already handled.
-var ErrShopOrderNotPending = errors.New("this shop order is not pending")
-
-// ErrShopNoInbound refuses delivery when no inbound is configured to sell.
-var ErrShopNoInbound = errors.New("no inbound is selected for the shop")
+var (
+	// ErrShopOrderPending stops a buyer from stacking unpaid orders.
+	ErrShopOrderPending = errors.New("a shop order is already pending for this user")
+	// ErrShopOrderNotPending refuses to act on an order an admin already handled.
+	ErrShopOrderNotPending = errors.New("this shop order is not pending")
+	// ErrShopNoInbound refuses delivery when no inbound is configured to sell.
+	ErrShopNoInbound = errors.New("no inbound is selected for the shop")
+	// ErrShopPlanNotFound names a plan id that no longer exists.
+	ErrShopPlanNotFound = errors.New("shop plan not found")
+	// ErrShopPlanDuplicate rejects a second package with the same category,
+	// traffic and duration: two identical buttons would only confuse buyers.
+	ErrShopPlanDuplicate = errors.New("a plan with this category, traffic and duration already exists")
+	// ErrShopPlanCategory rejects a category longer than the column allows.
+	ErrShopPlanCategory = errors.New("the plan category is too long")
+	// ErrShopPlanTraffic and friends describe an invalid numeric field.
+	ErrShopPlanTraffic = errors.New("traffic must be a whole number of gigabytes, 1 or more")
+	ErrShopPlanDays    = errors.New("duration must be a whole number of days, 1 or more")
+	ErrShopPlanPrice   = errors.New("price must be a whole number, 0 or more")
+)
 
 // shopOrderMu makes the pending check and the insert one step: two taps that
 // arrive together must not both pass the check.
 var shopOrderMu sync.Mutex
 
-// DefaultShopPlans are offered until an admin edits the plans JSON.
+// shopConfigMu serialises the read-modify-write of the single settings row.
+// Settings and plans live in different columns of that row, so two writers that
+// each saved the whole row would silently undo one another.
+var shopConfigMu sync.Mutex
+
+// DefaultShopPlans are the sample packages a fresh test database can order.
 func DefaultShopPlans() []ShopPlan {
 	return []ShopPlan{
 		{Id: "30gb-30d", TrafficGB: 30, Days: 30, Price: 120000},
@@ -61,16 +116,19 @@ func DefaultShopPlans() []ShopPlan {
 	}
 }
 
-// GetConfig returns the stored settings, or the disabled default on a fresh panel.
+// GetConfig returns the stored settings and plans. A fresh panel is a disabled
+// empty shop; nothing is invented that the admin did not create.
 func (s *ShopService) GetConfig() (*ShopConfig, error) {
-	cfg := &ShopConfig{InboundIds: []int{}, Plans: DefaultShopPlans()}
+	cfg := &ShopConfig{
+		ShopSettings: ShopSettings{InboundIds: []int{}},
+		Plans:        []ShopPlan{},
+	}
 	db := database.GetDB()
 	if db == nil {
 		return cfg, nil
 	}
 	row := model.ShopConfig{}
-	err := db.First(&row, "id = ?", shopConfigRowID).Error
-	if err != nil {
+	if err := db.First(&row, "id = ?", shopConfigRowID).Error; err != nil {
 		if database.IsNotFound(err) {
 			return cfg, nil
 		}
@@ -79,55 +137,54 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	cfg.Enable = row.Enable
 	cfg.CardNumber = row.CardNumber
 	cfg.CardHolder = row.CardHolder
-	cfg.InboundIds = []int{}
-	if strings.TrimSpace(row.InboundIds) != "" {
-		_ = json.Unmarshal([]byte(row.InboundIds), &cfg.InboundIds)
-	}
-	if len(cfg.InboundIds) == 0 && row.InboundId > 0 {
-		cfg.InboundIds = []int{row.InboundId}
-	}
-	if cfg.InboundIds == nil {
-		cfg.InboundIds = []int{}
-	}
-	if strings.TrimSpace(row.Plans) != "" {
-		var plans []ShopPlan
-		if err := json.Unmarshal([]byte(row.Plans), &plans); err == nil && len(plans) > 0 {
-			cfg.Plans = plans
-		}
-	}
+	cfg.InboundIds = decodeShopInboundIDs(row)
+	cfg.Plans = decodeShopPlans(row.Plans)
 	return cfg, nil
 }
 
-// SaveConfig writes the single settings row, creating it on first save.
-func (s *ShopService) SaveConfig(cfg *ShopConfig) error {
+// SaveSettings writes only the settings columns, so saving the payment details
+// cannot overwrite a plan the admin added in another tab.
+func (s *ShopService) SaveSettings(settings ShopSettings) error {
 	db := database.GetDB()
 	if db == nil {
 		return errors.New("database is not ready")
 	}
-	plans, err := json.Marshal(cfg.Plans)
-	if err != nil {
-		return err
-	}
-	inboundIds, err := json.Marshal(cfg.InboundIds)
+	settings.CardNumber = strings.TrimSpace(settings.CardNumber)
+	settings.CardHolder = strings.TrimSpace(settings.CardHolder)
+	settings.InboundIds = normalizeInboundIDs(settings.InboundIds)
+	inboundIdsJSON, err := json.Marshal(settings.InboundIds)
 	if err != nil {
 		return err
 	}
 	firstInbound := 0
-	if len(cfg.InboundIds) > 0 {
-		firstInbound = cfg.InboundIds[0]
+	if len(settings.InboundIds) > 0 {
+		firstInbound = settings.InboundIds[0]
 	}
-	// FirstOrCreate + Assign is the upsert: Save alone would UPDATE zero rows
-	// on a fresh panel and silently never store the settings.
-	row := model.ShopConfig{Id: shopConfigRowID}
-	return db.Where("id = ?", shopConfigRowID).
-		Assign(model.ShopConfig{
-			Enable:     cfg.Enable,
-			CardNumber: cfg.CardNumber,
-			CardHolder: cfg.CardHolder,
-			InboundId:  firstInbound,
-			InboundIds: string(inboundIds),
-			Plans:      string(plans),
-		}).FirstOrCreate(&row).Error
+
+	shopConfigMu.Lock()
+	defer shopConfigMu.Unlock()
+	if err := ensureShopConfigRow(db); err != nil {
+		return err
+	}
+	return db.Model(&model.ShopConfig{}).
+		Where("id = ?", shopConfigRowID).
+		Updates(map[string]any{
+			"enable":      settings.Enable,
+			"card_number": settings.CardNumber,
+			"card_holder": settings.CardHolder,
+			"inbound_id":  firstInbound,
+			"inbound_ids": string(inboundIdsJSON),
+		}).Error
+}
+
+// ListPlans returns every plan, disabled ones included; callers that sell must
+// filter with Active.
+func (s *ShopService) ListPlans() ([]ShopPlan, error) {
+	cfg, err := s.GetConfig()
+	if err != nil {
+		return nil, err
+	}
+	return cfg.Plans, nil
 }
 
 // FindPlan resolves a plan by its id, so a callback cannot name a price of its own.
@@ -138,6 +195,139 @@ func (s *ShopService) FindPlan(cfg *ShopConfig, id string) (ShopPlan, bool) {
 		}
 	}
 	return ShopPlan{}, false
+}
+
+// CreatePlan appends one package and returns it with its generated id.
+func (s *ShopService) CreatePlan(plan ShopPlan) (*ShopPlan, error) {
+	plan, err := normalizeShopPlan(plan)
+	if err != nil {
+		return nil, err
+	}
+
+	shopConfigMu.Lock()
+	defer shopConfigMu.Unlock()
+	plans, err := s.loadPlans()
+	if err != nil {
+		return nil, err
+	}
+	if err := checkPlanClash(plans, plan, -1); err != nil {
+		return nil, err
+	}
+	plan.Id = uniquePlanID(plans, plan)
+	plans = append(plans, plan)
+	if err := s.savePlans(plans); err != nil {
+		return nil, err
+	}
+	return &plan, nil
+}
+
+// UpdatePlan replaces one plan's editable fields and keeps its id, so a button
+// already sent to a buyer still names the same package.
+func (s *ShopService) UpdatePlan(id string, plan ShopPlan) (*ShopPlan, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return nil, ErrShopPlanNotFound
+	}
+	plan, err := normalizeShopPlan(plan)
+	if err != nil {
+		return nil, err
+	}
+
+	shopConfigMu.Lock()
+	defer shopConfigMu.Unlock()
+	plans, err := s.loadPlans()
+	if err != nil {
+		return nil, err
+	}
+	index := -1
+	for i := range plans {
+		if plans[i].Id == id {
+			index = i
+			break
+		}
+	}
+	if index < 0 {
+		return nil, ErrShopPlanNotFound
+	}
+	if err := checkPlanClash(plans, plan, index); err != nil {
+		return nil, err
+	}
+	plan.Id = plans[index].Id
+	plans[index] = plan
+	if err := s.savePlans(plans); err != nil {
+		return nil, err
+	}
+	return &plan, nil
+}
+
+// DeletePlan removes one package. Existing orders keep their snapshot, so the
+// buyer's delivered config and price are unaffected.
+func (s *ShopService) DeletePlan(id string) error {
+	shopConfigMu.Lock()
+	defer shopConfigMu.Unlock()
+	plans, err := s.loadPlans()
+	if err != nil {
+		return err
+	}
+	next := make([]ShopPlan, 0, len(plans))
+	found := false
+	for _, plan := range plans {
+		if plan.Id == id {
+			found = true
+			continue
+		}
+		next = append(next, plan)
+	}
+	if !found {
+		return ErrShopPlanNotFound
+	}
+	return s.savePlans(next)
+}
+
+// GetStats counts the orders and sums the approved revenue for the panel's
+// summary cards.
+func (s *ShopService) GetStats() (*ShopStats, error) {
+	db := database.GetDB()
+	if db == nil {
+		return &ShopStats{}, nil
+	}
+	stats := &ShopStats{}
+	countByStatus := func(status string) (int64, error) {
+		var count int64
+		err := db.Model(&model.ShopOrder{}).Where("status = ?", status).Count(&count).Error
+		return count, err
+	}
+	var err error
+	if err = db.Model(&model.ShopOrder{}).Count(&stats.Orders).Error; err != nil {
+		return nil, err
+	}
+	if stats.Pending, err = countByStatus(model.ShopOrderPending); err != nil {
+		return nil, err
+	}
+	if stats.Approved, err = countByStatus(model.ShopOrderApproved); err != nil {
+		return nil, err
+	}
+	if stats.Rejected, err = countByStatus(model.ShopOrderRejected); err != nil {
+		return nil, err
+	}
+	if err := db.Model(&model.ShopOrder{}).
+		Where("status = ?", model.ShopOrderApproved).
+		Select("COALESCE(SUM(price), 0)").
+		Scan(&stats.Revenue).Error; err != nil {
+		return nil, err
+	}
+	cfg, err := s.GetConfig()
+	if err != nil {
+		return nil, err
+	}
+	stats.Plans = len(cfg.Plans)
+	for _, plan := range cfg.Plans {
+		if plan.Active() {
+			stats.ActivePlans++
+		}
+	}
+	stats.Categories = len(ShopCategories(cfg.Plans))
+	return stats, nil
 }
 
 // CreateOrder records one pending order for a buyer.
@@ -158,6 +348,7 @@ func (s *ShopService) CreateOrder(tgUserID int64, plan ShopPlan, inboundIds []in
 	if pending > 0 {
 		return nil, ErrShopOrderPending
 	}
+	inboundIds = normalizeInboundIDs(inboundIds)
 	firstInbound := 0
 	if len(inboundIds) > 0 {
 		firstInbound = inboundIds[0]
@@ -166,7 +357,7 @@ func (s *ShopService) CreateOrder(tgUserID int64, plan ShopPlan, inboundIds []in
 	order := &model.ShopOrder{
 		TgUserID:   tgUserID,
 		PlanId:     plan.Id,
-		PlanTitle:  fmt.Sprintf("%dGB/%dd", plan.TrafficGB, plan.Days),
+		PlanTitle:  plan.Title(),
 		TrafficGB:  plan.TrafficGB,
 		Days:       plan.Days,
 		Price:      plan.Price,
@@ -224,6 +415,9 @@ func (s *ShopService) OrdersOfUser(tgUserID int64, limit int) ([]model.ShopOrder
 	if db == nil {
 		return nil, errors.New("database is not ready")
 	}
+	if limit <= 0 || limit > 50 {
+		limit = 10
+	}
 	orders := make([]model.ShopOrder, 0)
 	err := db.Where("tg_user_id = ?", tgUserID).Order("id DESC").Limit(limit).Find(&orders).Error
 	return orders, err
@@ -256,13 +450,7 @@ func (s *ShopService) ApproveOrder(id int) (*model.ShopOrder, error) {
 	if order.Status != model.ShopOrderPending {
 		return nil, ErrShopOrderNotPending
 	}
-	inboundIDs := []int{}
-	if strings.TrimSpace(order.InboundIds) != "" {
-		_ = json.Unmarshal([]byte(order.InboundIds), &inboundIDs)
-	}
-	if len(inboundIDs) == 0 && order.InboundId > 0 {
-		inboundIDs = []int{order.InboundId}
-	}
+	inboundIDs := orderInboundIDs(order)
 	if len(inboundIDs) == 0 {
 		if cfg, cfgErr := s.GetConfig(); cfgErr == nil {
 			inboundIDs = append([]int{}, cfg.InboundIds...)
@@ -361,6 +549,7 @@ func ShopCategories(plans []ShopPlan) []string {
 // PlansInCategory keeps the plans a category shows, plus every uncategorised
 // plan when the category is empty.
 func PlansInCategory(plans []ShopPlan, category string) []ShopPlan {
+	category = strings.TrimSpace(category)
 	out := make([]ShopPlan, 0, len(plans))
 	for _, plan := range plans {
 		if strings.TrimSpace(plan.Category) == category {
@@ -398,4 +587,188 @@ func (s *ShopService) RejectOrder(id int) (bool, error) {
 			"updated_at": time.Now().UnixMilli(),
 		})
 	return res.RowsAffected == 1, res.Error
+}
+
+// orderInboundIDs decodes the inbounds an order reserved when it was placed.
+func orderInboundIDs(order *model.ShopOrder) []int {
+	ids := []int{}
+	if strings.TrimSpace(order.InboundIds) != "" {
+		_ = json.Unmarshal([]byte(order.InboundIds), &ids)
+	}
+	if len(ids) == 0 && order.InboundId > 0 {
+		ids = []int{order.InboundId}
+	}
+	return normalizeInboundIDs(ids)
+}
+
+// loadPlans reads the plans column without touching the settings.
+func (s *ShopService) loadPlans() ([]ShopPlan, error) {
+	db := database.GetDB()
+	if db == nil {
+		return []ShopPlan{}, nil
+	}
+	row := model.ShopConfig{}
+	if err := db.Select("plans").First(&row, "id = ?", shopConfigRowID).Error; err != nil {
+		if database.IsNotFound(err) {
+			return []ShopPlan{}, nil
+		}
+		return nil, err
+	}
+	return decodeShopPlans(row.Plans), nil
+}
+
+// savePlans writes the plans column without touching the settings.
+func (s *ShopService) savePlans(plans []ShopPlan) error {
+	db := database.GetDB()
+	if db == nil {
+		return errors.New("database is not ready")
+	}
+	if plans == nil {
+		plans = []ShopPlan{}
+	}
+	plansJSON, err := json.Marshal(plans)
+	if err != nil {
+		return err
+	}
+	if err := ensureShopConfigRow(db); err != nil {
+		return err
+	}
+	return db.Model(&model.ShopConfig{}).
+		Where("id = ?", shopConfigRowID).
+		Update("plans", string(plansJSON)).Error
+}
+
+// ensureShopConfigRow creates the single settings row on a fresh panel.
+func ensureShopConfigRow(db *gorm.DB) error {
+	if db == nil {
+		return errors.New("database is not ready")
+	}
+	row := model.ShopConfig{Id: shopConfigRowID}
+	return db.Where("id = ?", shopConfigRowID).FirstOrCreate(&row).Error
+}
+
+// decodeShopInboundIDs reads the JSON list, falling back to the legacy single
+// inbound_id so an old row keeps selling through the same inbound.
+func decodeShopInboundIDs(row model.ShopConfig) []int {
+	ids := []int{}
+	if strings.TrimSpace(row.InboundIds) != "" {
+		_ = json.Unmarshal([]byte(row.InboundIds), &ids)
+	}
+	if len(ids) == 0 && row.InboundId > 0 {
+		ids = []int{row.InboundId}
+	}
+	return normalizeInboundIDs(ids)
+}
+
+func normalizeInboundIDs(ids []int) []int {
+	out := make([]int, 0, len(ids))
+	seen := map[int]bool{}
+	for _, id := range ids {
+		if id <= 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	return out
+}
+
+// decodeShopPlans reads the JSON plan list and repairs ids a legacy row may
+// miss, so every plan can be edited and ordered by a stable id.
+func decodeShopPlans(raw string) []ShopPlan {
+	plans := []ShopPlan{}
+	if strings.TrimSpace(raw) == "" {
+		return plans
+	}
+	if err := json.Unmarshal([]byte(raw), &plans); err != nil {
+		return []ShopPlan{}
+	}
+	seen := map[string]bool{}
+	for i := range plans {
+		plans[i].Category = strings.TrimSpace(plans[i].Category)
+		plans[i].Id = strings.TrimSpace(plans[i].Id)
+		if plans[i].Id == "" || seen[plans[i].Id] {
+			plans[i].Id = uniquePlanID(plans, plans[i])
+		}
+		seen[plans[i].Id] = true
+	}
+	return plans
+}
+
+// normalizeShopPlan trims the category and rejects an impossible package.
+func normalizeShopPlan(plan ShopPlan) (ShopPlan, error) {
+	plan.Id = strings.TrimSpace(plan.Id)
+	plan.Category = strings.TrimSpace(plan.Category)
+	if len(plan.Category) > shopMaxCategoryLen {
+		return ShopPlan{}, ErrShopPlanCategory
+	}
+	if plan.TrafficGB < 1 || plan.TrafficGB > shopMaxTrafficGB {
+		return ShopPlan{}, ErrShopPlanTraffic
+	}
+	if plan.Days < 1 || plan.Days > shopMaxDays {
+		return ShopPlan{}, ErrShopPlanDays
+	}
+	if plan.Price < 0 {
+		return ShopPlan{}, ErrShopPlanPrice
+	}
+	return plan, nil
+}
+
+// checkPlanClash refuses two plans that render the same button.
+func checkPlanClash(plans []ShopPlan, candidate ShopPlan, skip int) error {
+	for i, plan := range plans {
+		if i == skip {
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(plan.Category), candidate.Category) &&
+			plan.TrafficGB == candidate.TrafficGB &&
+			plan.Days == candidate.Days {
+			return ErrShopPlanDuplicate
+		}
+	}
+	return nil
+}
+
+// uniquePlanID builds a readable, url-safe id that no other plan already uses.
+func uniquePlanID(plans []ShopPlan, plan ShopPlan) string {
+	base := planSlug(plan.Category)
+	stem := fmt.Sprintf("%dgb-%dd", plan.TrafficGB, plan.Days)
+	candidate := stem
+	if base != "" {
+		candidate = base + "-" + stem
+	}
+	used := map[string]bool{}
+	for _, other := range plans {
+		used[other.Id] = true
+	}
+	if !used[candidate] {
+		return candidate
+	}
+	for n := 2; ; n++ {
+		next := fmt.Sprintf("%s-%d", candidate, n)
+		if !used[next] {
+			return next
+		}
+	}
+}
+
+// planSlug turns a category into the same ascii stem the bot uses in ids.
+func planSlug(category string) string {
+	var out strings.Builder
+	lastDash := false
+	for _, r := range strings.ToLower(strings.TrimSpace(category)) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			out.WriteRune(r)
+			lastDash = false
+		case !lastDash && out.Len() > 0:
+			out.WriteByte('-')
+			lastDash = true
+		}
+	}
+	slug := strings.Trim(out.String(), "-")
+	if len(slug) > 32 {
+		slug = strings.Trim(slug[:32], "-")
+	}
+	return slug
 }

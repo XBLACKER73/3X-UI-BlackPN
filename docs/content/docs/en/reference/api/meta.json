@@ -9,6 +9,7 @@
     "clients",
     "server",
     "settings",
+    "telegram-shop",
     "xray-settings",
     "subscription-server",
     "subscription-balancers",

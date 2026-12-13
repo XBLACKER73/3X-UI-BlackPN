@@ -232,3 +232,49 @@ body.dark .ant-dropdown-menu-item-divider {
     padding: 8px;
   }
 }
+
+/* Shop page shares the standard panel page shell (background, transparent
+   layout, content padding, summary-card padding). */
+.shop-page {
+  --bg-page: #e6e8ec;
+  --bg-card: #ffffff;
+  min-height: 100vh;
+  background: var(--bg-page);
+}
+
+.shop-page.is-dark {
+  --bg-page: #1a1b1f;
+  --bg-card: #23252b;
+}
+
+.shop-page.is-dark.is-ultra {
+  --bg-page: #000;
+  --bg-card: #101013;
+}
+
+.shop-page .ant-layout,
+.shop-page .ant-layout-content,
+.shop-page .content-shell {
+  background: transparent;
+}
+
+.shop-page .content-area {
+  padding: 24px;
+}
+
+@media (max-width: 768px) {
+  /* Leave top clearance for the fixed mobile .drawer-handle. */
+  .shop-page .content-area {
+    padding: 60px 12px 12px;
+  }
+}
+
+.shop-page .summary-card {
+  padding: 16px;
+}
+
+@media (max-width: 768px) {
+  .shop-page .summary-card {
+    padding: 8px;
+  }
+}

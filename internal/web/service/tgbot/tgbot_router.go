@@ -87,173 +87,194 @@ func (t *Tgbot) OnReceive() {
 	// Get updates channel using the context with shorter timeout for better error recovery
 	// One bot instance for the loop and the handler it feeds: reading the global twice could diverge them.
 	pollBot := liveBot()
-	updates, _ := pollBot.UpdatesViaLongPolling(ctx, &params)
+	// The menu marks these as returning to a root screen, so a screen that
+	// carries one already offers a way out. The list is global, so it is
+	// registered once instead of on every reopen of the poll.
+	registerTerminalCallbacks(cbHome, cbCatServer, cbCatClients, cbCatTraffic, cbCatMaintenance)
 	go func() {
 		defer botWG.Done()
-		h, _ := th.NewBotHandler(pollBot, updates)
-		tgBotMutex.Lock()
-		botHandler = h
-		tgBotMutex.Unlock()
-
-		// The menu marks these as returning to a root screen, so a screen that
-		// carries one already offers a way out.
-		registerTerminalCallbacks(cbHome, cbCatServer, cbCatClients, cbCatTraffic, cbCatMaintenance)
-
-		refuseGroups(h, t)
-		h.Use(func(ctx *th.Context, update telego.Update) error {
-			end, ok := service.BeginDatabaseWork()
-			if !ok {
-				return service.ErrDatabaseRestoring
+		// A closed poll must not leave the bot silent until the next panel
+		// restart: Telegram drops the update channel on a network error or on a
+		// 409 from a second getUpdates, so reopen it with a growing backoff.
+		backoff := time.Second
+		for {
+			updates, err := pollBot.UpdatesViaLongPolling(ctx, &params)
+			if err != nil {
+				logger.Warning("Telegram long polling failed; retrying:", err)
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(backoff):
+				}
+				backoff = min(backoff*2, 30*time.Second)
+				continue
 			}
-			defer end()
-			return ctx.Next(update)
-		})
+			backoff = time.Second
+			h, _ := th.NewBotHandler(pollBot, updates)
+			tgBotMutex.Lock()
+			botHandler = h
+			tgBotMutex.Unlock()
 
-		// A picked inline item is the user's own message, caught before the wizard
-		// and broadcast handlers; the predicate must not match every ":" message.
-		h.HandleMessage(func(ctx *th.Context, message telego.Message) error {
-			defer recoverBotPanic()
-			t.handleListMarker(&message)
-			return nil
-		}, messageIsListMarker, th.AnyMessageWithFrom())
+			refuseGroups(h, t)
+			h.Use(func(ctx *th.Context, update telego.Update) error {
+				end, ok := service.BeginDatabaseWork()
+				if !ok {
+					return service.ErrDatabaseRestoring
+				}
+				defer end()
+				return ctx.Next(update)
+			})
 
-		h.HandleMessage(func(ctx *th.Context, message telego.Message) error {
-			defer recoverBotPanic()
-			userStateMgr.clear(messageActor(message))
-			t.clearScreen(message)
-			return nil
-		}, th.TextEqual(t.I18nBot("tgbot.buttons.closeKeyboard")))
-
-		h.HandleMessage(func(ctx *th.Context, message telego.Message) error {
-			defer recoverBotPanic()
-			if !t.isCommandForCurrentBot(&message) {
+			// A picked inline item is the user's own message, caught before the wizard
+			// and broadcast handlers; the predicate must not match every ":" message.
+			h.HandleMessage(func(ctx *th.Context, message telego.Message) error {
+				defer recoverBotPanic()
+				t.handleListMarker(&message)
 				return nil
-			}
+			}, messageIsListMarker, th.AnyMessageWithFrom())
 
-			// Use goroutine with worker pool for concurrent command processing
-			go runBotHandler(func() {
+			h.HandleMessage(func(ctx *th.Context, message telego.Message) error {
+				defer recoverBotPanic()
 				userStateMgr.clear(messageActor(message))
-				isAdmin, ok := t.gateCommand(&message)
-				if ok {
-					t.answerCommand(&message, message.Chat.ID, isAdmin)
-				}
-				command, _, _ := tu.ParseCommand(message.Text)
-				if command != "start" || isAdmin {
-					t.deleteIncoming(&message)
-				}
-			})
-			return nil
-		}, th.AnyCommand())
+				t.clearScreen(message)
+				return nil
+			}, th.TextEqual(t.I18nBot("tgbot.buttons.closeKeyboard")))
 
-		// Inline mode is the only list browser: no middleware is registered on it,
-		// since a query fires on every keystroke and would be swallowed.
-		h.HandleInlineQuery(func(ctx *th.Context, query telego.InlineQuery) error {
-			defer recoverBotPanic()
-			go runBotHandler(func() {
-				t.handleInlineQuery(&query)
-			})
-			return nil
-		})
-
-		h.HandleCallbackQuery(func(ctx *th.Context, query telego.CallbackQuery) error {
-			// Use goroutine with worker pool for concurrent callback processing
-			go runBotHandler(func() {
-				userStateMgr.clear(callbackActor(&query))
-				if isAdmin, ok := t.gateCallback(&query); ok {
-					t.answerCallback(&query, isAdmin)
-				}
-			})
-			return nil
-		}, th.AnyCallbackQueryWithMessage())
-
-		h.HandleMessage(func(ctx *th.Context, message telego.Message) error {
-			defer recoverBotPanic()
-			userStateMgr.maybePrune(time.Hour)
-			actor := messageActor(message)
-			if userState, exists := userStateMgr.get(actor); exists {
-				if userState == broadcastAwaitingText {
-					t.handleBroadcastInput(&message, actor)
+			h.HandleMessage(func(ctx *th.Context, message telego.Message) error {
+				defer recoverBotPanic()
+				if !t.isCommandForCurrentBot(&message) {
 					return nil
 				}
-				if t.handleShopInput(&message, actor, userState) {
-					return nil
-				}
-				// Only a wizard step touches the draft, so only it takes the lock.
-				draft := addClientDrafts.forActor(actor)
-				draft.Lock()
-				defer draft.Unlock()
-				switch userState {
-				case "awaiting_email":
-					if draft.email == strings.TrimSpace(message.Text) {
-						t.deleteIncoming(&message)
-						userStateMgr.clear(actor)
-						return nil
-					}
 
-					draft.email = strings.TrimSpace(message.Text)
-					if t.isSingleWord(draft.email) {
-						userStateMgr.set(actor, "awaiting_email")
-						t.deleteIncoming(&message)
-						t.wizardInvalidInput(message.Chat.ID, draft)
-					} else {
-						t.deleteIncoming(&message)
-						userStateMgr.clear(actor)
-						t.addClient(message.Chat.ID, draft, t.BuildClientDraftMessage(draft))
+				// Use goroutine with worker pool for concurrent command processing
+				go runBotHandler(func() {
+					userStateMgr.clear(messageActor(message))
+					isAdmin, ok := t.gateCommand(&message)
+					if ok {
+						t.answerCommand(&message, message.Chat.ID, isAdmin)
 					}
-				case "awaiting_comment":
-					if draft.comment == strings.TrimSpace(message.Text) {
+					command, _, _ := tu.ParseCommand(message.Text)
+					if command != "start" || isAdmin {
 						t.deleteIncoming(&message)
-						userStateMgr.clear(actor)
-						return nil
 					}
+				})
+				return nil
+			}, th.AnyCommand())
 
-					draft.comment = strings.TrimSpace(message.Text)
-					t.deleteIncoming(&message)
-					userStateMgr.clear(actor)
-					t.addClient(message.Chat.ID, draft, t.BuildClientDraftMessage(draft))
-				case "awaiting_tg_id":
-					input := strings.TrimSpace(message.Text)
-					if input == "" || input == "-" || strings.EqualFold(input, "none") {
-						draft.tgID = ""
-						t.deleteIncoming(&message)
-						userStateMgr.clear(actor)
-						t.addClient(message.Chat.ID, draft, t.BuildClientDraftMessage(draft))
+			// Inline mode is the only list browser: no middleware is registered on it,
+			// since a query fires on every keystroke and would be swallowed.
+			h.HandleInlineQuery(func(ctx *th.Context, query telego.InlineQuery) error {
+				defer recoverBotPanic()
+				go runBotHandler(func() {
+					t.handleInlineQuery(&query)
+				})
+				return nil
+			})
+
+			h.HandleCallbackQuery(func(ctx *th.Context, query telego.CallbackQuery) error {
+				// Use goroutine with worker pool for concurrent callback processing
+				go runBotHandler(func() {
+					userStateMgr.clear(callbackActor(&query))
+					if isAdmin, ok := t.gateCallback(&query); ok {
+						t.answerCallback(&query, isAdmin)
+					}
+				})
+				return nil
+			}, th.AnyCallbackQueryWithMessage())
+
+			h.HandleMessage(func(ctx *th.Context, message telego.Message) error {
+				defer recoverBotPanic()
+				userStateMgr.maybePrune(time.Hour)
+				actor := messageActor(message)
+				if userState, exists := userStateMgr.get(actor); exists {
+					if userState == broadcastAwaitingText {
+						t.handleBroadcastInput(&message, actor)
 						return nil
 					}
-					if _, err := strconv.ParseInt(input, 10, 64); err != nil {
-						t.deleteIncoming(&message)
-						t.wizardInvalidInput(message.Chat.ID, draft)
+					if t.handleShopInput(&message, actor, userState) {
 						return nil
 					}
-					draft.tgID = input
-					t.deleteIncoming(&message)
-					userStateMgr.clear(actor)
-					t.addClient(message.Chat.ID, draft, t.BuildClientDraftMessage(draft))
-				}
-			} else {
-				if message.UsersShared != nil {
-					if checkAdmin(message.From.ID) {
-						for _, sharedUser := range message.UsersShared.Users {
-							userID := sharedUser.UserID
-							needRestart, err := t.clientService.SetClientTelegramUserID(&t.inboundService, message.UsersShared.RequestID, userID)
-							if needRestart {
-								t.xrayService.SetToNeedRestart()
-							}
-							output := t.I18nBot("tgbot.messages.userSaved")
-							if err != nil {
-								output = t.I18nBot("tgbot.messages.selectUserFailed")
-							}
-							t.sendNoticeNoKeyboard(message.Chat.ID, output)
+					// Only a wizard step touches the draft, so only it takes the lock.
+					draft := addClientDrafts.forActor(actor)
+					draft.Lock()
+					defer draft.Unlock()
+					switch userState {
+					case "awaiting_email":
+						if draft.email == strings.TrimSpace(message.Text) {
+							t.deleteIncoming(&message)
+							userStateMgr.clear(actor)
+							return nil
 						}
-					} else {
-						t.sendNoticeNoKeyboard(message.Chat.ID, t.I18nBot("tgbot.noResult"))
+
+						draft.email = strings.TrimSpace(message.Text)
+						if t.isSingleWord(draft.email) {
+							userStateMgr.set(actor, "awaiting_email")
+							t.deleteIncoming(&message)
+							t.wizardInvalidInput(message.Chat.ID, draft)
+						} else {
+							t.deleteIncoming(&message)
+							userStateMgr.clear(actor)
+							t.addClient(message.Chat.ID, draft, t.BuildClientDraftMessage(draft))
+						}
+					case "awaiting_comment":
+						if draft.comment == strings.TrimSpace(message.Text) {
+							t.deleteIncoming(&message)
+							userStateMgr.clear(actor)
+							return nil
+						}
+
+						draft.comment = strings.TrimSpace(message.Text)
+						t.deleteIncoming(&message)
+						userStateMgr.clear(actor)
+						t.addClient(message.Chat.ID, draft, t.BuildClientDraftMessage(draft))
+					case "awaiting_tg_id":
+						input := strings.TrimSpace(message.Text)
+						if input == "" || input == "-" || strings.EqualFold(input, "none") {
+							draft.tgID = ""
+							t.deleteIncoming(&message)
+							userStateMgr.clear(actor)
+							t.addClient(message.Chat.ID, draft, t.BuildClientDraftMessage(draft))
+							return nil
+						}
+						if _, err := strconv.ParseInt(input, 10, 64); err != nil {
+							t.deleteIncoming(&message)
+							t.wizardInvalidInput(message.Chat.ID, draft)
+							return nil
+						}
+						draft.tgID = input
+						t.deleteIncoming(&message)
+						userStateMgr.clear(actor)
+						t.addClient(message.Chat.ID, draft, t.BuildClientDraftMessage(draft))
+					}
+				} else {
+					if message.UsersShared != nil {
+						if checkAdmin(message.From.ID) {
+							for _, sharedUser := range message.UsersShared.Users {
+								userID := sharedUser.UserID
+								needRestart, err := t.clientService.SetClientTelegramUserID(&t.inboundService, message.UsersShared.RequestID, userID)
+								if needRestart {
+									t.xrayService.SetToNeedRestart()
+								}
+								output := t.I18nBot("tgbot.messages.userSaved")
+								if err != nil {
+									output = t.I18nBot("tgbot.messages.selectUserFailed")
+								}
+								t.sendNoticeNoKeyboard(message.Chat.ID, output)
+							}
+						} else {
+							t.sendNoticeNoKeyboard(message.Chat.ID, t.I18nBot("tgbot.noResult"))
+						}
 					}
 				}
-			}
-			return nil
-		}, th.AnyMessage())
+				return nil
+			}, th.AnyMessage())
 
-		_ = h.Start()
+			_ = h.Start()
+			if ctx.Err() != nil {
+				return
+			}
+			logger.Warning("Telegram receiver stopped; reopening the poll")
+		}
 	}()
 }
 
@@ -951,13 +972,6 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 					return
 				}
 				t.rejectShopOrder(chatId, orderID, callbackQuery.ID)
-			case shopCallbackPick:
-				inboundID, err := strconv.Atoi(dataArray[1])
-				if err != nil {
-					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.errorOperation"))
-					return
-				}
-				t.setShopInbound(chatId, inboundID, callbackQuery.ID)
 			case "add_client_to":
 				inboundIdInt, err := strconv.Atoi(dataArray[1])
 				if err != nil {
@@ -1031,6 +1045,11 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 		return
 	}
 
+	// Admin plan and inbound buttons carry an id; the helper owns them all.
+	if isAdmin && t.handleShopAdminCallback(chatId, actor, callbackQuery) {
+		return
+	}
+
 	switch callbackQuery.Data {
 	case "home":
 		t.screenHome(chatId, callbackQuery.From.ID)
@@ -1076,8 +1095,8 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 		t.askShopValue(actor, shopStateHolder, "tgbot.messages.shopAskHolder")
 		t.answerSilent(callbackQuery.ID)
 	case cbShopSetPlans:
-		t.askShopPlans(actor)
 		t.answerSilent(callbackQuery.ID)
+		t.screenShopPlans(chatId)
 	case "pg:next":
 		t.turnPage(callbackQuery, 1)
 	case "pg:prev":
