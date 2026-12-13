@@ -330,7 +330,9 @@ func (s *ShopService) GetStats() (*ShopStats, error) {
 	return stats, nil
 }
 
-// CreateOrder records one pending order for a buyer.
+// CreateOrder records one order for a buyer. The order starts in
+// awaiting_receipt: it only reaches an admin once the buyer sends a payment
+// photo, which keeps unpaid orders out of the approval queue.
 func (s *ShopService) CreateOrder(tgUserID int64, plan ShopPlan, inboundIds []int) (*model.ShopOrder, error) {
 	db := database.GetDB()
 	if db == nil {
@@ -338,14 +340,15 @@ func (s *ShopService) CreateOrder(tgUserID int64, plan ShopPlan, inboundIds []in
 	}
 	shopOrderMu.Lock()
 	defer shopOrderMu.Unlock()
-	var pending int64
+	var open int64
 	err := db.Model(&model.ShopOrder{}).
-		Where("tg_user_id = ? AND status = ?", tgUserID, model.ShopOrderPending).
-		Count(&pending).Error
+		Where("tg_user_id = ? AND status IN ?", tgUserID,
+			[]string{model.ShopOrderAwaitingReceipt, model.ShopOrderPending}).
+		Count(&open).Error
 	if err != nil {
 		return nil, err
 	}
-	if pending > 0 {
+	if open > 0 {
 		return nil, ErrShopOrderPending
 	}
 	inboundIds = normalizeInboundIDs(inboundIds)
@@ -363,12 +366,69 @@ func (s *ShopService) CreateOrder(tgUserID int64, plan ShopPlan, inboundIds []in
 		Price:      plan.Price,
 		InboundId:  firstInbound,
 		InboundIds: string(inboundIdsJSON),
-		Status:     model.ShopOrderPending,
+		Status:     model.ShopOrderAwaitingReceipt,
 	}
 	if err := db.Create(order).Error; err != nil {
 		return nil, err
 	}
 	return order, nil
+}
+
+// OpenOrder returns the buyer's order that still waits on them or an admin:
+// awaiting a receipt, or pending approval. A buyer has at most one at a time.
+func (s *ShopService) OpenOrder(tgUserID int64) (*model.ShopOrder, error) {
+	db := database.GetDB()
+	if db == nil {
+		return nil, errors.New("database is not ready")
+	}
+	order := model.ShopOrder{}
+	err := db.
+		Where("tg_user_id = ? AND status IN ?", tgUserID,
+			[]string{model.ShopOrderAwaitingReceipt, model.ShopOrderPending}).
+		Order("id DESC").First(&order).Error
+	if err != nil {
+		return nil, err
+	}
+	return &order, nil
+}
+
+// AttachReceipt stores the buyer's payment photo and moves the order into the
+// admin's pending queue in one statement, so a retried upload cannot double it.
+func (s *ShopService) AttachReceipt(id int, fileID string) (*model.ShopOrder, error) {
+	db := database.GetDB()
+	if db == nil {
+		return nil, errors.New("database is not ready")
+	}
+	res := db.Model(&model.ShopOrder{}).
+		Where("id = ? AND status = ?", id, model.ShopOrderAwaitingReceipt).
+		Updates(map[string]any{
+			"status":          model.ShopOrderPending,
+			"receipt_file_id": fileID,
+			"updated_at":      time.Now().UnixMilli(),
+		})
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	if res.RowsAffected != 1 {
+		return nil, ErrShopOrderNotPending
+	}
+	return s.GetOrder(id)
+}
+
+// CancelAwaitingOrder withdraws an order the buyer never paid for. It only
+// touches an awaiting_receipt row, so an order already in the admin queue stays.
+func (s *ShopService) CancelAwaitingOrder(id int) (bool, error) {
+	db := database.GetDB()
+	if db == nil {
+		return false, errors.New("database is not ready")
+	}
+	res := db.Model(&model.ShopOrder{}).
+		Where("id = ? AND status = ?", id, model.ShopOrderAwaitingReceipt).
+		Updates(map[string]any{
+			"status":     model.ShopOrderRejected,
+			"updated_at": time.Now().UnixMilli(),
+		})
+	return res.RowsAffected == 1, res.Error
 }
 
 // GetOrder reads one order; a missing row is an error, not an empty order.

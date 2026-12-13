@@ -206,7 +206,8 @@
       "approveConfirmTitle": "Schváliť objednávku #{{order}}?",
       "approveConfirmContent": "Pre {{title}} sa vytvorí klient a odkazy sa odošlú kupujúcemu.",
       "rejectConfirmTitle": "Zamietnuť objednávku #{{order}}?",
-      "rejectConfirmContent": "Kupujúci dostane informáciu, že objednávka {{title}} bola zrušená."
+      "rejectConfirmContent": "Kupujúci dostane informáciu, že objednávka {{title}} bola zrušená.",
+      "statusAwaitingReceipt": "Awaiting receipt"
     },
     "login": {
       "hello": "Dobrý deň",
@@ -2877,11 +2878,11 @@
       "shopCurrency": "Toman",
       "shopDisabled": "🛒 The shop is not available right now.",
       "shopChoosePlan": "🛒 <b>Choose a plan:</b>",
-      "welcomeClient": "👋 <b>Welcome, {{ .Name }}!</b>\\n🛍 3X-UI BlackPN store\\n\\nChoose an option below.",
-      "welcomeChatId": "\\n🆔 Your ChatID: <code>{{ .TgUserID }}</code>\\n",
-      "welcomeConfigs": "📦 Active configs: {{ .Count }}\\n",
-      "profileBody": "👤 <b>Profile</b>\\n\\nName: {{ .Name }}\\nUsername: {{ .Username }}\\nChatID: <code>{{ .TgUserID }}</code>\\nConfigs: {{ .Count }}",
-      "mySubsEmpty": "📦 You have no config yet.\\nBuy one from the store; the links arrive here after the payment is confirmed.",
+      "welcomeClient": "👋 <b>Welcome, {{ .Name }}!</b>\r\n🛍 3X-UI BlackPN store\r\n\r\nChoose an option below.",
+      "welcomeChatId": "\r\n🆔 Your ChatID: <code>{{ .TgUserID }}</code>\r\n",
+      "welcomeConfigs": "📦 Active configs: {{ .Count }}\r\n",
+      "profileBody": "👤 <b>Profile</b>\r\n\r\nName: {{ .Name }}\r\nUsername: {{ .Username }}\r\nChatID: <code>{{ .TgUserID }}</code>\r\nConfigs: {{ .Count }}",
+      "mySubsEmpty": "📦 You have no config yet.\r\nBuy one from the store; the links arrive here after the payment is confirmed.",
       "shopPlanLabel": "📦 {{ .Traffic }} GB · {{ .Days }} days · {{ .Price }} {{ .Currency }}",
       "shopConfirm": "🛒 <b>{{ .Title }}</b>\n📊 {{ .Traffic }} GB · 📅 {{ .Days }} days\n💰 {{ .Price }} {{ .Currency }}\n\n💳 Card: <code>{{ .Card }}</code>\n👤 Holder: {{ .Holder }}\n\nSend the exact amount, then tap «I paid».",
       "shopOrderCreated": "🧾 Order #{{ .Order }} is pending approval.\nYou will get your config in this chat after the admin confirms the payment.",
@@ -3023,7 +3024,11 @@
       "shopPlanSaved": "✅ Balík uložený.",
       "shopPlanDeleted": "🗑 Balík odstránený.",
       "shopPlanDeleteAsk": "Odstrániť {{ .Title }} ({{ .Price }} {{ .Currency }})?",
-      "shopPlanNotFound": "Tento balík už neexistuje."
+      "shopPlanNotFound": "Tento balík už neexistuje.",
+      "shopReceiptPrompt": "🧾 <b>Order #{{ .Order }} created</b>\n\nTransfer {{ .Price }} {{ .Currency }} to this card:\n💳 <code>{{ .Card }}</code>\n👤 {{ .Holder }}\n\nThen send the <b>card-to-card receipt photo</b> in this chat so the admin can approve it.",
+      "shopReceiptReceived": "📸 Receipt received.\nOrder #{{ .Order }} was sent to the admin for approval. Once approved, your subscription link and QR code arrive in this chat.",
+      "shopDelivery": "🎉 <b>Order #{{ .Order }} approved</b>\n\n🔗 Subscription link:\n<code>{{ .URL }}</code>\n\n📷 Scan the QR code above in your app (v2rayNG, Streisand, …) or copy the link to add the config.",
+      "shopStatusAwaitingReceipt": "🧾 awaiting receipt"
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",

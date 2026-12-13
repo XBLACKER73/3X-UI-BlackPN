@@ -130,7 +130,10 @@ func (t *Tgbot) SubmitAddClient(draft *clientDraft) (bool, error) {
 	})
 }
 
-// buildSubscriptionURLs builds the HTML sub page URL and JSON subscription URL for a client email
+// buildSubscriptionURLs builds the HTML sub page URL and JSON subscription URL
+// for a client email. It defers every decision to the panel's own subscription
+// settings, the way the panel's Client Information page builds the link, so the
+// bot can never hand out a URL the panel would not show.
 func (t *Tgbot) buildSubscriptionURLs(email string) (string, string, error) {
 	// Resolve subId from client email
 	traffic, client, err := t.inboundService.GetClientByEmail(email)
@@ -139,90 +142,53 @@ func (t *Tgbot) buildSubscriptionURLs(email string) (string, string, error) {
 		return "", "", errors.New("client not found")
 	}
 
-	// Gather settings to construct absolute URLs
-	subURI, _ := t.settingService.GetSubURI()
-	subJsonURI, _ := t.settingService.GetSubJsonURI()
-	subDomain, _ := t.settingService.GetSubDomain()
-	subPort, _ := t.settingService.GetSubPort()
-	subPath, _ := t.settingService.GetSubPath()
-	subJsonPath, _ := t.settingService.GetSubJsonPath()
-	subJsonEnable, _ := t.settingService.GetSubJsonEnable()
-	subKeyFile, _ := t.settingService.GetSubKeyFile()
-	subCertFile, _ := t.settingService.GetSubCertFile()
-
-	tls := (subKeyFile != "" && subCertFile != "")
-	scheme := "http"
-	if tls {
-		scheme = "https"
+	links, err := t.settingService.GetPanelSubscriptionLinks(t.subscriptionHost())
+	if err != nil {
+		return "", "", err
 	}
 
-	// Fallbacks
-	if subDomain == "" {
-		// try panel domain, otherwise OS hostname
-		if d, err := t.settingService.GetWebDomain(); err == nil && d != "" {
-			subDomain = d
-		} else if hostname != "" {
-			subDomain = hostname
-		} else {
-			subDomain = "localhost"
+	// A client stored without a subId has no subscription to open. The bare
+	// base is still returned so the caller can name the host for its own links.
+	subID := strings.TrimSpace(client.SubID)
+	if subID == "" {
+		if links.URI != "" {
+			return links.URI, "", nil
 		}
+		return t.settingService.BuildSubURIBase(t.subscriptionHost()), "", nil
+	}
+	// Sub disabled and no URI configured means the panel shows no link either.
+	if links.URI == "" {
+		return "", "", nil
 	}
 
-	host := subDomain
-	if (subPort == 443 && tls) || (subPort == 80 && !tls) {
-		// standard ports: no port in host
-	} else {
-		host = fmt.Sprintf("%s:%d", subDomain, subPort)
+	// The panel's Client Information page concatenates subURI + subId (see
+	// CommandPalette), so the bot does the same instead of re-deriving paths.
+	subURL := links.URI + subID
+	subJSONURL := ""
+	if links.JSONEnable && links.JSONURI != "" {
+		subJSONURL = links.JSONURI + subID
 	}
+	return subURL, subJSONURL, nil
+}
 
-	// Ensure paths
-	if !strings.HasPrefix(subPath, "/") {
-		subPath = "/" + subPath
+// subscriptionHost is the host the panel would derive from a request: the
+// configured web domain, or the machine name when none is set.
+func (t *Tgbot) subscriptionHost() string {
+	if d, err := t.settingService.GetWebDomain(); err == nil && d != "" {
+		return d
 	}
-	if !strings.HasSuffix(subPath, "/") {
-		subPath = subPath + "/"
-	}
-	if !strings.HasPrefix(subJsonPath, "/") {
-		subJsonPath = "/" + subJsonPath
-	}
-	if !strings.HasSuffix(subJsonPath, "/") {
-		subJsonPath = subJsonPath + "/"
-	}
-
-	var subURL string
-	var subJsonURL string
-
-	// If pre-configured URIs are available, use them directly
-	if subURI != "" {
-		if !strings.HasSuffix(subURI, "/") {
-			subURI = subURI + "/"
-		}
-		subURL = fmt.Sprintf("%s%s", subURI, client.SubID)
-	} else {
-		subURL = fmt.Sprintf("%s://%s%s%s", scheme, host, subPath, client.SubID)
-	}
-
-	if subJsonURI != "" {
-		if !strings.HasSuffix(subJsonURI, "/") {
-			subJsonURI = subJsonURI + "/"
-		}
-		subJsonURL = fmt.Sprintf("%s%s", subJsonURI, client.SubID)
-	} else {
-		subJsonURL = fmt.Sprintf("%s://%s%s%s", scheme, host, subJsonPath, client.SubID)
-	}
-
-	if !subJsonEnable {
-		subJsonURL = ""
-	}
-	return subURL, subJsonURL, nil
+	return hostname
 }
 
 // clientSubLinks builds the subscription's links in-process for the host subURL
 // names; fetching subURL instead fails whenever that host does not resolve here.
 func (t *Tgbot) clientSubLinks(email, subURL string) ([]string, error) {
-	u, err := url.Parse(subURL)
-	if err != nil {
-		return nil, err
+	host := ""
+	if u, err := url.Parse(subURL); err == nil {
+		host = u.Hostname()
+	}
+	if host == "" {
+		host = t.subscriptionHost()
 	}
 	_, client, err := t.inboundService.GetClientByEmail(email)
 	if err != nil || client == nil {
@@ -231,9 +197,9 @@ func (t *Tgbot) clientSubLinks(email, subURL string) ([]string, error) {
 	// A client stored without a subId has no subscription to look up; build
 	// its own links by email, as the panel's client page does.
 	if strings.TrimSpace(client.SubID) == "" {
-		return t.inboundService.GetAllClientLinks(u.Hostname(), email)
+		return t.inboundService.GetAllClientLinks(host, email)
 	}
-	return t.inboundService.GetSubLinks(u.Hostname(), client.SubID)
+	return t.inboundService.GetSubLinks(host, client.SubID)
 }
 
 // clientInfoMsg formats client information message based on traffic and flags.

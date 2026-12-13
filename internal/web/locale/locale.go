@@ -133,14 +133,11 @@ func I18nForLang(lang string, key string, params ...string) string {
 	return msg
 }
 
-// initTGBotLocalizer initializes the bot localizer with the configured language.
-func initTGBotLocalizer(settingService SettingService) error {
-	botLang, err := settingService.GetTgLang()
-	if err != nil {
-		return err
-	}
-
-	localizerBot.Store(i18n.NewLocalizer(i18nBundle.Load(), botLang))
+// initTGBotLocalizer initializes the bot localizer. The bot ships Persian-only:
+// its language is fixed here, independently of the panel's own language setting,
+// so the panel keeps whatever language its operator picked.
+func initTGBotLocalizer(_ SettingService) error {
+	localizerBot.Store(i18n.NewLocalizer(i18nBundle.Load(), "fa-IR"))
 	return nil
 }
 

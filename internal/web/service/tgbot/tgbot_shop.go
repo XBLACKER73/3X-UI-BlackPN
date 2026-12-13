@@ -32,6 +32,7 @@ const (
 	shopCallbackApprove = "shopord_approve"
 	shopCallbackReject  = "shopord_reject"
 	shopCallbackPick    = "shopcfg_pick"
+	shopCallbackCancel  = "shop_cancel"
 
 	shopCallbackPlanAdd     = "shopcfg_plan_add"
 	shopCallbackPlanEdit    = "shopcfg_plan_edit"
@@ -100,6 +101,8 @@ func (t *Tgbot) shopPlan(planID string) (*service.ShopConfig, service.ShopPlan, 
 
 func (t *Tgbot) shopStatusLabel(status string) string {
 	switch status {
+	case model.ShopOrderAwaitingReceipt:
+		return t.I18nBot("tgbot.messages.shopStatusAwaitingReceipt")
 	case model.ShopOrderApproved:
 		return t.I18nBot("tgbot.messages.shopStatusApproved")
 	case model.ShopOrderRejected:
@@ -180,7 +183,8 @@ func (t *Tgbot) screenShopConfirm(chatID int64, planID string) {
 	t.renderScreen(chatID, t.newScreen("shop", body, rows...))
 }
 
-// shopBuy records the order and asks the admins to confirm the payment.
+// shopBuy records the order and asks the buyer for the payment receipt. The
+// order stays invisible to admins until that photo arrives.
 func (t *Tgbot) shopBuy(chatID, userID int64, planID, callbackID string) {
 	cfg, plan, ok := t.shopPlan(planID)
 	if !ok || !shopReady(cfg) {
@@ -189,6 +193,13 @@ func (t *Tgbot) shopBuy(chatID, userID int64, planID, callbackID string) {
 	}
 	order, err := t.shopService.CreateOrder(userID, plan, cfg.InboundIds)
 	if errors.Is(err, service.ErrShopOrderPending) {
+		// A buyer who already has an order waiting on their photo can resume it
+		// instead of being told the order exists and left without a next step.
+		if open, openErr := t.shopService.OpenOrder(userID); openErr == nil && open.Status == model.ShopOrderAwaitingReceipt {
+			t.sendShopReceiptPrompt(chatID, open)
+			t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.successfulOperation"))
+			return
+		}
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopOrderExists"))
 		return
 	}
@@ -197,14 +208,77 @@ func (t *Tgbot) shopBuy(chatID, userID int64, planID, callbackID string) {
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
 		return
 	}
-	t.notifyAdminsShopOrder(order)
+	t.sendShopReceiptPrompt(chatID, order)
 	t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.successfulOperation"))
-	t.renderScreen(chatID, t.newScreen("shop",
-		t.I18nBot("tgbot.messages.shopOrderCreated", "Order=="+strconv.Itoa(order.Id)),
-		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders))))
 }
 
-// notifyAdminsShopOrder posts the order with its approve and reject buttons.
+// sendShopReceiptPrompt shows the amount and card again and asks the buyer to
+// send the card-to-card receipt photo in this chat.
+func (t *Tgbot) sendShopReceiptPrompt(chatID int64, order *model.ShopOrder) {
+	cfg, err := t.shopService.GetConfig()
+	if err != nil {
+		t.sendNotice(chatID, t.I18nBot("tgbot.answers.errorOperation"))
+		return
+	}
+	body := t.I18nBot("tgbot.messages.shopReceiptPrompt",
+		"Order=="+strconv.Itoa(order.Id),
+		"Price=="+formatShopPrice(order.Price),
+		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"),
+		"Card=="+html.EscapeString(cfg.CardNumber),
+		"Holder=="+html.EscapeString(cfg.CardHolder))
+	t.renderScreen(chatID, t.newScreen("shop", body,
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.cancel", shopCallbackCancel)),
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop))))
+}
+
+// cancelShopOrder withdraws an order that is still waiting for its receipt, so a
+// buyer who changes their mind is not stuck with an open order.
+func (t *Tgbot) cancelShopOrder(chatID, userID int64, callbackID string) {
+	order, err := t.shopService.OpenOrder(userID)
+	if err != nil || order == nil || order.Status != model.ShopOrderAwaitingReceipt {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+		t.screenShop(chatID)
+		return
+	}
+	canceled, err := t.shopService.CancelAwaitingOrder(order.Id)
+	if err != nil || !canceled {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+		t.screenShop(chatID)
+		return
+	}
+	t.sendCallbackAnswerTgBot(callbackID,
+		t.I18nBot("tgbot.messages.shopOrderRejectedUser", "Order=="+strconv.Itoa(order.Id)))
+	t.screenShop(chatID)
+}
+
+// handleShopReceipt stores a buyer's payment photo and hands the order to the
+// admins for approval. It reports false when the message is not such a photo.
+func (t *Tgbot) handleShopReceipt(message *telego.Message, actor chatUser) bool {
+	if len(message.Photo) == 0 || message.From == nil || checkAdmin(message.From.ID) {
+		return false
+	}
+	order, err := t.shopService.OpenOrder(actor.userID)
+	if err != nil || order == nil || order.Status != model.ShopOrderAwaitingReceipt {
+		return false
+	}
+	// Telegram orders sizes smallest to largest; the last is the best copy.
+	fileID := message.Photo[len(message.Photo)-1].FileID
+	updated, err := t.shopService.AttachReceipt(order.Id, fileID)
+	if err != nil {
+		logger.Warning("tgbot: cannot attach a shop receipt:", err)
+		t.sendNoticeNoKeyboard(message.Chat.ID, t.I18nBot("tgbot.answers.errorOperation"))
+		return true
+	}
+	t.deleteIncoming(message)
+	t.notifyAdminsShopOrder(updated)
+	body := t.I18nBot("tgbot.messages.shopReceiptReceived", "Order=="+strconv.Itoa(updated.Id))
+	t.renderScreen(message.Chat.ID, t.newScreen("shop", body,
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders))))
+	return true
+}
+
+// notifyAdminsShopOrder posts the order to the admins with its approve and
+// reject buttons; the buyer's receipt photo rides along as the message media.
 func (t *Tgbot) notifyAdminsShopOrder(order *model.ShopOrder) {
 	id := strconv.Itoa(order.Id)
 	markup := tu.InlineKeyboard(tu.InlineKeyboardRow(
@@ -221,6 +295,10 @@ func (t *Tgbot) notifyAdminsShopOrder(order *model.ShopOrder) {
 		"Days=="+strconv.Itoa(order.Days),
 		"Price=="+formatShopPrice(order.Price),
 		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"))
+	if order.ReceiptFileID != "" {
+		t.SendPhotoToTgbotAdmins(order.ReceiptFileID, body, markup)
+		return
+	}
 	t.SendMsgToTgbotAdmins(body, markup)
 }
 
@@ -294,7 +372,9 @@ func NotifyShopOrderRejected(order *model.ShopOrder) {
 		"Order=="+strconv.Itoa(order.Id)))
 }
 
-// deliverShopOrder sends the buyer the subscription and its links.
+// deliverShopOrder sends the buyer one compact message: the sub link and its QR
+// code. A buyer sees the same delivery whether an admin approved in the bot or
+// in the panel.
 func (t *Tgbot) deliverShopOrder(order *model.ShopOrder) {
 	subURL, _, err := t.buildSubscriptionURLs(order.Email)
 	if err != nil || subURL == "" {
@@ -302,17 +382,16 @@ func (t *Tgbot) deliverShopOrder(order *model.ShopOrder) {
 			"Order=="+strconv.Itoa(order.Id), "Email=="+order.Email, "URL=="+t.I18nBot("tgbot.noValue")))
 		return
 	}
-	t.SendMsgToTgbot(order.TgUserID, t.I18nBot("tgbot.messages.shopOrderApprovedUser",
-		"Order=="+strconv.Itoa(order.Id), "Email=="+order.Email, "URL=="+subURL))
-	links, err := t.clientSubLinks(order.Email, subURL)
-	if err != nil || len(links) == 0 {
-		return
+	caption := t.I18nBot("tgbot.messages.shopDelivery",
+		"Order=="+strconv.Itoa(order.Id),
+		"URL=="+subURL)
+	if picture := qrSheetPicture([]subscriptionQRCode{{content: subURL, kind: "sub"}}); picture != nil {
+		if t.SendPhotoFileToTgbot(order.TgUserID, *picture, caption) != 0 {
+			return
+		}
 	}
-	var body strings.Builder
-	for _, link := range links {
-		body.WriteString("<code>" + html.EscapeString(link) + "</code>\r\n")
-	}
-	t.SendMsgToTgbot(order.TgUserID, body.String())
+	// The QR could not be drawn or uploaded: the link alone still delivers.
+	t.SendMsgToTgbot(order.TgUserID, caption)
 }
 
 // screenMyOrders is the buyer's own order history.

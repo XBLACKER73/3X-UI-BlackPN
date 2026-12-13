@@ -148,6 +148,44 @@ func (t *Tgbot) SendMsgToTgbotAdmins(msg string, replyMarkup ...telego.ReplyMark
 	}
 }
 
+// SendPhotoToTgbot sends a photo (a file_id) with an HTML caption and an
+// optional keyboard, routing it to the chat's configured forum topic.
+func (t *Tgbot) SendPhotoToTgbot(chatId int64, photo string, caption string, replyMarkup ...telego.ReplyMarkup) int {
+	return t.SendPhotoFileToTgbot(chatId, tu.FileFromID(photo), caption, replyMarkup...)
+}
+
+// SendPhotoFileToTgbot uploads a freshly built picture with an HTML caption and
+// an optional keyboard, routing it to the chat's configured forum topic.
+func (t *Tgbot) SendPhotoFileToTgbot(chatId int64, photo telego.InputFile, caption string, replyMarkup ...telego.ReplyMarkup) int {
+	b := liveBot()
+	if b == nil {
+		return 0
+	}
+	params := telego.SendPhotoParams{
+		ChatID:          tu.ID(chatId),
+		MessageThreadID: adminTopic(chatId),
+		Photo:           photo,
+		Caption:         caption,
+		ParseMode:       "HTML",
+	}
+	if len(replyMarkup) > 0 {
+		params.ReplyMarkup = replyMarkup[0]
+	}
+	sent, err := b.SendPhoto(context.Background(), &params)
+	if err != nil {
+		logger.Warning("Failed to send a photo:", err)
+		return 0
+	}
+	return sent.MessageID
+}
+
+// SendPhotoToTgbotAdmins sends one photo message to every admin chat.
+func (t *Tgbot) SendPhotoToTgbotAdmins(photo, caption string, replyMarkup ...telego.ReplyMarkup) {
+	for _, adminId := range adminSnapshot() {
+		t.SendPhotoToTgbot(adminId, photo, caption, replyMarkup...)
+	}
+}
+
 // sendCallbackAnswerTgBot answers a callback query with a message.
 func (t *Tgbot) sendCallbackAnswerTgBot(id string, message string) {
 	// Callback answers are plain text, so the HTML entities I18nBot adds are undone.

@@ -17,11 +17,13 @@ type ShopConfig struct {
 
 func (ShopConfig) TableName() string { return "shop_configs" }
 
-// Shop order statuses. A pending order is the only one an admin can act on.
+// Shop order statuses. A new order waits for the buyer's payment receipt before
+// it becomes pending, and a pending order is the only one an admin can act on.
 const (
-	ShopOrderPending  = "pending"
-	ShopOrderApproved = "approved"
-	ShopOrderRejected = "rejected"
+	ShopOrderAwaitingReceipt = "awaiting_receipt"
+	ShopOrderPending         = "pending"
+	ShopOrderApproved        = "approved"
+	ShopOrderRejected        = "rejected"
 )
 
 // ShopOrder is one customer's purchase; an admin claims it before delivery.
@@ -38,9 +40,12 @@ type ShopOrder struct {
 	InboundIds string `json:"inboundIds" gorm:"column:inbound_ids;type:text"`
 	Status     string `json:"status" gorm:"index;default:pending"`
 	// Email is the delivered client's email, empty until an admin approves.
-	Email     string `json:"email"`
-	CreatedAt int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
-	UpdatedAt int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+	Email string `json:"email"`
+	// ReceiptFileID is the Telegram file id of the buyer's payment photo; it is
+	// set when the order leaves awaiting_receipt for pending.
+	ReceiptFileID string `json:"receiptFileId" gorm:"column:receipt_file_id"`
+	CreatedAt     int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt     int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
 }
 
 func (ShopOrder) TableName() string { return "shop_orders" }

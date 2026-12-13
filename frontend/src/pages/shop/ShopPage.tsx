@@ -110,6 +110,7 @@ function formatPrice(value: number): string {
 }
 
 const statusMeta: Record<string, { key: string; color: string }> = {
+  awaiting_receipt: { key: 'pages.shop.statusAwaitingReceipt', color: 'blue' },
   pending: { key: 'pages.shop.statusPending', color: 'gold' },
   approved: { key: 'pages.shop.statusApproved', color: 'green' },
   rejected: { key: 'pages.shop.statusRejected', color: 'red' },
@@ -154,9 +155,9 @@ export default function ShopPage() {
   const [planSaving, setPlanSaving] = useState(false);
   const [busyPlanId, setBusyPlanId] = useState<string | null>(null);
   const [busyOrderId, setBusyOrderId] = useState<number | null>(null);
-  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>(
-    'all',
-  );
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'awaiting_receipt' | 'pending' | 'approved' | 'rejected'
+  >('all');
 
   const settingErrors = useMemo(() => {
     const errors: Record<string, string> = {};
@@ -872,6 +873,10 @@ export default function ShopPage() {
                             onChange={(value) => setStatusFilter(value as typeof statusFilter)}
                             options={[
                               { value: 'all', label: t('all') },
+                              {
+                                value: 'awaiting_receipt',
+                                label: t('pages.shop.statusAwaitingReceipt'),
+                              },
                               { value: 'pending', label: t('pages.shop.statusPending') },
                               { value: 'approved', label: t('pages.shop.statusApproved') },
                               { value: 'rejected', label: t('pages.shop.statusRejected') },
