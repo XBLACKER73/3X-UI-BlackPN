@@ -481,7 +481,7 @@ func (t *Tgbot) screenShopPlans(chatID int64) {
 		}
 		rows = append(rows, tu.InlineKeyboardRow(
 			tu.InlineKeyboardButton("✏️ "+t.I18nBot("tgbot.buttons.shopPlanEdit")+" · "+plan.Title()).
-				WithCallbackData(shopCallbackPlanEdit + " " + plan.Id),
+				WithCallbackData(shopCallbackPlanEdit+" "+plan.Id),
 			t.btn(toggleKey, shopCallbackPlanToggle+" "+plan.Id),
 			t.btn("tgbot.buttons.shopPlanDelete", shopCallbackPlanDelete+" "+plan.Id),
 		))
