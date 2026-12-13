@@ -171,9 +171,17 @@ func (t *Tgbot) buildSubscriptionURLs(email string) (string, string, error) {
 	return subURL, subJSONURL, nil
 }
 
-// subscriptionHost is the host the panel would derive from a request: the
-// configured web domain, or the machine name when none is set.
+// subscriptionHost is the host the panel itself would use, in the panel's own
+// order: an explicit subscription domain, then the host the panel was last
+// opened on (so the bot and the panel's QR/copy button hand out the same link),
+// and only then the panel's web domain or the machine name.
 func (t *Tgbot) subscriptionHost() string {
+	if d, err := t.settingService.GetSubDomain(); err == nil && d != "" {
+		return d
+	}
+	if h := service.LastPanelHost(); h != "" {
+		return h
+	}
 	if d, err := t.settingService.GetWebDomain(); err == nil && d != "" {
 		return d
 	}

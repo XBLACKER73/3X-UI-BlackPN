@@ -2257,6 +2257,10 @@ func (s *SettingService) GetPanelSubscriptionLinks(host string) (PanelSubscripti
 }
 
 func (s *SettingService) GetDefaultSettings(host string) (any, error) {
+	// This host is the one the panel's own client QR/copy link is built from, so
+	// it is also the host the Telegram bot replays for the same link.
+	RecordPanelHost(host)
+
 	type settingFunc func() (any, error)
 	settings := map[string]settingFunc{
 		"expireDiff":       func() (any, error) { return s.GetExpireDiff() },

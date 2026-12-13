@@ -251,6 +251,7 @@ func (a *GroupController) clientPage(c *gin.Context) {
 }
 
 func (a *GroupController) exportSubLinks(c *gin.Context) {
+	service.RecordPanelHost(c.Request.Host)
 	links, err := a.settingService.GetPanelSubscriptionLinks(c.Request.Host)
 	if err != nil {
 		c.String(http.StatusInternalServerError, "%s", I18nWeb(c, "somethingWentWrong"))

@@ -10,6 +10,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/database/dbtest"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/locale"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 
 	"github.com/nicksnyder/go-i18n/v2/i18n"
@@ -71,6 +72,62 @@ func TestBuildSubscriptionURLsFollowsPanelSubURI(t *testing.T) {
 	}
 	if jsonURL != "" {
 		t.Fatalf("jsonURL = %q, want empty while JSON subscriptions are off", jsonURL)
+	}
+}
+
+// Without a configured subURI the panel derives the link from the host its page
+// was opened on. The bot has no request, so it must reuse that same host —
+// otherwise it hands out http://<machine-name>:<port>/..., which no buyer can
+// open, while the panel's own QR/copy button shows the right address.
+func TestBuildSubscriptionURLsUsesTheHostThePanelWasOpenedOn(t *testing.T) {
+	dbtest.InitDB(t, filepath.Join(t.TempDir(), "x-ui.db"))
+	seedShopClient(t, "hosted@example.test", "sub-host")
+	// subURI and subDomain stay empty, exactly like a panel that is reachable by
+	// its own address; only the sub server port and path are set.
+	seedShopSettings(t, map[string]string{"subEnable": "true", "subPath": "/qndrg679j910vgow/", "subPort": "2096"})
+	service.RecordPanelHost("203.0.113.9:2053")
+
+	subURL, _, err := (&Tgbot{}).buildSubscriptionURLs("hosted@example.test")
+	if err != nil {
+		t.Fatalf("build subscription URLs: %v", err)
+	}
+	if want := "http://203.0.113.9:2096/qndrg679j910vgow/sub-host"; subURL != want {
+		t.Fatalf("subURL = %q, want %q", subURL, want)
+	}
+}
+
+// A loopback visit must never replace the host the buyers actually use.
+func TestBuildSubscriptionURLsIgnoresALocalPanelVisit(t *testing.T) {
+	dbtest.InitDB(t, filepath.Join(t.TempDir(), "x-ui.db"))
+	seedShopClient(t, "local@example.test", "sub-local")
+	seedShopSettings(t, map[string]string{"subEnable": "true", "subPath": "/sub/", "subPort": "2096"})
+	service.RecordPanelHost("panel.example.com:2053")
+	service.RecordPanelHost("127.0.0.1:2053")
+
+	subURL, _, err := (&Tgbot{}).buildSubscriptionURLs("local@example.test")
+	if err != nil {
+		t.Fatalf("build subscription URLs: %v", err)
+	}
+	if want := "http://panel.example.com:2096/sub/sub-local"; subURL != want {
+		t.Fatalf("subURL = %q, want %q", subURL, want)
+	}
+}
+
+func seedShopSettings(t *testing.T, values map[string]string) {
+	t.Helper()
+	db := database.GetDB()
+	for key, value := range values {
+		// The panel seeds a random subPath on a fresh database, so the test's own
+		// value has to replace that row rather than sit beside it.
+		res := db.Exec("UPDATE settings SET value = ? WHERE key = ?", value, key)
+		if res.Error != nil {
+			t.Fatalf("seed setting %s: %v", key, res.Error)
+		}
+		if res.RowsAffected == 0 {
+			if err := db.Exec("INSERT INTO settings (key, value) VALUES (?, ?)", key, value).Error; err != nil {
+				t.Fatalf("seed setting %s: %v", key, err)
+			}
+		}
 	}
 }
 
