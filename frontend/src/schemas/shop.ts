@@ -14,10 +14,22 @@ export const ShopPlanSchema = z.object({
     .int('pages.shop.errDays')
     .min(1, 'pages.shop.errDays')
     .max(3650, 'pages.shop.errDays'),
-  price: z.number().int('pages.shop.errPrice').min(0, 'pages.shop.errPrice'),
+  price: z
+    .number()
+    .int('pages.shop.errPrice')
+    .min(0, 'pages.shop.errPrice')
+    .max(Number.MAX_SAFE_INTEGER, 'pages.shop.errPrice'),
 });
 
 export type ShopPlan = z.infer<typeof ShopPlanSchema>;
+
+// Existing settings may contain numbers outside the current input limits. Keep
+// them readable so the administrator can correct them before the next save.
+const ShopPlanReadSchema = ShopPlanSchema.extend({
+  trafficGb: z.number(),
+  days: z.number(),
+  price: z.number(),
+});
 
 // The shop settings the bot reads, with the plans decoded.
 export const ShopConfigSchema = z.object({
@@ -25,14 +37,16 @@ export const ShopConfigSchema = z.object({
   cardNumber: z.string(),
   cardHolder: z.string(),
   inboundIds: z.array(z.number().int()),
-  plans: z.array(ShopPlanSchema),
+  plans: z.array(ShopPlanReadSchema),
 });
 
 export type ShopConfig = z.infer<typeof ShopConfigSchema>;
 
 // Saving an enabled shop needs a card, a sale inbound and one plan; a disabled
 // shop may stay empty. Every message is a translation key the page resolves.
-export const ShopConfigInputSchema = ShopConfigSchema.superRefine((cfg, ctx) => {
+export const ShopConfigInputSchema = ShopConfigSchema.extend({
+  plans: z.array(ShopPlanSchema),
+}).superRefine((cfg, ctx) => {
   if (!cfg.enable) {
     return;
   }
@@ -59,6 +73,8 @@ export const ShopOrderSchema = z.object({
   trafficGb: z.number().optional(),
   days: z.number().optional(),
   price: z.number(),
+  cardNumber: z.string().optional(),
+  cardHolder: z.string().optional(),
   email: z.string().optional(),
   status: z.string(),
   createdAt: z.number().optional(),

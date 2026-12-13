@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
@@ -77,6 +78,9 @@ func (a *ShopController) approve(c *gin.Context) {
 	}
 	order, err := a.shopService.ApproveOrder(id)
 	if err != nil {
+		if errors.Is(err, service.ErrShopNodePending) {
+			err = errors.New(I18nWeb(c, "pages.shop.nodePending"))
+		}
 		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.approve"), err)
 		return
 	}

@@ -24,6 +24,95 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/testpg"
 )
 
+func TestMigrateData_PreservesShopPaymentQuotes(t *testing.T) {
+	dsn := os.Getenv("XUI_TEST_PG_DSN")
+	if dsn == "" {
+		t.Skip("set XUI_TEST_PG_DSN to a disposable Postgres database")
+	}
+	srcPath := t.TempDir() + "/x-ui.db"
+	src, err := gorm.Open(sqlite.Open(srcPath), &gorm.Config{Logger: logger.Discard})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range allModels() {
+		if err := src.AutoMigrate(m); err != nil {
+			t.Fatalf("migrate source %T: %v", m, err)
+		}
+	}
+	quote := model.ShopQuote{
+		Token: "fixture-quote", TgUserID: 7070, PlanId: "fixture", TrafficGB: 30,
+		Days: 30, Price: 120000, CardNumber: "1111", CardHolder: "Fixture", InboundIds: "[1,2]",
+	}
+	if err := src.Create(&quote).Error; err != nil {
+		t.Fatal(err)
+	}
+	closeGorm(src)
+	if err := MigrateData(srcPath, dsn); err != nil {
+		t.Fatalf("migrate SQLite to PostgreSQL: %v", err)
+	}
+	dst, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Discard})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeGorm(dst)
+	var got model.ShopQuote
+	if err := dst.Where("token = ?", quote.Token).First(&got).Error; err != nil {
+		t.Fatalf("payment quote was not copied: %v", err)
+	}
+	if got.TgUserID != quote.TgUserID || got.Price != quote.Price || got.TrafficGB != quote.TrafficGB ||
+		got.CardNumber != quote.CardNumber || got.CardHolder != quote.CardHolder || got.InboundIds != quote.InboundIds || got.Used {
+		t.Fatalf("payment quote changed during migration: %#v", got)
+	}
+}
+
+func TestMigrateData_PreQuoteSourceStillMigrates(t *testing.T) {
+	dsn := os.Getenv("XUI_TEST_PG_DSN")
+	if dsn == "" {
+		t.Skip("set XUI_TEST_PG_DSN to a disposable Postgres database")
+	}
+	srcPath := t.TempDir() + "/x-ui.db"
+	src, err := gorm.Open(sqlite.Open(srcPath), &gorm.Config{Logger: logger.Discard})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range allModels() {
+		switch m.(type) {
+		case *model.ShopQuote, *model.ShopOrder:
+			continue
+		}
+		if err := src.AutoMigrate(m); err != nil {
+			t.Fatalf("migrate source %T: %v", m, err)
+		}
+	}
+	if err := src.Exec(`CREATE TABLE shop_orders (
+		id INTEGER PRIMARY KEY, tg_user_id INTEGER, plan_id TEXT, plan_title TEXT, traffic_gb INTEGER,
+		days INTEGER, price INTEGER, inbound_id INTEGER, inbound_ids TEXT, status TEXT, email TEXT,
+		created_at INTEGER, updated_at INTEGER)`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := src.Exec(`INSERT INTO shop_orders (id, tg_user_id, plan_id, status, email)
+		VALUES (1, 7070, 'old', 'approved', 'buyer')`).Error; err != nil {
+		t.Fatal(err)
+	}
+	closeGorm(src)
+	if err := MigrateData(srcPath, dsn); err != nil {
+		t.Fatalf("migrate pre-quote SQLite: %v", err)
+	}
+	dst, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Discard})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeGorm(dst)
+	var got model.ShopOrder
+	if err := dst.First(&got, 1).Error; err != nil || got.Email != "buyer" {
+		t.Fatalf("old order after migration = %#v, %v", got, err)
+	}
+	var count int64
+	if err := dst.Model(&model.ShopQuote{}).Count(&count).Error; err != nil || count != 0 {
+		t.Fatalf("new quote table rows = %d, %v; want empty", count, err)
+	}
+}
+
 func TestMigrateData_CompositeKeyTableLargerThanBatch(t *testing.T) {
 	dsn := os.Getenv("XUI_TEST_PG_DSN")
 	if dsn == "" {

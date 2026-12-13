@@ -100,6 +100,7 @@ func allModels() []any {
 		&model.TuicTrafficReceipt{},
 		&model.ShopConfig{},
 		&model.ShopOrder{},
+		&model.ShopQuote{},
 		&model.XrayTrafficReceipt{},
 		&model.ClientTrafficWindow{},
 		&model.ClientChangeLog{},
@@ -177,6 +178,21 @@ func migrateClientInboundIncarnationColumn() error {
 	return migrator.AddColumn(&model.ClientInbound{}, "Incarnation")
 }
 
+func migrateShopDeliveryColumns() error {
+	migrator := db.Migrator()
+	if !migrator.HasTable(&model.ShopOrder{}) {
+		return nil
+	}
+	for _, field := range []string{"DeliveryEmail", "DeliverySubID", "DeliveryExpiry", "CardNumber", "CardHolder"} {
+		if !migrator.HasColumn(&model.ShopOrder{}, field) {
+			if err := migrator.AddColumn(&model.ShopOrder{}, field); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func initModels() error {
 	if err := dropSQLiteClientInboundOwnerGuard(); err != nil {
 		return err
@@ -185,6 +201,9 @@ func initModels() error {
 		return err
 	}
 	if err := migrateClientKeepAliveRangeColumn(); err != nil {
+		return err
+	}
+	if err := migrateShopDeliveryColumns(); err != nil {
 		return err
 	}
 	if err := migrateClientTrafficLastSubFetchColumn(); err != nil {
@@ -218,6 +237,10 @@ func initModels() error {
 			log.Printf("Error auto migrating model: %v", err)
 			return err
 		}
+	}
+	if err := db.Model(&model.ShopOrder{}).Where("status = ?", model.ShopOrderProcessing).
+		Update("status", model.ShopOrderPending).Error; err != nil {
+		return err
 	}
 	if err := dropLegacyInboundPortUnique(); err != nil {
 		return err

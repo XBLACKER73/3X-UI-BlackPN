@@ -82,22 +82,24 @@ async function fetchOrders(): Promise<ShopOrder[]> {
   });
 }
 
-// The bot names a plan by its id, so a saved id must survive an edit; a new
-// plan gets one built from its category, traffic and days.
-function planStableId(plan: ShopPlan, index: number): string {
-  if (plan.id && plan.id.trim() !== '') {
-    return plan.id.trim();
-  }
-  const slug = (plan.category ?? '')
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-  const base = `${slug ? `${slug}-` : ''}${plan.trafficGb}gb-${plan.days}d`;
-  return `${base}-${index}`;
+function plansWithUniqueIds(plans: ShopPlan[]): ShopPlan[] {
+  const reserved = new Set(plans.flatMap((plan) => (plan.id?.trim() ? [plan.id.trim()] : [])));
+  const used = new Set<string>();
+  return plans.map((plan) => {
+    let id = plan.id?.trim() ?? '';
+    if (!id || used.has(id)) {
+      do {
+        const bytes = crypto.getRandomValues(new Uint8Array(16));
+        id = `p-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+      } while (reserved.has(id) || used.has(id));
+    }
+    used.add(id);
+    return { ...plan, category: (plan.category ?? '').trim(), id };
+  });
 }
 
 function statusColor(status: string): string {
+  if (status === 'processing') return 'blue';
   if (status === 'approved') return 'green';
   if (status === 'rejected') return 'red';
   return 'gold';
@@ -207,11 +209,7 @@ export default function ShopPage() {
         ...validation.data,
         cardNumber: validation.data.cardNumber.trim(),
         cardHolder: validation.data.cardHolder.trim(),
-        plans: validation.data.plans.map((plan, index) => ({
-          ...plan,
-          category: (plan.category ?? '').trim(),
-          id: planStableId(plan, index),
-        })),
+        plans: plansWithUniqueIds(validation.data.plans),
       };
       const msg = await HttpUtil.post('/panel/api/shop/config', payload, {
         silent: true,
@@ -222,6 +220,7 @@ export default function ShopPage() {
         return;
       }
       messageApi.success(msg.msg || t('pages.shop.toasts.save'));
+      queryClient.setQueryData(shopKeys.config, payload);
       setDraft(null);
       await queryClient.invalidateQueries({ queryKey: shopKeys.config });
     } catch (error) {
@@ -262,6 +261,7 @@ export default function ShopPage() {
         render: (_value, _record, index) => (
           <Input
             aria-label={t('pages.shop.planCategory')}
+            disabled={saving}
             value={config.plans[index]?.category ?? ''}
             onChange={(event) => updatePlan(index, { category: event.target.value })}
           />
@@ -276,6 +276,7 @@ export default function ShopPage() {
           return (
             <InputNumber
               aria-label={t('pages.shop.planTraffic')}
+              disabled={saving}
               aria-invalid={Boolean(help)}
               title={help}
               status={help ? 'error' : undefined}
@@ -298,6 +299,7 @@ export default function ShopPage() {
           return (
             <InputNumber
               aria-label={t('pages.shop.planDays')}
+              disabled={saving}
               aria-invalid={Boolean(help)}
               title={help}
               status={help ? 'error' : undefined}
@@ -320,6 +322,7 @@ export default function ShopPage() {
           return (
             <InputNumber
               aria-label={t('pages.shop.planPrice')}
+              disabled={saving}
               aria-invalid={Boolean(help)}
               title={help}
               status={help ? 'error' : undefined}
@@ -339,6 +342,7 @@ export default function ShopPage() {
         render: (_value, _record, index) => (
           <Button
             danger
+            disabled={saving}
             type="text"
             icon={<DeleteOutlined aria-hidden />}
             aria-label={t('pages.shop.removePlan')}
@@ -349,7 +353,7 @@ export default function ShopPage() {
         ),
       },
     ],
-    [config.plans, errors, removePlan, t, updatePlan],
+    [config.plans, errors, removePlan, saving, t, updatePlan],
   );
 
   const orderColumns = useMemo<ColumnsType<ShopOrder>>(
@@ -363,6 +367,20 @@ export default function ShopPage() {
         render: (value: string | undefined) => value || '-',
       },
       { title: t('pages.shop.orderPrice'), dataIndex: 'price', width: 130 },
+      {
+        title: t('pages.shop.cardNumber'),
+        dataIndex: 'cardNumber',
+        width: 200,
+        render: (value: string | undefined, order) =>
+          value ? (
+            <span>
+              <span dir="ltr">{value}</span>
+              {order.cardHolder ? ` · ${order.cardHolder}` : ''}
+            </span>
+          ) : (
+            '-'
+          ),
+      },
       {
         title: t('pages.shop.orderEmail'),
         dataIndex: 'email',
@@ -446,6 +464,23 @@ export default function ShopPage() {
     [errors],
   );
 
+  const planActions = (
+    <Space wrap>
+      <Button icon={<PlusOutlined aria-hidden />} onClick={addPlan} disabled={saving}>
+        {t('pages.shop.addPlan')}
+      </Button>
+      <Button
+        type="primary"
+        icon={<SaveOutlined aria-hidden />}
+        loading={saving}
+        disabled={saveDisabled}
+        onClick={() => void onSave()}
+      >
+        {t('pages.shop.save')}
+      </Button>
+    </Space>
+  );
+
   return (
     <ConfigProvider theme={antdThemeConfig}>
       {messageContextHolder}
@@ -487,6 +522,7 @@ export default function ShopPage() {
                       <Alert type="info" showIcon title={t('pages.shop.desc')} />
                       <Form
                         layout="vertical"
+                        disabled={saving}
                         style={{ marginTop: 16 }}
                         onFinish={() => void onSave()}
                       >
@@ -600,23 +636,9 @@ export default function ShopPage() {
                     <Card
                       hoverable
                       title={t('pages.shop.plans')}
-                      extra={
-                        <Space>
-                          <Button icon={<PlusOutlined aria-hidden />} onClick={addPlan}>
-                            {t('pages.shop.addPlan')}
-                          </Button>
-                          <Button
-                            type="primary"
-                            icon={<SaveOutlined aria-hidden />}
-                            loading={saving}
-                            disabled={saveDisabled}
-                            onClick={() => void onSave()}
-                          >
-                            {t('pages.shop.save')}
-                          </Button>
-                        </Space>
-                      }
+                      extra={isMobile ? undefined : planActions}
                     >
+                      {isMobile && <div style={{ marginBottom: 16 }}>{planActions}</div>}
                       <Table<ShopPlan>
                         rowKey={(_record, index) => String(index)}
                         columns={planColumns}
@@ -680,6 +702,7 @@ export default function ShopPage() {
                           dataSource={ordersQuery.data ?? []}
                           size="small"
                           pagination={{ pageSize: 10 }}
+                          scroll={{ x: 1300 }}
                           locale={{ emptyText: t('pages.shop.noOrders') }}
                         />
                       )}

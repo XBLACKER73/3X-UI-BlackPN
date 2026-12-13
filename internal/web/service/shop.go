@@ -10,8 +10,11 @@ import (
 	"sync"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 )
 
 // ShopService stores the bot shop's settings and the orders customers place.
@@ -45,8 +48,22 @@ var ErrShopOrderPending = errors.New("a shop order is already pending for this u
 // ErrShopOrderNotPending refuses to act on an order an admin already handled.
 var ErrShopOrderNotPending = errors.New("this shop order is not pending")
 
+// ErrShopOrderHasClient prevents rejecting an order with a partially created client.
+var ErrShopOrderHasClient = errors.New("this order has a partially created client; retry approval or remove the client before rejecting")
+
+// ErrShopQuoteUnavailable rejects an old, used or foreign payment button.
+var ErrShopQuoteUnavailable = errors.New("this payment button is unavailable")
+
+var (
+	ErrShopInvalidPlan   = errors.New("invalid shop plan")
+	ErrShopDuplicatePlan = errors.New("duplicate shop plan id")
+)
+
 // ErrShopNoInbound refuses delivery when no inbound is configured to sell.
 var ErrShopNoInbound = errors.New("no inbound is selected for the shop")
+
+// ErrShopNodePending keeps the order available until its nodes have synced.
+var ErrShopNodePending = errors.New("client delivery is waiting for node synchronization; retry approval after the node syncs")
 
 // shopOrderMu makes the pending check and the insert one step: two taps that
 // arrive together must not both pass the check.
@@ -59,6 +76,16 @@ func DefaultShopPlans() []ShopPlan {
 		{Id: "60gb-30d", TrafficGB: 60, Days: 30, Price: 200000},
 		{Id: "100gb-60d", TrafficGB: 100, Days: 60, Price: 350000},
 	}
+}
+
+// ValidateShopPlan applies the panel's limits to every source of shop plans.
+func ValidateShopPlan(plan ShopPlan) error {
+	if strings.TrimSpace(plan.Id) == "" || plan.Id != strings.TrimSpace(plan.Id) ||
+		plan.TrafficGB < 1 || plan.TrafficGB > 10000 || plan.Days < 1 || plan.Days > 3650 ||
+		plan.Price < 0 || plan.Price > 9007199254740991 {
+		return ErrShopInvalidPlan
+	}
+	return nil
 }
 
 // GetConfig returns the stored settings, or the disabled default on a fresh panel.
@@ -91,7 +118,10 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	}
 	if strings.TrimSpace(row.Plans) != "" {
 		var plans []ShopPlan
-		if err := json.Unmarshal([]byte(row.Plans), &plans); err == nil && len(plans) > 0 {
+		if err := json.Unmarshal([]byte(row.Plans), &plans); err == nil {
+			if plans == nil {
+				plans = []ShopPlan{}
+			}
 			cfg.Plans = plans
 		}
 	}
@@ -103,6 +133,19 @@ func (s *ShopService) SaveConfig(cfg *ShopConfig) error {
 	db := database.GetDB()
 	if db == nil {
 		return errors.New("database is not ready")
+	}
+	if cfg == nil {
+		return errors.New("shop settings are required")
+	}
+	seen := make(map[string]bool, len(cfg.Plans))
+	for _, plan := range cfg.Plans {
+		if err := ValidateShopPlan(plan); err != nil {
+			return err
+		}
+		if seen[plan.Id] {
+			return ErrShopDuplicatePlan
+		}
+		seen[plan.Id] = true
 	}
 	plans, err := json.Marshal(cfg.Plans)
 	if err != nil {
@@ -120,13 +163,13 @@ func (s *ShopService) SaveConfig(cfg *ShopConfig) error {
 	// on a fresh panel and silently never store the settings.
 	row := model.ShopConfig{Id: shopConfigRowID}
 	return db.Where("id = ?", shopConfigRowID).
-		Assign(model.ShopConfig{
-			Enable:     cfg.Enable,
-			CardNumber: cfg.CardNumber,
-			CardHolder: cfg.CardHolder,
-			InboundId:  firstInbound,
-			InboundIds: string(inboundIds),
-			Plans:      string(plans),
+		Assign(map[string]any{
+			"enable":      cfg.Enable,
+			"card_number": cfg.CardNumber,
+			"card_holder": cfg.CardHolder,
+			"inbound_id":  firstInbound,
+			"inbound_ids": string(inboundIds),
+			"plans":       string(plans),
 		}).FirstOrCreate(&row).Error
 }
 
@@ -140,17 +183,106 @@ func (s *ShopService) FindPlan(cfg *ShopConfig, id string) (ShopPlan, bool) {
 	return ShopPlan{}, false
 }
 
-// CreateOrder records one pending order for a buyer.
-func (s *ShopService) CreateOrder(tgUserID int64, plan ShopPlan, inboundIds []int) (*model.ShopOrder, error) {
+// CreateQuote persists the exact terms before the buyer sees payment details.
+func (s *ShopService) CreateQuote(tgUserID int64, cfg *ShopConfig, plan ShopPlan) (*model.ShopQuote, error) {
+	db := database.GetDB()
+	if db == nil {
+		return nil, errors.New("database is not ready")
+	}
+	if tgUserID <= 0 || cfg == nil || !cfg.Enable || strings.TrimSpace(cfg.CardNumber) == "" || len(cfg.InboundIds) == 0 {
+		return nil, errors.New("shop payment details are incomplete")
+	}
+	if err := ValidateShopPlan(plan); err != nil {
+		return nil, err
+	}
+	token, err := shopRandomToken(24)
+	if err != nil {
+		return nil, err
+	}
+	inbounds, err := json.Marshal(cfg.InboundIds)
+	if err != nil {
+		return nil, err
+	}
+	quote := &model.ShopQuote{
+		Token: token, TgUserID: tgUserID, PlanId: plan.Id, TrafficGB: plan.TrafficGB,
+		Days: plan.Days, Price: plan.Price, CardNumber: cfg.CardNumber,
+		CardHolder: cfg.CardHolder, InboundIds: string(inbounds),
+	}
+	if err := db.Create(quote).Error; err != nil {
+		return nil, err
+	}
+	return quote, nil
+}
+
+// CreateOrderFromQuote consumes a buyer's quote and creates one pending order atomically.
+func (s *ShopService) CreateOrderFromQuote(tgUserID int64, token string) (*model.ShopOrder, error) {
 	db := database.GetDB()
 	if db == nil {
 		return nil, errors.New("database is not ready")
 	}
 	shopOrderMu.Lock()
 	defer shopOrderMu.Unlock()
+	var order *model.ShopOrder
+	err := db.Transaction(func(tx *gorm.DB) error {
+		var quote model.ShopQuote
+		if err := tx.Where("token = ? AND tg_user_id = ?", token, tgUserID).First(&quote).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrShopQuoteUnavailable
+			}
+			return err
+		}
+		if quote.Used {
+			return ErrShopQuoteUnavailable
+		}
+		var pending int64
+		if err := tx.Model(&model.ShopOrder{}).
+			Where("tg_user_id = ? AND status IN ?", tgUserID, []string{model.ShopOrderPending, model.ShopOrderProcessing}).
+			Count(&pending).Error; err != nil {
+			return err
+		}
+		if pending > 0 {
+			return ErrShopOrderPending
+		}
+		var inboundIDs []int
+		if err := json.Unmarshal([]byte(quote.InboundIds), &inboundIDs); err != nil || len(inboundIDs) == 0 {
+			return ErrShopNoInbound
+		}
+		claimed := tx.Model(&model.ShopQuote{}).Where("id = ? AND used = ?", quote.Id, false).Update("used", true)
+		if claimed.Error != nil {
+			return claimed.Error
+		}
+		if claimed.RowsAffected != 1 {
+			return ErrShopQuoteUnavailable
+		}
+		order = &model.ShopOrder{
+			TgUserID: tgUserID, PlanId: quote.PlanId,
+			PlanTitle: fmt.Sprintf("%dGB/%dd", quote.TrafficGB, quote.Days),
+			TrafficGB: quote.TrafficGB, Days: quote.Days, Price: quote.Price,
+			CardNumber: quote.CardNumber, CardHolder: quote.CardHolder,
+			InboundId: inboundIDs[0], InboundIds: quote.InboundIds, Status: model.ShopOrderPending,
+		}
+		return tx.Create(order).Error
+	})
+	if err != nil {
+		return nil, err
+	}
+	return order, nil
+}
+
+// CreateOrder records one pending order for a buyer.
+func (s *ShopService) CreateOrder(tgUserID int64, plan ShopPlan, inboundIds []int) (*model.ShopOrder, error) {
+	db := database.GetDB()
+	if db == nil {
+		return nil, errors.New("database is not ready")
+	}
+	if err := ValidateShopPlan(plan); err != nil {
+		return nil, err
+	}
+	shopOrderMu.Lock()
+	defer shopOrderMu.Unlock()
 	var pending int64
 	err := db.Model(&model.ShopOrder{}).
-		Where("tg_user_id = ? AND status = ?", tgUserID, model.ShopOrderPending).
+		Where("tg_user_id = ? AND status IN ?", tgUserID, []string{model.ShopOrderPending, model.ShopOrderProcessing}).
 		Count(&pending).Error
 	if err != nil {
 		return nil, err
@@ -229,19 +361,41 @@ func (s *ShopService) OrdersOfUser(tgUserID int64, limit int) ([]model.ShopOrder
 	return orders, err
 }
 
-// ClaimOrder moves a pending order to approved in one statement, so two admins
-// tapping approve cannot create the client twice.
+// ClaimOrder reserves a stable client identity before delivery starts.
 func (s *ShopService) ClaimOrder(id int, email string) (bool, error) {
 	db := database.GetDB()
 	if db == nil {
 		return false, errors.New("database is not ready")
 	}
+	order, err := s.GetOrder(id)
+	if err != nil {
+		return false, err
+	}
+	if order.Status != model.ShopOrderPending {
+		return false, nil
+	}
+	subID, expiry := order.DeliverySubID, order.DeliveryExpiry
+	if order.DeliveryEmail != "" {
+		email = order.DeliveryEmail
+	} else {
+		subID, err = shopRandomToken(24)
+		if err != nil {
+			return false, err
+		}
+		expiry = time.Now().AddDate(0, 0, order.Days).UnixMilli()
+	}
+	if email == "" || subID == "" || expiry == 0 {
+		return false, errors.New("invalid shop delivery reservation")
+	}
 	res := db.Model(&model.ShopOrder{}).
 		Where("id = ? AND status = ?", id, model.ShopOrderPending).
+		Where("delivery_email = ? AND delivery_sub_id = ? AND delivery_expiry = ?", order.DeliveryEmail, order.DeliverySubID, order.DeliveryExpiry).
 		Updates(map[string]any{
-			"status":     model.ShopOrderApproved,
-			"email":      email,
-			"updated_at": time.Now().UnixMilli(),
+			"status":          model.ShopOrderProcessing,
+			"delivery_email":  email,
+			"delivery_sub_id": subID,
+			"delivery_expiry": expiry,
+			"updated_at":      time.Now().UnixMilli(),
 		})
 	return res.RowsAffected == 1, res.Error
 }
@@ -269,17 +423,29 @@ func (s *ShopService) ApproveOrder(id int) (*model.ShopOrder, error) {
 		}
 	}
 	inboundService := InboundService{}
-	validIDs := make([]int, 0, len(inboundIDs))
+	nodeIDs := make(map[int]struct{})
 	for _, inboundID := range inboundIDs {
 		inbound, err := inboundService.GetInbound(inboundID)
-		if err == nil && inbound != nil {
-			validIDs = append(validIDs, inbound.Id)
+		if err != nil {
+			return nil, fmt.Errorf("shop inbound %d: %w", inboundID, err)
+		}
+		if inbound == nil {
+			return nil, fmt.Errorf("shop inbound %d: %w", inboundID, ErrShopNoInbound)
+		}
+		if inbound.NodeID != nil {
+			nodeIDs[*inbound.NodeID] = struct{}{}
 		}
 	}
-	if len(validIDs) == 0 {
+	if len(inboundIDs) == 0 {
 		return nil, ErrShopNoInbound
 	}
-	email := s.newOrderEmail(order.TgUserID)
+	email := order.DeliveryEmail
+	if email == "" {
+		email, err = s.newOrderEmail(order.TgUserID)
+		if err != nil {
+			return nil, err
+		}
+	}
 	claimed, err := s.ClaimOrder(id, email)
 	if err != nil {
 		return nil, err
@@ -287,18 +453,30 @@ func (s *ShopService) ApproveOrder(id int) (*model.ShopOrder, error) {
 	if !claimed {
 		return nil, ErrShopOrderNotPending
 	}
-	clientService := ClientService{}
+	defer func() {
+		if value := recover(); value != nil {
+			if reopenErr := s.ReopenOrder(id); reopenErr != nil {
+				logger.Errorf("shop order %d: could not reopen after panic: %v", id, reopenErr)
+			}
+			panic(value)
+		}
+	}()
+	order, err = s.GetOrder(id)
+	if err != nil {
+		return nil, errors.Join(err, s.ReopenOrder(id))
+	}
+	clientService := (ClientService{}).TrackNodeApplies()
 	needRestart, err := clientService.Create(&inboundService, &ClientCreatePayload{
 		Client: model.Client{
-			Email:      email,
+			Email:      order.DeliveryEmail,
 			Enable:     true,
 			TotalGB:    order.TrafficGB * 1024 * 1024 * 1024,
-			ExpiryTime: time.Now().AddDate(0, 0, order.Days).UnixMilli(),
+			ExpiryTime: order.DeliveryExpiry,
 			TgID:       order.TgUserID,
-			SubID:      shopRandomToken(16),
+			SubID:      order.DeliverySubID,
 			Comment:    "shop order #" + strconv.Itoa(order.Id),
 		},
-		InboundIds: validIDs,
+		InboundIds: inboundIDs,
 	})
 	if needRestart {
 		xrayService := XrayService{}
@@ -310,36 +488,75 @@ func (s *ShopService) ApproveOrder(id int) (*model.ShopOrder, error) {
 		}
 		return nil, err
 	}
-	order.Email = email
+	// A retry can be a local no-op after the first attempt committed the client.
+	// An unacknowledged node is only safe once its durable reconciliation clears.
+	applied := make(map[int]bool)
+	if response := clientService.NodeApplyResponse(); response != nil {
+		for _, outcome := range response.NodeResults {
+			if outcome.Status != "applied" {
+				return nil, errors.Join(ErrShopNodePending, s.ReopenOrder(id))
+			}
+			applied[outcome.NodeID] = true
+		}
+	}
+	for nodeID := range nodeIDs {
+		if applied[nodeID] {
+			continue
+		}
+		_, _, dirty, _, syncErr := (&NodeService{}).NodeSyncState(nodeID)
+		if syncErr != nil {
+			return nil, errors.Join(syncErr, s.ReopenOrder(id))
+		}
+		if dirty {
+			return nil, errors.Join(ErrShopNodePending, s.ReopenOrder(id))
+		}
+	}
+	result := database.GetDB().Model(&model.ShopOrder{}).
+		Where("id = ? AND status = ? AND delivery_email = ?", id, model.ShopOrderProcessing, order.DeliveryEmail).
+		Updates(map[string]any{"status": model.ShopOrderApproved, "email": order.DeliveryEmail, "updated_at": time.Now().UnixMilli()})
+	if result.Error != nil {
+		return nil, errors.Join(result.Error, s.ReopenOrder(id))
+	}
+	if result.RowsAffected != 1 {
+		return nil, ErrShopOrderNotPending
+	}
+	order.Email = order.DeliveryEmail
 	order.Status = model.ShopOrderApproved
 	return order, nil
 }
 
 // newOrderEmail builds an unbound client email for a buyer, retrying on a clash.
-func (s *ShopService) newOrderEmail(tgUserID int64) string {
+func (s *ShopService) newOrderEmail(tgUserID int64) (string, error) {
 	prefix := "tg" + strconv.FormatInt(tgUserID, 10)
-	inboundService := InboundService{}
 	for range 3 {
-		email := prefix + "-" + shopRandomToken(6)
-		if _, _, err := inboundService.GetClientByEmail(email); err != nil {
-			return email
+		token, err := shopRandomToken(12)
+		if err != nil {
+			return "", err
+		}
+		email := prefix + "-" + token
+		var count int64
+		if err := database.GetDB().Model(&model.ClientRecord{}).Where("LOWER(email) = LOWER(?)", email).Count(&count).Error; err != nil {
+			return "", err
+		}
+		if count == 0 {
+			return email, nil
 		}
 	}
-	return prefix + "-" + shopRandomToken(10)
+	return "", errors.New("could not reserve a unique shop client email")
 }
 
 // shopRandomToken returns lowercase letters and digits, the shape a subId takes.
-func shopRandomToken(length int) string {
+func shopRandomToken(length int) (string, error) {
 	const charset = "abcdefghijklmnopqrstuvwxyz0123456789"
 	raw := make([]byte, length)
 	if _, err := rand.Read(raw); err != nil {
-		return strings.Repeat("0", length)
+		return "", fmt.Errorf("generate shop token: %w", err)
 	}
 	out := make([]byte, length)
 	for i, b := range raw {
 		out[i] = charset[int(b)%len(charset)]
 	}
-	return string(out)
+	return string(out), nil
 }
 
 // ShopCategories returns the plan categories in first-seen order, without the
@@ -377,10 +594,9 @@ func (s *ShopService) ReopenOrder(id int) error {
 		return errors.New("database is not ready")
 	}
 	return db.Model(&model.ShopOrder{}).
-		Where("id = ? AND status = ?", id, model.ShopOrderApproved).
+		Where("id = ? AND status = ?", id, model.ShopOrderProcessing).
 		Updates(map[string]any{
 			"status":     model.ShopOrderPending,
-			"email":      "",
 			"updated_at": time.Now().UnixMilli(),
 		}).Error
 }
@@ -393,9 +609,26 @@ func (s *ShopService) RejectOrder(id int) (bool, error) {
 	}
 	res := db.Model(&model.ShopOrder{}).
 		Where("id = ? AND status = ?", id, model.ShopOrderPending).
+		Where("delivery_email = '' OR NOT EXISTS (SELECT 1 FROM clients WHERE LOWER(clients.email) = LOWER(shop_orders.delivery_email))").
 		Updates(map[string]any{
 			"status":     model.ShopOrderRejected,
 			"updated_at": time.Now().UnixMilli(),
 		})
-	return res.RowsAffected == 1, res.Error
+	if res.Error != nil || res.RowsAffected == 1 {
+		return res.RowsAffected == 1, res.Error
+	}
+	order, err := s.GetOrder(id)
+	if err != nil {
+		return false, err
+	}
+	if order.Status == model.ShopOrderPending && order.DeliveryEmail != "" {
+		var count int64
+		if err := db.Model(&model.ClientRecord{}).Where("LOWER(email) = LOWER(?)", order.DeliveryEmail).Count(&count).Error; err != nil {
+			return false, err
+		}
+		if count > 0 {
+			return false, ErrShopOrderHasClient
+		}
+	}
+	return false, nil
 }

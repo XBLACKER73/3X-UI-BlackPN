@@ -412,6 +412,21 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 			t.sendNotice(chatId, t.I18nBot("tgbot.noQuery"))
 			return
 		}
+		if action, value, ok := splitShopCallback(decodedQuery); ok {
+			switch action {
+			case "shop_plan":
+				t.answerSilent(callbackQuery.ID)
+				t.screenShopConfirm(chatId, callbackQuery.From.ID, value)
+			case "shop_pay":
+				t.shopBuy(chatId, callbackQuery.From.ID, value, callbackQuery.ID)
+			}
+			return
+		}
+		if index, found := shopCategoryIndex(decodedQuery); found {
+			t.answerSilent(callbackQuery.ID)
+			t.screenShopCategory(chatId, index)
+			return
+		}
 		dataArray := strings.Split(decodedQuery, " ")
 
 		if len(dataArray) >= 2 && len(dataArray[1]) > 0 {
@@ -1314,7 +1329,7 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 			switch action {
 			case "shop_plan":
 				t.answerSilent(callbackQuery.ID)
-				t.screenShopConfirm(chatId, planID)
+				t.screenShopConfirm(chatId, callbackQuery.From.ID, planID)
 			case "shop_pay":
 				t.shopBuy(chatId, callbackQuery.From.ID, planID, callbackQuery.ID)
 			}
