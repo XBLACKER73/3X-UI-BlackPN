@@ -100,6 +100,7 @@ func allModels() []any {
 		&model.TuicTrafficReceipt{},
 		&model.ShopConfig{},
 		&model.ShopOrder{},
+		&model.ShopDiscount{},
 		&model.ShopWallet{},
 		&model.ShopWalletEntry{},
 		&model.ShopTopup{},

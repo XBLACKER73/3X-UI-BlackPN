@@ -33,6 +33,26 @@ type ShopPlan struct {
 	Days      int    `json:"days"`
 	Price     int64  `json:"price"`
 	Disabled  bool   `json:"disabled,omitempty"`
+	// Stock caps how many copies may be sold; 0 means unlimited, so plans saved
+	// before stock existed keep selling. The copies sold are counted from the
+	// approved orders rather than stored here, so the limit cannot drift.
+	Stock int `json:"stock,omitempty"`
+}
+
+// Limited reports whether the plan has a stock cap at all.
+func (p ShopPlan) Limited() bool { return p.Stock > 0 }
+
+// Remaining is the copies left to sell. Open orders are subtracted too, so two
+// buyers cannot both take the last copy. Unlimited plans answer -1.
+func (p ShopPlan) Remaining(sold, open int) int {
+	if !p.Limited() {
+		return -1
+	}
+	remaining := p.Stock - sold - open
+	if remaining < 0 {
+		return 0
+	}
+	return remaining
 }
 
 // Active reports whether buyers may order this plan.
@@ -53,6 +73,10 @@ type ShopSettings struct {
 	WalletEnable    bool  `json:"walletEnable"`
 	MinTopup        int64 `json:"minTopup"`
 	CashbackPercent int   `json:"cashbackPercent"`
+	// LowStockThreshold alerts the admins when a limited plan is nearly sold out.
+	LowStockThreshold int `json:"lowStockThreshold"`
+	// BlockedBuyers lists the Telegram ids the shop refuses.
+	BlockedBuyers []int64 `json:"blockedBuyers"`
 }
 
 // ShopConfig is the settings with the plans decoded. The bot edits this exact
@@ -82,6 +106,7 @@ const (
 	shopMaxCategoryLen = 64
 	shopMaxTrafficGB   = 10000
 	shopMaxDays        = 3650
+	shopMaxStock       = 100000
 )
 
 var (
@@ -102,6 +127,7 @@ var (
 	ErrShopPlanTraffic = errors.New("traffic must be a whole number of gigabytes, 1 or more")
 	ErrShopPlanDays    = errors.New("duration must be a whole number of days, 1 or more")
 	ErrShopPlanPrice   = errors.New("price must be a whole number, 0 or more")
+	ErrShopPlanStock   = errors.New("stock must be 0 for unlimited, or a whole number of copies up to 100000")
 )
 
 // shopOrderMu makes the pending check and the insert one step: two taps that
@@ -148,6 +174,8 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	cfg.WalletEnable = row.WalletEnable
 	cfg.MinTopup = row.MinTopup
 	cfg.CashbackPercent = row.CashbackPercent
+	cfg.LowStockThreshold = row.LowStockThreshold
+	cfg.BlockedBuyers = decodeShopBlockedBuyers(row.BlockedBuyers)
 	return cfg, nil
 }
 
@@ -167,6 +195,14 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 	if settings.CashbackPercent < 0 || settings.CashbackPercent > 100 {
 		return errors.New("cashback must be between 0 and 100 percent")
 	}
+	if settings.LowStockThreshold < 0 {
+		return errors.New("the low-stock threshold cannot be negative")
+	}
+	settings.BlockedBuyers = normalizeBlockedBuyers(settings.BlockedBuyers)
+	blockedJSON, err := json.Marshal(settings.BlockedBuyers)
+	if err != nil {
+		return err
+	}
 	inboundIdsJSON, err := json.Marshal(settings.InboundIds)
 	if err != nil {
 		return err
@@ -184,14 +220,16 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 	return db.Model(&model.ShopConfig{}).
 		Where("id = ?", shopConfigRowID).
 		Updates(map[string]any{
-			"enable":           settings.Enable,
-			"card_number":      settings.CardNumber,
-			"card_holder":      settings.CardHolder,
-			"inbound_id":       firstInbound,
-			"inbound_ids":      string(inboundIdsJSON),
-			"wallet_enable":    settings.WalletEnable,
-			"min_topup":        settings.MinTopup,
-			"cashback_percent": settings.CashbackPercent,
+			"enable":              settings.Enable,
+			"card_number":         settings.CardNumber,
+			"card_holder":         settings.CardHolder,
+			"inbound_id":          firstInbound,
+			"inbound_ids":         string(inboundIdsJSON),
+			"wallet_enable":       settings.WalletEnable,
+			"min_topup":           settings.MinTopup,
+			"cashback_percent":    settings.CashbackPercent,
+			"low_stock_threshold": settings.LowStockThreshold,
+			"blocked_buyers":      string(blockedJSON),
 		}).Error
 }
 
@@ -348,16 +386,26 @@ func (s *ShopService) GetStats() (*ShopStats, error) {
 	return stats, nil
 }
 
-// CreateOrder records one order for a buyer. The order starts in
-// awaiting_receipt: it only reaches an admin once the buyer sends a payment
-// photo, which keeps unpaid orders out of the approval queue.
+// CreateOrder records one order at the plan's price.
 func (s *ShopService) CreateOrder(tgUserID int64, plan ShopPlan, inboundIds []int) (*model.ShopOrder, error) {
+	return s.CreateOrderWithDiscount(tgUserID, plan, inboundIds, "")
+}
+
+// CreateOrderWithDiscount records one order, applying a coupon when the buyer
+// typed one. The order starts in awaiting_receipt: it only reaches an admin once
+// the buyer sends a payment photo, which keeps unpaid orders out of the queue.
+func (s *ShopService) CreateOrderWithDiscount(tgUserID int64, plan ShopPlan, inboundIds []int, code string) (*model.ShopOrder, error) {
 	db := database.GetDB()
 	if db == nil {
 		return nil, errors.New("database is not ready")
 	}
 	shopOrderMu.Lock()
 	defer shopOrderMu.Unlock()
+	if blocked, err := s.IsBuyerBlocked(tgUserID); err != nil {
+		return nil, err
+	} else if blocked {
+		return nil, ErrShopBuyerBlocked
+	}
 	var open int64
 	err := db.Model(&model.ShopOrder{}).
 		Where("tg_user_id = ? AND status IN ?", tgUserID,
@@ -369,6 +417,13 @@ func (s *ShopService) CreateOrder(tgUserID int64, plan ShopPlan, inboundIds []in
 	if open > 0 {
 		return nil, ErrShopOrderPending
 	}
+	if err := s.checkStock(plan); err != nil {
+		return nil, err
+	}
+	quote, err := s.QuoteDiscount(tgUserID, plan, code)
+	if err != nil {
+		return nil, err
+	}
 	inboundIds = normalizeInboundIDs(inboundIds)
 	firstInbound := 0
 	if len(inboundIds) > 0 {
@@ -376,20 +431,44 @@ func (s *ShopService) CreateOrder(tgUserID int64, plan ShopPlan, inboundIds []in
 	}
 	inboundIdsJSON, _ := json.Marshal(inboundIds)
 	order := &model.ShopOrder{
-		TgUserID:   tgUserID,
-		PlanId:     plan.Id,
-		PlanTitle:  plan.Title(),
-		TrafficGB:  plan.TrafficGB,
-		Days:       plan.Days,
-		Price:      plan.Price,
-		InboundId:  firstInbound,
-		InboundIds: string(inboundIdsJSON),
-		Status:     model.ShopOrderAwaitingReceipt,
+		TgUserID:       tgUserID,
+		PlanId:         plan.Id,
+		PlanTitle:      plan.Title(),
+		TrafficGB:      plan.TrafficGB,
+		Days:           plan.Days,
+		Price:          quote.Final,
+		OriginalPrice:  plan.Price,
+		DiscountCode:   quote.Code,
+		DiscountAmount: quote.Amount,
+		InboundId:      firstInbound,
+		InboundIds:     string(inboundIdsJSON),
+		Status:         model.ShopOrderAwaitingReceipt,
 	}
-	if err := db.Create(order).Error; err != nil {
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(order).Error; err != nil {
+			return err
+		}
+		return claimDiscountTx(tx, quote.Code)
+	}); err != nil {
 		return nil, err
 	}
 	return order, nil
+}
+
+// checkStock refuses an order no copy is left for, counting the approved and
+// the open orders so a limited plan cannot oversell.
+func (s *ShopService) checkStock(plan ShopPlan) error {
+	if !plan.Limited() {
+		return nil
+	}
+	counts, err := s.PlanCounts()
+	if err != nil {
+		return err
+	}
+	if counts.RemainingOf(plan) <= 0 {
+		return ErrShopOutOfStock
+	}
+	return nil
 }
 
 // OpenOrder returns the buyer's order that still waits on them or an admin:
@@ -434,19 +513,38 @@ func (s *ShopService) AttachReceipt(id int, fileID string) (*model.ShopOrder, er
 }
 
 // CancelAwaitingOrder withdraws an order the buyer never paid for. It only
-// touches an awaiting_receipt row, so an order already in the admin queue stays.
+// touches an awaiting_receipt row, so an order already in the admin queue stays,
+// and it returns the coupon use the order was holding.
 func (s *ShopService) CancelAwaitingOrder(id int) (bool, error) {
 	db := database.GetDB()
 	if db == nil {
 		return false, errors.New("database is not ready")
 	}
-	res := db.Model(&model.ShopOrder{}).
-		Where("id = ? AND status = ?", id, model.ShopOrderAwaitingReceipt).
-		Updates(map[string]any{
-			"status":     model.ShopOrderRejected,
-			"updated_at": time.Now().UnixMilli(),
-		})
-	return res.RowsAffected == 1, res.Error
+	canceled := false
+	err := db.Transaction(func(tx *gorm.DB) error {
+		order := model.ShopOrder{}
+		if err := tx.First(&order, "id = ?", id).Error; err != nil {
+			return err
+		}
+		if order.Status != model.ShopOrderAwaitingReceipt {
+			return nil
+		}
+		res := tx.Model(&model.ShopOrder{}).
+			Where("id = ? AND status = ?", id, model.ShopOrderAwaitingReceipt).
+			Updates(map[string]any{
+				"status":     model.ShopOrderRejected,
+				"updated_at": time.Now().UnixMilli(),
+			})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return nil
+		}
+		canceled = true
+		return releaseDiscountTx(tx, order.DiscountCode)
+	})
+	return canceled, err
 }
 
 // GetOrder reads one order; a missing row is an error, not an empty order.
@@ -692,6 +790,11 @@ func (s *ShopService) RejectOrder(id int) (bool, error) {
 			return nil
 		}
 		rejected = true
+		// The coupon use is returned whether the buyer paid from the balance or
+		// not: a refused order never spent it.
+		if err := releaseDiscountTx(tx, order.DiscountCode); err != nil {
+			return err
+		}
 		if !order.PaidFromWallet || order.Price <= 0 {
 			return nil
 		}
@@ -821,6 +924,9 @@ func normalizeShopPlan(plan ShopPlan) (ShopPlan, error) {
 	}
 	if plan.Price < 0 {
 		return ShopPlan{}, ErrShopPlanPrice
+	}
+	if plan.Stock < 0 || plan.Stock > shopMaxStock {
+		return ShopPlan{}, ErrShopPlanStock
 	}
 	return plan, nil
 }

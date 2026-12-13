@@ -150,6 +150,11 @@ func (s *ShopService) CreateTopup(tgUserID, amount int64) (*model.ShopTopup, err
 	if amount <= 0 || amount > shopMaxTopup || amount < cfg.MinTopup {
 		return nil, ErrShopTopupAmount
 	}
+	if blocked, err := s.IsBuyerBlocked(tgUserID); err != nil {
+		return nil, err
+	} else if blocked {
+		return nil, ErrShopBuyerBlocked
+	}
 	shopOrderMu.Lock()
 	defer shopOrderMu.Unlock()
 	topup := model.ShopTopup{}
@@ -339,9 +344,15 @@ func (s *ShopService) AllTopups(limit int) ([]model.ShopTopup, error) {
 	return topups, err
 }
 
-// PayOrderFromWallet buys a plan with the balance. The debit, the ledger line and
-// the order share one transaction, so a failure leaves no half-paid order.
+// PayOrderFromWallet buys a plan with the balance.
 func (s *ShopService) PayOrderFromWallet(tgUserID int64, plan ShopPlan, inboundIds []int) (*model.ShopOrder, error) {
+	return s.PayOrderFromWalletWithDiscount(tgUserID, plan, inboundIds, "")
+}
+
+// PayOrderFromWalletWithDiscount buys a plan with the balance, applying a coupon
+// when the buyer typed one. The debit, the ledger line, the order and the coupon
+// use share one transaction, so a failure leaves no half-paid order.
+func (s *ShopService) PayOrderFromWalletWithDiscount(tgUserID int64, plan ShopPlan, inboundIds []int, code string) (*model.ShopOrder, error) {
 	db := database.GetDB()
 	if db == nil {
 		return nil, errors.New("database is not ready")
@@ -356,6 +367,11 @@ func (s *ShopService) PayOrderFromWallet(tgUserID int64, plan ShopPlan, inboundI
 	if plan.Price <= 0 {
 		return nil, errors.New("the plan has no price")
 	}
+	if blocked, err := s.IsBuyerBlocked(tgUserID); err != nil {
+		return nil, err
+	} else if blocked {
+		return nil, ErrShopBuyerBlocked
+	}
 	shopOrderMu.Lock()
 	defer shopOrderMu.Unlock()
 
@@ -369,6 +385,16 @@ func (s *ShopService) PayOrderFromWallet(tgUserID int64, plan ShopPlan, inboundI
 	}
 	if open > 0 {
 		return nil, ErrShopOrderPending
+	}
+	if err := s.checkStock(plan); err != nil {
+		return nil, err
+	}
+	quote, err := s.QuoteDiscount(tgUserID, plan, code)
+	if err != nil {
+		return nil, err
+	}
+	if quote.Final <= 0 {
+		return nil, errors.New("the plan has no price")
 	}
 	inboundIds = normalizeInboundIDs(inboundIds)
 	firstInbound := 0
@@ -385,7 +411,10 @@ func (s *ShopService) PayOrderFromWallet(tgUserID int64, plan ShopPlan, inboundI
 			PlanTitle:      plan.Title(),
 			TrafficGB:      plan.TrafficGB,
 			Days:           plan.Days,
-			Price:          plan.Price,
+			Price:          quote.Final,
+			OriginalPrice:  plan.Price,
+			DiscountCode:   quote.Code,
+			DiscountAmount: quote.Amount,
 			InboundId:      firstInbound,
 			InboundIds:     string(inboundIdsJSON),
 			Status:         model.ShopOrderPending,
@@ -394,7 +423,10 @@ func (s *ShopService) PayOrderFromWallet(tgUserID int64, plan ShopPlan, inboundI
 		if err := tx.Create(created).Error; err != nil {
 			return err
 		}
-		if err := debitWalletTx(tx, tgUserID, plan.Price, model.ShopWalletOrder, created.Id); err != nil {
+		if err := debitWalletTx(tx, tgUserID, quote.Final, model.ShopWalletOrder, created.Id); err != nil {
+			return err
+		}
+		if err := claimDiscountTx(tx, quote.Code); err != nil {
 			return err
 		}
 		*order = *created

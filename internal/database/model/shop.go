@@ -22,6 +22,11 @@ type ShopConfig struct {
 	// CashbackPercent credits this share of an approved order back to the
 	// buyer's wallet; 0 turns cashback off.
 	CashbackPercent int `json:"cashbackPercent" gorm:"column:cashback_percent;default:0"`
+	// LowStockThreshold alerts the admins when an approved order leaves this
+	// many copies of a limited plan; 0 turns the alert off.
+	LowStockThreshold int `json:"lowStockThreshold" gorm:"column:low_stock_threshold;default:0"`
+	// BlockedBuyers holds the Telegram ids the shop refuses, as a JSON array.
+	BlockedBuyers string `json:"blockedBuyers" gorm:"column:blocked_buyers;type:text"`
 }
 
 func (ShopConfig) TableName() string { return "shop_configs" }
@@ -55,12 +60,54 @@ type ShopOrder struct {
 	ReceiptFileID string `json:"receiptFileId" gorm:"column:receipt_file_id"`
 	// PaidFromWallet marks an order the buyer already paid from their balance, so
 	// it needs no receipt and a rejection has to refund the wallet.
-	PaidFromWallet bool  `json:"paidFromWallet" gorm:"column:paid_from_wallet;default:false"`
-	CreatedAt      int64 `json:"createdAt" gorm:"autoCreateTime:milli"`
-	UpdatedAt      int64 `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+	PaidFromWallet bool `json:"paidFromWallet" gorm:"column:paid_from_wallet;default:false"`
+	// OriginalPrice keeps the plan's price before any discount, so a rejected
+	// order and the admin report can both name what was actually charged.
+	OriginalPrice int64 `json:"originalPrice" gorm:"column:original_price;default:0"`
+	// DiscountCode is the coupon this order redeemed, empty when none.
+	DiscountCode   string `json:"discountCode" gorm:"column:discount_code;index"`
+	DiscountAmount int64  `json:"discountAmount" gorm:"column:discount_amount;default:0"`
+	CreatedAt      int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt      int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
 }
 
 func (ShopOrder) TableName() string { return "shop_orders" }
+
+// Discount kinds. A percent coupon takes a share of the plan price; an amount
+// coupon takes a fixed sum of the shop currency.
+const (
+	ShopDiscountPercent = "percent"
+	ShopDiscountAmount  = "amount"
+)
+
+// ShopDiscount is one coupon admins create and buyers redeem. Every limit that
+// matters is optional: an empty Plans or Categories list means the coupon covers
+// the whole store, and 0 uses or 0 ExpiresAt means no cap.
+type ShopDiscount struct {
+	Id    int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	Code  string `json:"code" gorm:"uniqueIndex;column:code"`
+	Kind  string `json:"kind" gorm:"default:percent"`
+	Value int64  `json:"value"`
+	// MaxUses caps the total redemptions; 0 means unlimited.
+	MaxUses int `json:"maxUses" gorm:"column:max_uses;default:0"`
+	// Used counts redemptions that still hold their order; it is released when
+	// an order is cancelled or rejected, so an abandoned checkout costs nothing.
+	Used int `json:"used" gorm:"default:0"`
+	// PerUserMax caps how many times one buyer may use it; 0 is read as 1.
+	PerUserMax int `json:"perUserMax" gorm:"column:per_user_max;default:1"`
+	// MinPrice is the smallest plan price the coupon applies to.
+	MinPrice int64 `json:"minPrice" gorm:"column:min_price;default:0"`
+	// ExpiresAt is a unix millisecond deadline; 0 never expires.
+	ExpiresAt int64 `json:"expiresAt" gorm:"column:expires_at;default:0"`
+	// Plans and Categories narrow the coupon to JSON string lists.
+	Plans      string `json:"plans" gorm:"column:plans;type:text"`
+	Categories string `json:"categories" gorm:"column:categories;type:text"`
+	Enable     bool   `json:"enable" gorm:"default:true"`
+	CreatedAt  int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt  int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+}
+
+func (ShopDiscount) TableName() string { return "shop_discounts" }
 
 // ShopWallet is one buyer's prepaid balance. The row is created on first use and
 // every change goes through a ledger entry in the same transaction, so the two
