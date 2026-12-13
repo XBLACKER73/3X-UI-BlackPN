@@ -68,6 +68,29 @@ func (t *Tgbot) chooseInboundClient(callbackQuery *telego.CallbackQuery, chatId 
 // would send notifications yet never receive a command. Deleting the webhook
 // keeps the pending updates, so a /start sent meanwhile is still answered.
 func (t *Tgbot) reclaimLongPolling(ctx context.Context, bot *telego.Bot) {
+	t.dropWebhook(ctx, bot, true)
+}
+
+// watchWebhook keeps the token free for polling while the panel runs: telego
+// retries getUpdates inside its own loop, so a webhook set after start would
+// silence the bot without surfacing an error here. A slow periodic check
+// closes that hole.
+func (t *Tgbot) watchWebhook(ctx context.Context, bot *telego.Bot) {
+	defer botWG.Done()
+	ticker := time.NewTicker(5 * time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			t.dropWebhook(ctx, bot, false)
+		}
+	}
+}
+
+// dropWebhook deletes a webhook that holds the token, so long polling can run.
+func (t *Tgbot) dropWebhook(ctx context.Context, bot *telego.Bot, announce bool) {
 	if bot == nil {
 		return
 	}
@@ -75,14 +98,16 @@ func (t *Tgbot) reclaimLongPolling(ctx context.Context, bot *telego.Bot) {
 	defer cancel()
 	info, err := bot.GetWebhookInfo(checkCtx)
 	if err != nil {
-		logger.Warning("Telegram bot webhook check failed:", err)
+		if announce {
+			logger.Warning("Telegram bot webhook check failed:", err)
+		}
 		return
 	}
 	if info.URL == "" {
 		return
 	}
 	logger.Warningf("Telegram bot has a webhook set (%s); the panel polls for updates, so it is removed", webhookHost(info.URL))
-	if info.LastErrorMessage != "" {
+	if announce && info.LastErrorMessage != "" {
 		logger.Warning("Telegram webhook last error:", info.LastErrorMessage)
 	}
 	if err := bot.DeleteWebhook(checkCtx, &telego.DeleteWebhookParams{DropPendingUpdates: false}); err != nil {
@@ -120,8 +145,8 @@ func (t *Tgbot) OnReceive() {
 	botCancel = cancel
 	isRunning = true
 	// Add to WaitGroup before releasing the lock so StopBot() can't return
-	// before this receiver goroutine is accounted for.
-	botWG.Add(1)
+	// before these goroutines are accounted for.
+	botWG.Add(2)
 	tgBotMutex.Unlock()
 
 	// Get updates channel using the context with shorter timeout for better error recovery
@@ -131,6 +156,7 @@ func (t *Tgbot) OnReceive() {
 	// every getUpdates with 409, so the bot stays silent while its sends still
 	// work. The panel is the only polling client, so take the token back.
 	t.reclaimLongPolling(ctx, pollBot)
+	go t.watchWebhook(ctx, pollBot)
 	// The menu marks these as returning to a root screen, so a screen that
 	// carries one already offers a way out. The list is global, so it is
 	// registered once instead of on every reopen of the poll.
