@@ -126,6 +126,10 @@ func (t *Tgbot) saveWalletAmount(message *telego.Message, actor chatUser) {
 		t.deleteIncoming(message)
 		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.walletDisabled"))
 		return
+	case errors.Is(err, service.ErrShopBuyerBlocked):
+		t.deleteIncoming(message)
+		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.shopBuyerBlocked"))
+		return
 	case err != nil:
 		logger.Warning("tgbot: cannot open a wallet top-up:", err)
 		t.deleteIncoming(message)
@@ -299,14 +303,16 @@ func (t *Tgbot) screenShopTopups(chatID int64) {
 }
 
 // walletPayRow offers a wallet payment when the buyer can afford the plan; the
-// button carries the plan, and the debit happens only when it is pressed.
-func (t *Tgbot) walletPayRow(chatID, userID int64, plan service.ShopPlan) [][]telego.InlineKeyboardButton {
+// button carries the plan, and the debit happens only when it is pressed. The
+// price is the one after any coupon, so the button appears only when the balance
+// really covers this order.
+func (t *Tgbot) walletPayRow(userID int64, plan service.ShopPlan, price int64) [][]telego.InlineKeyboardButton {
 	cfg, err := t.shopService.GetConfig()
 	if err != nil || !cfg.Enable || !cfg.WalletEnable {
 		return nil
 	}
 	balance, err := t.shopService.WalletBalance(userID)
-	if err != nil || balance < plan.Price {
+	if err != nil || balance < price {
 		return nil
 	}
 	return [][]telego.InlineKeyboardButton{
@@ -326,7 +332,7 @@ func (t *Tgbot) shopWalletPay(chatID, userID int64, planID, callbackID string) {
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.walletDisabled"))
 		return
 	}
-	order, err := t.shopService.PayOrderFromWallet(userID, plan, cfg.InboundIds)
+	order, err := t.shopService.PayOrderFromWalletWithDiscount(userID, plan, cfg.InboundIds, shopDiscountCodeOf(userID))
 	switch {
 	case errors.Is(err, service.ErrShopInsufficientBalance):
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.walletInsufficient"))
@@ -335,11 +341,24 @@ func (t *Tgbot) shopWalletPay(chatID, userID int64, planID, callbackID string) {
 	case errors.Is(err, service.ErrShopOrderPending):
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopOrderExists"))
 		return
+	case errors.Is(err, service.ErrShopBuyerBlocked):
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopBuyerBlocked"))
+		return
+	case errors.Is(err, service.ErrShopOutOfStock):
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopSoldOut"))
+		t.screenShop(chatID)
+		return
 	case err != nil:
+		if reason, discountErr := t.shopDiscountFailure(err); discountErr {
+			shopDiscountCodeClear(userID)
+			t.sendCallbackAnswerTgBot(callbackID, reason)
+			return
+		}
 		logger.Warning("tgbot: cannot pay a shop order from the wallet:", err)
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
 		return
 	}
+	shopDiscountCodeClear(userID)
 	t.notifyAdminsWalletOrder(order)
 	t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.successfulOperation"))
 	t.renderScreen(chatID, t.newScreen("shop", t.I18nBot("tgbot.messages.walletOrderPaid",

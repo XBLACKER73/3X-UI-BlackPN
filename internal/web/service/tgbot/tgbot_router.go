@@ -1135,6 +1135,11 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 		return
 	}
 
+	// Coupon and blocklist buttons also carry an id and stay admin-only.
+	if isAdmin && t.handleShopPromoCallback(chatId, actor, callbackQuery) {
+		return
+	}
+
 	// Wallet top-up approvals name a request; only an admin reaches this point.
 	if action, topupID, ok := splitTopupCallback(callbackQuery.Data); ok {
 		if !isAdmin {
@@ -1195,6 +1200,16 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 		}
 	case shopCallbackWalletCancel:
 		t.cancelWalletTopup(chatId, callbackQuery.From.ID, callbackQuery.ID)
+	case cbShopDiscounts:
+		if isAdmin {
+			t.answerSilent(callbackQuery.ID)
+			t.screenShopDiscounts(chatId)
+		}
+	case cbShopBlocked:
+		if isAdmin {
+			t.answerSilent(callbackQuery.ID)
+			t.screenShopBlocked(chatId)
+		}
 	case cbShopSettings:
 		t.screenShopSettings(chatId)
 	case cbShopInbound:
@@ -1449,6 +1464,11 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 				t.screenShopConfirm(chatId, callbackQuery.From.ID, planID)
 			case "shop_pay":
 				t.shopBuy(chatId, callbackQuery.From.ID, planID, callbackQuery.ID)
+			case cbShopDiscount:
+				t.answerSilent(callbackQuery.ID)
+				t.askShopDiscount(actor, planID)
+			case shopCallbackDiscountClear:
+				t.clearShopDiscount(chatId, callbackQuery.From.ID, planID, callbackQuery.ID)
 			case shopCallbackWalletPay:
 				t.shopWalletPay(chatId, callbackQuery.From.ID, planID, callbackQuery.ID)
 			}

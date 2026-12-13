@@ -6,6 +6,7 @@ import (
 	"html"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
@@ -44,7 +45,44 @@ const (
 	shopStateHolder   = "awaiting_shop_holder"
 	shopStatePlanNew  = "awaiting_shop_plan_new"
 	shopStatePlanEdit = "awaiting_shop_plan_edit:"
+
+	// cbShopDiscount opens the coupon box on the confirm screen; the clear
+	// callback drops a code the buyer already typed.
+	cbShopDiscount            = "shop_discount"
+	shopCallbackDiscountClear = "shop_discount_clear"
+	shopStateDiscount         = "awaiting_shop_discount:"
 )
+
+// shopDiscountCodes holds the coupon each buyer typed for their next order. It
+// is per Telegram account and lives only in memory: a restart forgets a code
+// nobody has used yet, which costs the buyer nothing.
+var shopDiscountCodes = struct {
+	sync.Mutex
+	codes map[int64]string
+}{codes: map[int64]string{}}
+
+// shopDiscountCodeOf is the coupon waiting on this buyer's next order.
+func shopDiscountCodeOf(userID int64) string {
+	shopDiscountCodes.Lock()
+	defer shopDiscountCodes.Unlock()
+	return shopDiscountCodes.codes[userID]
+}
+
+// shopDiscountCodeSet remembers a validated code until the order is placed.
+func shopDiscountCodeSet(userID int64, code string) {
+	shopDiscountCodes.Lock()
+	defer shopDiscountCodes.Unlock()
+	if code == "" {
+		delete(shopDiscountCodes.codes, userID)
+		return
+	}
+	shopDiscountCodes.codes[userID] = code
+}
+
+// shopDiscountCodeClear forgets the coupon after the order is placed or dropped.
+func shopDiscountCodeClear(userID int64) {
+	shopDiscountCodeSet(userID, "")
+}
 
 // activeShopPlans keeps the packages a buyer may actually order.
 func activeShopPlans(cfg *service.ShopConfig) []service.ShopPlan {
@@ -112,6 +150,40 @@ func (t *Tgbot) shopStatusLabel(status string) string {
 	}
 }
 
+// shopPlanCounts reads the sold and open counts once; a failed read just hides
+// the remaining stock instead of blocking the store.
+func (t *Tgbot) shopPlanCounts() *service.ShopPlanCounts {
+	counts, err := t.shopService.PlanCounts()
+	if err != nil {
+		logger.Warning("tgbot: cannot read the shop plan counts:", err)
+		return &service.ShopPlanCounts{Sold: map[string]int{}, Open: map[string]int{}}
+	}
+	return counts
+}
+
+// shopSellablePlans keeps the on-sale plans that still have a copy left. A plan
+// whose stock ran out disappears from the buyer's menu rather than failing when
+// they tap it.
+func shopSellablePlans(plans []service.ShopPlan, counts *service.ShopPlanCounts) []service.ShopPlan {
+	out := make([]service.ShopPlan, 0, len(plans))
+	for _, plan := range plans {
+		if plan.Limited() && counts.RemainingOf(plan) <= 0 {
+			continue
+		}
+		out = append(out, plan)
+	}
+	return out
+}
+
+// shopPlanButtonLabel adds the copies left to a limited plan's button.
+func (t *Tgbot) shopPlanButtonLabel(plan service.ShopPlan, remaining int) string {
+	label := t.shopPlanTitle(plan)
+	if remaining >= 0 {
+		label += t.I18nBot("tgbot.messages.shopStockLeft", "Count=="+strconv.Itoa(remaining))
+	}
+	return label
+}
+
 // screenShop is the client's plan list: the categories first, then every
 // on-sale plan that has no category. A shop with no categories keeps the flat
 // list they are used to.
@@ -121,7 +193,13 @@ func (t *Tgbot) screenShop(chatID int64) {
 		t.renderScreen(chatID, t.newScreen("shop", t.I18nBot("tgbot.messages.shopDisabled")))
 		return
 	}
-	plans := activeShopPlans(cfg)
+	counts := t.shopPlanCounts()
+	plans := shopSellablePlans(activeShopPlans(cfg), counts)
+	if len(plans) == 0 {
+		t.renderScreen(chatID, t.newScreen("shop", t.I18nBot("tgbot.messages.shopSoldOut"),
+			tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders))))
+		return
+	}
 	rows := make([][]telego.InlineKeyboardButton, 0, len(plans)+2)
 	for index, category := range service.ShopCategories(plans) {
 		rows = append(rows, tu.InlineKeyboardRow(
@@ -129,7 +207,7 @@ func (t *Tgbot) screenShop(chatID int64) {
 	}
 	for _, plan := range service.PlansInCategory(plans, "") {
 		rows = append(rows, tu.InlineKeyboardRow(
-			tu.InlineKeyboardButton("📦 "+t.shopPlanTitle(plan)).
+			tu.InlineKeyboardButton("📦 "+t.shopPlanButtonLabel(plan, counts.RemainingOf(plan))).
 				WithCallbackData(t.encodeQuery("shop_plan "+plan.Id))))
 	}
 	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders)))
@@ -143,7 +221,8 @@ func (t *Tgbot) screenShopCategory(chatID int64, index int) {
 		t.sendNotice(chatID, t.I18nBot("tgbot.messages.shopDisabled"))
 		return
 	}
-	plans := activeShopPlans(cfg)
+	counts := t.shopPlanCounts()
+	plans := shopSellablePlans(activeShopPlans(cfg), counts)
 	categories := service.ShopCategories(plans)
 	if index < 0 || index >= len(categories) {
 		t.screenShop(chatID)
@@ -154,11 +233,23 @@ func (t *Tgbot) screenShopCategory(chatID int64, index int) {
 	rows := make([][]telego.InlineKeyboardButton, 0, len(inCategory)+1)
 	for _, plan := range inCategory {
 		rows = append(rows, tu.InlineKeyboardRow(
-			tu.InlineKeyboardButton("📦 "+t.shopPlanTitle(plan)).
+			tu.InlineKeyboardButton("📦 "+t.shopPlanButtonLabel(plan, counts.RemainingOf(plan))).
 				WithCallbackData(t.encodeQuery("shop_plan "+plan.Id))))
 	}
 	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
 	t.renderScreen(chatID, t.newScreen("shop", "📁 <b>"+html.EscapeString(category)+"</b>", rows...))
+}
+
+// shopQuote prices the plan for this buyer, dropping a stored coupon the shop
+// no longer honours so the confirm screen never shows a stale discount.
+func (t *Tgbot) shopQuote(userID int64, plan service.ShopPlan) *service.ShopDiscountQuote {
+	code := shopDiscountCodeOf(userID)
+	quote, err := t.shopService.QuoteDiscount(userID, plan, code)
+	if err != nil {
+		shopDiscountCodeClear(userID)
+		return &service.ShopDiscountQuote{Original: plan.Price, Final: plan.Price}
+	}
+	return quote
 }
 
 // screenShopConfirm shows the card and the exact amount before anything is ordered.
@@ -168,20 +259,108 @@ func (t *Tgbot) screenShopConfirm(chatID, userID int64, planID string) {
 		t.sendNotice(chatID, t.I18nBot("tgbot.messages.shopDisabled"))
 		return
 	}
+	quote := t.shopQuote(userID, plan)
+	currency := t.I18nBot("tgbot.messages.shopCurrency")
 	body := t.I18nBot("tgbot.messages.shopConfirm",
 		"Title=="+t.shopPlanTitle(plan),
 		"Traffic=="+strconv.FormatInt(plan.TrafficGB, 10),
 		"Days=="+strconv.Itoa(plan.Days),
-		"Price=="+formatShopPrice(plan.Price),
-		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"),
+		"Price=="+formatShopPrice(quote.Final),
+		"Currency=="+currency,
 		"Card=="+html.EscapeString(cfg.CardNumber),
 		"Holder=="+html.EscapeString(cfg.CardHolder))
+	if quote.Amount > 0 {
+		body += t.I18nBot("tgbot.messages.shopConfirmDiscount",
+			"Original=="+formatShopPrice(quote.Original),
+			"Discount=="+formatShopPrice(quote.Amount),
+			"Price=="+formatShopPrice(quote.Final),
+			"Code=="+html.EscapeString(quote.Code),
+			"Currency=="+currency)
+	}
 	rows := [][]telego.InlineKeyboardButton{
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopPay", t.encodeQuery("shop_pay "+plan.Id))),
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopDiscount", t.encodeQuery(cbShopDiscount+" "+plan.Id))),
 	}
-	rows = append(rows, t.walletPayRow(chatID, userID, plan)...)
+	if quote.Amount > 0 {
+		rows = append(rows, tu.InlineKeyboardRow(
+			t.btn("tgbot.buttons.shopDiscountClear", t.encodeQuery(shopCallbackDiscountClear+" "+plan.Id))))
+	}
+	rows = append(rows, t.walletPayRow(userID, plan, quote.Final)...)
 	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
 	t.renderScreen(chatID, t.newScreen("shop", body, rows...))
+}
+
+// askShopDiscount turns the buyer's next message into a coupon for this plan.
+func (t *Tgbot) askShopDiscount(actor chatUser, planID string) {
+	_, plan, ok := t.shopPlan(planID)
+	if !ok {
+		t.sendNotice(actor.chatID, t.I18nBot("tgbot.messages.shopDisabled"))
+		return
+	}
+	userStateMgr.set(actor, shopStateDiscount+plan.Id)
+	t.renderScreen(actor.chatID, t.newScreen("shop", t.I18nBot("tgbot.messages.shopAskDiscount"),
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.back", t.encodeQuery("shop_plan "+plan.Id)))))
+}
+
+// saveShopDiscountCode remembers the code the buyer typed and repaints the
+// confirm screen with the new price. "-" clears a code instead.
+func (t *Tgbot) saveShopDiscountCode(message *telego.Message, actor chatUser, planID string) {
+	raw := strings.TrimSpace(message.Text)
+	userStateMgr.clear(actor)
+	if raw == "" || raw == "-" {
+		shopDiscountCodeClear(actor.userID)
+		t.deleteIncoming(message)
+		t.screenShopConfirm(message.Chat.ID, actor.userID, planID)
+		return
+	}
+	cfg, plan, ok := t.shopPlan(planID)
+	if !ok || !shopReady(cfg) {
+		t.deleteIncoming(message)
+		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.shopDisabled"))
+		return
+	}
+	quote, err := t.shopService.QuoteDiscount(actor.userID, plan, raw)
+	if err != nil {
+		t.deleteIncoming(message)
+		t.sendNotice(message.Chat.ID, t.shopDiscountErrorKey(err))
+		return
+	}
+	shopDiscountCodeSet(actor.userID, quote.Code)
+	t.deleteIncoming(message)
+	t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.shopDiscountApplied",
+		"Original=="+formatShopPrice(quote.Original),
+		"Discount=="+formatShopPrice(quote.Amount),
+		"Price=="+formatShopPrice(quote.Final),
+		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency")))
+	t.screenShopConfirm(message.Chat.ID, actor.userID, plan.Id)
+}
+
+// shopDiscountErrorKey names the reason a coupon was refused, in the buyer's
+// language. A code that does not exist and one that is malformed read alike.
+func (t *Tgbot) shopDiscountErrorKey(err error) string {
+	switch {
+	case errors.Is(err, service.ErrShopDiscountExpired):
+		return t.I18nBot("tgbot.messages.shopDiscountExpired")
+	case errors.Is(err, service.ErrShopDiscountExhausted):
+		return t.I18nBot("tgbot.messages.shopDiscountExhausted")
+	case errors.Is(err, service.ErrShopDiscountPerUser):
+		return t.I18nBot("tgbot.messages.shopDiscountUsed")
+	case errors.Is(err, service.ErrShopDiscountScope):
+		return t.I18nBot("tgbot.messages.shopDiscountScope")
+	case errors.Is(err, service.ErrShopDiscountMinPrice):
+		return t.I18nBot("tgbot.messages.shopDiscountMinPrice")
+	case errors.Is(err, service.ErrShopDiscountOff):
+		return t.I18nBot("tgbot.messages.shopDiscountOff")
+	default:
+		return t.I18nBot("tgbot.messages.shopDiscountInvalid")
+	}
+}
+
+// clearShopDiscount drops the stored code and repaints the plain price.
+func (t *Tgbot) clearShopDiscount(chatID, userID int64, planID, callbackID string) {
+	shopDiscountCodeClear(userID)
+	t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopDiscountCleared"))
+	t.screenShopConfirm(chatID, userID, planID)
 }
 
 // shopBuy records the order and asks the buyer for the payment receipt. The
@@ -192,7 +371,7 @@ func (t *Tgbot) shopBuy(chatID, userID int64, planID, callbackID string) {
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopDisabled"))
 		return
 	}
-	order, err := t.shopService.CreateOrder(userID, plan, cfg.InboundIds)
+	order, err := t.shopService.CreateOrderWithDiscount(userID, plan, cfg.InboundIds, shopDiscountCodeOf(userID))
 	if errors.Is(err, service.ErrShopOrderPending) {
 		// A buyer who already has an order waiting on their photo can resume it
 		// instead of being told the order exists and left without a next step.
@@ -204,13 +383,44 @@ func (t *Tgbot) shopBuy(chatID, userID int64, planID, callbackID string) {
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopOrderExists"))
 		return
 	}
+	if errors.Is(err, service.ErrShopBuyerBlocked) {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopBuyerBlocked"))
+		return
+	}
+	if errors.Is(err, service.ErrShopOutOfStock) {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopSoldOut"))
+		t.screenShop(chatID)
+		return
+	}
 	if err != nil {
+		if key, discountErr := t.shopDiscountFailure(err); discountErr {
+			shopDiscountCodeClear(userID)
+			t.sendCallbackAnswerTgBot(callbackID, key)
+			return
+		}
 		logger.Warning("tgbot: cannot create a shop order:", err)
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
 		return
 	}
+	shopDiscountCodeClear(userID)
 	t.sendShopReceiptPrompt(chatID, order)
 	t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.successfulOperation"))
+}
+
+// shopDiscountFailure maps a coupon error raised while placing the order onto
+// the buyer's message, so a code used up between confirm and pay reads clearly.
+func (t *Tgbot) shopDiscountFailure(err error) (string, bool) {
+	switch {
+	case errors.Is(err, service.ErrShopDiscountNotFound),
+		errors.Is(err, service.ErrShopDiscountOff),
+		errors.Is(err, service.ErrShopDiscountExpired),
+		errors.Is(err, service.ErrShopDiscountExhausted),
+		errors.Is(err, service.ErrShopDiscountPerUser),
+		errors.Is(err, service.ErrShopDiscountScope),
+		errors.Is(err, service.ErrShopDiscountMinPrice):
+		return t.shopDiscountErrorKey(err), true
+	}
+	return "", false
 }
 
 // sendShopReceiptPrompt shows the amount and card again and asks the buyer to
@@ -325,6 +535,7 @@ func (t *Tgbot) approveShopOrder(chatID int64, orderID int, callbackID string) {
 		return
 	}
 	t.deliverShopOrder(approved)
+	NotifyShopLowStock(approved.PlanId)
 	t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.shopApproved", "Order=="+strconv.Itoa(approved.Id)))
 	t.screenShopOrders(chatID)
 }
@@ -506,6 +717,11 @@ func (t *Tgbot) screenShopSettings(chatID int64) {
 	if cfg.WalletEnable {
 		wallet = t.I18nBot("tgbot.messages.shopStatusEnabled")
 	}
+	coupons := 0
+	if discounts, err := t.shopService.Discounts(); err == nil {
+		coupons = len(discounts)
+	}
+	blocked := len(cfg.BlockedBuyers)
 	body := t.I18nBot("tgbot.messages.shopSettingsBody",
 		"Status=="+status,
 		"Card=="+html.EscapeString(card),
@@ -517,6 +733,10 @@ func (t *Tgbot) screenShopSettings(chatID int64) {
 	body += t.I18nBot("tgbot.messages.shopWalletStatus",
 		"Status=="+wallet,
 		"Topups=="+strconv.Itoa(topups))
+	body += t.I18nBot("tgbot.messages.shopPromoStatus",
+		"Coupons=="+strconv.Itoa(coupons),
+		"Blocked=="+strconv.Itoa(blocked),
+		"LowStock=="+strconv.Itoa(cfg.LowStockThreshold))
 	rows := [][]telego.InlineKeyboardButton{
 		tu.InlineKeyboardRow(t.btn(toggleKey, cbShopToggle)),
 		tu.InlineKeyboardRow(
@@ -526,6 +746,10 @@ func (t *Tgbot) screenShopSettings(chatID int64) {
 		tu.InlineKeyboardRow(
 			t.btn("tgbot.buttons.shopSetPlans", cbShopSetPlans),
 			t.btn("tgbot.buttons.shopSetInbound", cbShopInbound),
+		),
+		tu.InlineKeyboardRow(
+			t.btn("tgbot.buttons.shopDiscounts", cbShopDiscounts),
+			t.btn("tgbot.buttons.shopBlocked", cbShopBlocked),
 		),
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopOrders", cbShopOrders)),
 	}
@@ -885,6 +1109,15 @@ func (t *Tgbot) handleShopInput(message *telego.Message, actor chatUser, state s
 	case strings.HasPrefix(state, shopStatePlanEdit):
 		t.saveShopPlanInput(message, actor, strings.TrimPrefix(state, shopStatePlanEdit))
 		return true
+	case strings.HasPrefix(state, shopStateDiscount):
+		t.saveShopDiscountCode(message, actor, strings.TrimPrefix(state, shopStateDiscount))
+		return true
+	case state == shopStateDiscountNew || strings.HasPrefix(state, shopStateDiscountEdit):
+		t.saveShopDiscountInput(message, actor, state)
+		return true
+	case state == shopStateBlock:
+		t.saveShopBlockInput(message, actor)
+		return true
 	}
 	return false
 }
@@ -966,10 +1199,10 @@ func (t *Tgbot) saveShopPlanInput(message *telego.Message, actor chatUser, editI
 	t.screenShopPlans(message.Chat.ID)
 }
 
-// splitShopCallback splits "shop_plan <id>", "shop_pay <id>" and
-// "shop_wallet_pay <id>".
+// splitShopCallback splits "shop_plan <id>", "shop_pay <id>",
+// "shop_discount <id>", "shop_discount_clear <id>" and "shop_wallet_pay <id>".
 func splitShopCallback(data string) (action, value string, ok bool) {
-	for _, candidate := range []string{"shop_plan", "shop_pay", shopCallbackWalletPay} {
+	for _, candidate := range []string{"shop_plan", "shop_pay", cbShopDiscount, shopCallbackDiscountClear, shopCallbackWalletPay} {
 		if rest, found := strings.CutPrefix(data, candidate+" "); found && rest != "" {
 			return candidate, rest, true
 		}
