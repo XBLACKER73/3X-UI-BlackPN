@@ -26,6 +26,16 @@ func (t *Tgbot) botText(key, fallback string) string {
 	return fallback
 }
 
+// botTextParams is botText for a message with template parameters. They must be
+// passed to the localizer: it renders a missing one as "<no value>", and that
+// literal makes Telegram refuse the whole HTML message.
+func (t *Tgbot) botTextParams(key, fallback string, params ...string) string {
+	if msg := t.I18nBot(key, params...); strings.TrimSpace(msg) != "" {
+		return msg
+	}
+	return fallback
+}
+
 // shopCategoryIndex reads "shop_cat <n>" into the plan category's position.
 func shopCategoryIndex(data string) (int, bool) {
 	rest, found := strings.CutPrefix(data, "shop_cat ")
@@ -65,12 +75,14 @@ func (t *Tgbot) welcomeBody(user *telego.User, configs int) string {
 			"Choose an option below."
 	}
 	if user != nil {
-		body += t.botText("tgbot.messages.welcomeChatId", "🆔 Your ChatID: <code>{{ .TgUserID }}</code>")
-		body = strings.ReplaceAll(body, "{{ .TgUserID }}", strconv.FormatInt(user.ID, 10))
+		body += t.botTextParams("tgbot.messages.welcomeChatId",
+			"🆔 Your ChatID: <code>"+strconv.FormatInt(user.ID, 10)+"</code>",
+			"TgUserID=="+strconv.FormatInt(user.ID, 10))
 	}
 	if configs > 0 {
-		body += t.botText("tgbot.messages.welcomeConfigs", "📦 Active configs: {{ .Count }}")
-		body = strings.ReplaceAll(body, "{{ .Count }}", strconv.Itoa(configs))
+		body += t.botTextParams("tgbot.messages.welcomeConfigs",
+			"📦 Active configs: "+strconv.Itoa(configs),
+			"Count=="+strconv.Itoa(configs))
 	}
 	return body
 }
@@ -120,12 +132,13 @@ func (t *Tgbot) screenProfile(chatID int64, user *telego.User) {
 	if traffics, err := t.inboundService.GetClientTrafficTgBot(userID); err == nil {
 		configs = len(traffics)
 	}
-	body := t.botText("tgbot.messages.profileBody",
-		"👤 <b>Profile</b>\r\n\r\nName: {{ .Name }}\r\nUsername: {{ .Username }}\r\nChatID: <code>{{ .TgUserID }}</code>\r\nConfigs: {{ .Count }}")
-	body = strings.ReplaceAll(body, "{{ .Name }}", html.EscapeString(name))
-	body = strings.ReplaceAll(body, "{{ .Username }}", html.EscapeString(username))
-	body = strings.ReplaceAll(body, "{{ .TgUserID }}", strconv.FormatInt(userID, 10))
-	body = strings.ReplaceAll(body, "{{ .Count }}", strconv.Itoa(configs))
+	body := t.botTextParams("tgbot.messages.profileBody",
+		"👤 <b>Profile</b>\r\n\r\nName: "+html.EscapeString(name)+
+			"\r\nUsername: "+html.EscapeString(username)+
+			"\r\nChatID: <code>"+strconv.FormatInt(userID, 10)+"</code>"+
+			"\r\nConfigs: "+strconv.Itoa(configs),
+		"Name=="+name, "Username=="+username,
+		"TgUserID=="+strconv.FormatInt(userID, 10), "Count=="+strconv.Itoa(configs))
 	rows := [][]telego.InlineKeyboardButton{
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.mySubs", cbMySubs)),
 	}

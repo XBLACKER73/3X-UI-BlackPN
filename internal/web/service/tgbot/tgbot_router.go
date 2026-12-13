@@ -223,8 +223,11 @@ func (t *Tgbot) OnReceive() {
 					if ok {
 						t.answerCommand(&message, message.Chat.ID, isAdmin)
 					}
-					command, _, _ := tu.ParseCommand(message.Text)
-					if command != "start" || isAdmin {
+					// The command message itself is noise once the menu is drawn,
+					// so it is removed in a private chat too: the greeting then
+					// stands alone instead of trailing the user's own "/start".
+					// A group or channel message is not the bot's to delete.
+					if isAdmin || message.Chat.Type == "private" {
 						t.deleteIncoming(&message)
 					}
 				})
