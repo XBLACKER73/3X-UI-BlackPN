@@ -1,0 +1,421 @@
+package tgbot
+
+import (
+	"errors"
+	"html"
+	"strconv"
+	"strings"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/logger"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
+
+	"github.com/mymmrac/telego"
+	tu "github.com/mymmrac/telego/telegoutil"
+)
+
+// The wallet lets a buyer keep a prepaid balance with the shop: they charge it
+// with a card-to-card receipt an admin approves once, and then pay orders from
+// the balance without sending a photo every time. Both the charge and the
+// purchase write a ledger line, so the balance always has a history behind it.
+const (
+	cbShopWallet       = "shop_wallet"
+	cbShopWalletCharge = "shop_wallet_charge"
+	cbShopWalletTopups = "shop_wallet_topups"
+
+	shopStateWalletAmount = "awaiting_wallet_amount"
+
+	shopCallbackTopupApprove = "wtopup_approve"
+	shopCallbackTopupReject  = "wtopup_reject"
+	shopCallbackWalletPay    = "shop_wallet_pay"
+	shopCallbackWalletCancel = "shop_wallet_cancel"
+)
+
+// walletOpen reports whether the buyer may see and use the wallet at all.
+func (t *Tgbot) walletOpen() bool {
+	cfg, err := t.shopService.GetConfig()
+	return err == nil && cfg.Enable && cfg.WalletEnable
+}
+
+// walletEntryLabel names one ledger line without leaking the internal kind.
+func (t *Tgbot) walletEntryLabel(entry model.ShopWalletEntry) string {
+	kind := t.I18nBot("tgbot.messages.walletKindTopup")
+	switch entry.Kind {
+	case model.ShopWalletOrder:
+		kind = t.I18nBot("tgbot.messages.walletKindOrder")
+	case model.ShopWalletRefund:
+		kind = t.I18nBot("tgbot.messages.walletKindRefund")
+	case model.ShopWalletCashback:
+		kind = t.I18nBot("tgbot.messages.walletKindCashback")
+	}
+	return t.I18nBot("tgbot.messages.walletEntryRow",
+		"Amount=="+formatShopPrice(entry.Amount),
+		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"),
+		"Kind=="+kind)
+}
+
+// screenWallet shows the balance and the few last reasons it changed.
+func (t *Tgbot) screenWallet(chatID, userID int64) {
+	cfg, err := t.shopService.GetConfig()
+	if err != nil || !cfg.Enable || !cfg.WalletEnable {
+		t.sendNotice(chatID, t.I18nBot("tgbot.messages.walletDisabled"))
+		return
+	}
+	summary, err := t.shopService.Summary(userID)
+	if err != nil {
+		logger.Warning("tgbot: cannot read the wallet:", err)
+		t.sendNotice(chatID, t.I18nBot("tgbot.answers.errorOperation"))
+		return
+	}
+	body := t.I18nBot("tgbot.messages.walletBody",
+		"Balance=="+formatShopPrice(summary.Balance),
+		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"))
+	for _, entry := range summary.Entries {
+		body += t.walletEntryLabel(entry)
+	}
+	rows := [][]telego.InlineKeyboardButton{
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.walletCharge", cbShopWalletCharge)),
+	}
+	if t.shopEnabled() {
+		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
+	}
+	t.renderScreen(chatID, t.newScreen("shop", body, rows...))
+}
+
+// askWalletAmount starts the charge: the buyer types the amount, then sends the
+// transfer photo.
+func (t *Tgbot) askWalletAmount(actor chatUser) {
+	cfg, err := t.shopService.GetConfig()
+	if err != nil || !cfg.Enable || !cfg.WalletEnable {
+		t.sendNotice(actor.chatID, t.I18nBot("tgbot.messages.walletDisabled"))
+		return
+	}
+	userStateMgr.set(actor, shopStateWalletAmount)
+	prompt := t.I18nBot("tgbot.messages.walletAskAmount",
+		"Min=="+formatShopPrice(cfg.MinTopup),
+		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"))
+	t.renderScreen(actor.chatID, t.newScreen("shop", prompt,
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.cancel", cbShopWallet))))
+}
+
+// saveWalletAmount reads the typed amount and opens the charge request.
+func (t *Tgbot) saveWalletAmount(message *telego.Message, actor chatUser) {
+	value := strings.NewReplacer(",", "", " ", "", "٬", "", "،", "").Replace(strings.TrimSpace(message.Text))
+	amount, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || amount <= 0 {
+		t.deleteIncoming(message)
+		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.walletInvalidAmount"))
+		return
+	}
+	userStateMgr.clear(actor)
+	topup, err := t.shopService.CreateTopup(actor.userID, amount)
+	switch {
+	case errors.Is(err, service.ErrShopTopupAmount):
+		t.deleteIncoming(message)
+		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.walletInvalidAmount"))
+		return
+	case errors.Is(err, service.ErrShopTopupOpen):
+		t.deleteIncoming(message)
+		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.walletTopupExists"))
+		return
+	case errors.Is(err, service.ErrShopOrderPending):
+		t.deleteIncoming(message)
+		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.shopOrderExists"))
+		return
+	case errors.Is(err, service.ErrShopWalletDisabled):
+		t.deleteIncoming(message)
+		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.walletDisabled"))
+		return
+	case err != nil:
+		logger.Warning("tgbot: cannot open a wallet top-up:", err)
+		t.deleteIncoming(message)
+		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.answers.errorOperation"))
+		return
+	}
+	t.deleteIncoming(message)
+	t.sendWalletReceiptPrompt(message.Chat.ID, topup)
+}
+
+// sendWalletReceiptPrompt shows where to transfer and asks for the photo.
+func (t *Tgbot) sendWalletReceiptPrompt(chatID int64, topup *model.ShopTopup) {
+	cfg, err := t.shopService.GetConfig()
+	if err != nil {
+		t.sendNotice(chatID, t.I18nBot("tgbot.answers.errorOperation"))
+		return
+	}
+	body := t.I18nBot("tgbot.messages.walletReceiptPrompt",
+		"Topup=="+strconv.Itoa(topup.Id),
+		"Amount=="+formatShopPrice(topup.Amount),
+		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"),
+		"Card=="+html.EscapeString(cfg.CardNumber),
+		"Holder=="+html.EscapeString(cfg.CardHolder))
+	t.renderScreen(chatID, t.newScreen("shop", body,
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.cancel", shopCallbackWalletCancel)),
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.wallet", cbShopWallet))))
+}
+
+// cancelWalletTopup withdraws a request the buyer never paid for.
+func (t *Tgbot) cancelWalletTopup(chatID, userID int64, callbackID string) {
+	topup, err := t.shopService.OpenTopup(userID)
+	if err != nil || topup == nil || topup.Status != model.ShopOrderAwaitingReceipt {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+		t.screenWallet(chatID, userID)
+		return
+	}
+	canceled, err := t.shopService.CancelTopup(topup.Id)
+	if err != nil || !canceled {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+		t.screenWallet(chatID, userID)
+		return
+	}
+	t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.walletTopupCanceled"))
+	t.screenWallet(chatID, userID)
+}
+
+// handleWalletReceipt stores the transfer photo of an open top-up. It reports
+// false when the message is not such a photo.
+func (t *Tgbot) handleWalletReceipt(message *telego.Message, actor chatUser) bool {
+	if len(message.Photo) == 0 || message.From == nil || checkAdmin(message.From.ID) {
+		return false
+	}
+	topup, err := t.shopService.OpenTopup(actor.userID)
+	if err != nil || topup == nil || topup.Status != model.ShopOrderAwaitingReceipt {
+		return false
+	}
+	// Telegram orders sizes smallest to largest; the last is the best copy.
+	fileID := message.Photo[len(message.Photo)-1].FileID
+	updated, err := t.shopService.AttachTopupReceipt(topup.Id, fileID)
+	if err != nil {
+		logger.Warning("tgbot: cannot attach a wallet receipt:", err)
+		t.sendNoticeNoKeyboard(message.Chat.ID, t.I18nBot("tgbot.answers.errorOperation"))
+		return true
+	}
+	t.deleteIncoming(message)
+	t.notifyAdminsTopup(updated)
+	body := t.I18nBot("tgbot.messages.walletTopupReceived",
+		"Topup=="+strconv.Itoa(updated.Id),
+		"Amount=="+formatShopPrice(updated.Amount),
+		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"))
+	t.renderScreen(message.Chat.ID, t.newScreen("shop", body,
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.wallet", cbShopWallet))))
+	return true
+}
+
+// notifyAdminsTopup posts the charge request with its approve and reject buttons,
+// carrying the buyer's transfer photo as the message media.
+func (t *Tgbot) notifyAdminsTopup(topup *model.ShopTopup) {
+	id := strconv.Itoa(topup.Id)
+	markup := tu.InlineKeyboard(tu.InlineKeyboardRow(
+		tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.shopApprove")+" #"+id).
+			WithCallbackData(shopCallbackTopupApprove+" "+id),
+		tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.shopReject")+" #"+id).
+			WithCallbackData(shopCallbackTopupReject+" "+id),
+	))
+	body := t.I18nBot("tgbot.messages.walletTopupAdmin",
+		"Topup=="+id,
+		"User=="+strconv.FormatInt(topup.TgUserID, 10),
+		"Amount=="+formatShopPrice(topup.Amount),
+		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"))
+	if topup.ReceiptFileID != "" {
+		t.SendPhotoToTgbotAdmins(topup.ReceiptFileID, body, markup)
+		return
+	}
+	t.SendMsgToTgbotAdmins(body, markup)
+}
+
+// approveTopup credits the wallet through the same service the panel uses.
+func (t *Tgbot) approveTopup(chatID int64, topupID int, callbackID string) {
+	topup, balance, err := t.shopService.ApproveTopup(topupID)
+	if err != nil {
+		reason := t.I18nBot("tgbot.answers.errorOperation")
+		if errors.Is(err, service.ErrShopTopupNotPending) {
+			reason = t.I18nBot("tgbot.messages.walletTopupAlreadyHandled")
+		}
+		logger.Warning("tgbot: cannot approve wallet top-up", topupID, ":", err)
+		t.sendCallbackAnswerTgBot(callbackID, reason)
+		t.screenShopTopups(chatID)
+		return
+	}
+	t.SendMsgToTgbot(topup.TgUserID, t.I18nBot("tgbot.messages.walletTopupApprovedUser",
+		"Amount=="+formatShopPrice(topup.Amount),
+		"Balance=="+formatShopPrice(balance),
+		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency")))
+	t.sendCallbackAnswerTgBot(callbackID,
+		t.I18nBot("tgbot.answers.shopApproved", "Order=="+strconv.Itoa(topup.Id)))
+	t.screenShopTopups(chatID)
+}
+
+// rejectTopup refuses a charge and tells the buyer, without moving money.
+func (t *Tgbot) rejectTopup(chatID int64, topupID int, callbackID string) {
+	topup, err := t.shopService.GetTopup(topupID)
+	rejected, rejectErr := t.shopService.RejectTopup(topupID)
+	if rejectErr != nil || !rejected {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+		t.screenShopTopups(chatID)
+		return
+	}
+	if err == nil && topup != nil {
+		t.SendMsgToTgbot(topup.TgUserID, t.I18nBot("tgbot.messages.walletTopupRejectedUser",
+			"Topup=="+strconv.Itoa(topup.Id)))
+	}
+	t.sendCallbackAnswerTgBot(callbackID,
+		t.I18nBot("tgbot.answers.shopRejected", "Order=="+strconv.Itoa(topupID)))
+	t.screenShopTopups(chatID)
+}
+
+// screenShopTopups is the admin's queue of wallet charge requests.
+func (t *Tgbot) screenShopTopups(chatID int64) {
+	topups, err := t.shopService.PendingTopups()
+	if err != nil {
+		logger.Warning("tgbot: cannot read the wallet top-ups:", err)
+	}
+	var body strings.Builder
+	if len(topups) == 0 {
+		body.WriteString(t.I18nBot("tgbot.messages.walletNoTopups"))
+	} else {
+		body.WriteString(t.I18nBot("tgbot.messages.walletTopupPendingCount",
+			"Count=="+strconv.Itoa(len(topups))))
+		body.WriteString("\r\n")
+		for _, topup := range topups {
+			body.WriteString(t.I18nBot("tgbot.messages.walletTopupRow",
+				"Topup=="+strconv.Itoa(topup.Id),
+				"User=="+strconv.FormatInt(topup.TgUserID, 10),
+				"Amount=="+formatShopPrice(topup.Amount),
+				"Currency=="+t.I18nBot("tgbot.messages.shopCurrency")))
+		}
+	}
+	rows := make([][]telego.InlineKeyboardButton, 0, len(topups)+1)
+	for _, topup := range topups {
+		id := strconv.Itoa(topup.Id)
+		rows = append(rows, tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.shopApprove")+" #"+id).
+				WithCallbackData(shopCallbackTopupApprove+" "+id),
+			tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.shopReject")+" #"+id).
+				WithCallbackData(shopCallbackTopupReject+" "+id),
+		))
+	}
+	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopSettings", cbShopSettings)))
+	t.renderScreen(chatID, t.newScreen("shopOrders", body.String(), rows...))
+}
+
+// walletPayRow offers a wallet payment when the buyer can afford the plan; the
+// button carries the plan, and the debit happens only when it is pressed.
+func (t *Tgbot) walletPayRow(chatID, userID int64, plan service.ShopPlan) [][]telego.InlineKeyboardButton {
+	cfg, err := t.shopService.GetConfig()
+	if err != nil || !cfg.Enable || !cfg.WalletEnable {
+		return nil
+	}
+	balance, err := t.shopService.WalletBalance(userID)
+	if err != nil || balance < plan.Price {
+		return nil
+	}
+	return [][]telego.InlineKeyboardButton{
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.walletPay", t.encodeQuery(shopCallbackWalletPay+" "+plan.Id))),
+	}
+}
+
+// shopWalletPay buys the plan from the balance and hands the order to the admins,
+// who deliver it through the same approve path as a receipt order.
+func (t *Tgbot) shopWalletPay(chatID, userID int64, planID, callbackID string) {
+	cfg, plan, ok := t.shopPlan(planID)
+	if !ok {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopDisabled"))
+		return
+	}
+	if !cfg.WalletEnable {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.walletDisabled"))
+		return
+	}
+	order, err := t.shopService.PayOrderFromWallet(userID, plan, cfg.InboundIds)
+	switch {
+	case errors.Is(err, service.ErrShopInsufficientBalance):
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.walletInsufficient"))
+		t.screenWallet(chatID, userID)
+		return
+	case errors.Is(err, service.ErrShopOrderPending):
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopOrderExists"))
+		return
+	case err != nil:
+		logger.Warning("tgbot: cannot pay a shop order from the wallet:", err)
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+		return
+	}
+	t.notifyAdminsWalletOrder(order)
+	t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.successfulOperation"))
+	t.renderScreen(chatID, t.newScreen("shop", t.I18nBot("tgbot.messages.walletOrderPaid",
+		"Order=="+strconv.Itoa(order.Id),
+		"Price=="+formatShopPrice(order.Price),
+		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency")),
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders)),
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.wallet", cbShopWallet))))
+}
+
+// notifyAdminsWalletOrder posts a paid order; there is no receipt to approve, so
+// the message says the buyer already paid from the balance.
+func (t *Tgbot) notifyAdminsWalletOrder(order *model.ShopOrder) {
+	id := strconv.Itoa(order.Id)
+	markup := tu.InlineKeyboard(tu.InlineKeyboardRow(
+		tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.shopApprove")+" #"+id).
+			WithCallbackData(shopCallbackApprove+" "+id),
+		tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.shopReject")+" #"+id).
+			WithCallbackData(shopCallbackReject+" "+id),
+	))
+	body := t.I18nBot("tgbot.messages.walletNewOrderAdmin",
+		"Order=="+id,
+		"User=="+strconv.FormatInt(order.TgUserID, 10),
+		"Title=="+order.PlanTitle,
+		"Traffic=="+strconv.FormatInt(order.TrafficGB, 10),
+		"Days=="+strconv.Itoa(order.Days),
+		"Price=="+formatShopPrice(order.Price),
+		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"))
+	t.SendMsgToTgbotAdmins(body, markup)
+}
+
+// splitTopupCallback splits "wtopup_approve <id>".
+func splitTopupCallback(data string) (action string, id int, ok bool) {
+	for _, candidate := range []string{shopCallbackTopupApprove, shopCallbackTopupReject} {
+		rest, found := strings.CutPrefix(data, candidate+" ")
+		if !found {
+			continue
+		}
+		parsed, err := strconv.Atoi(strings.TrimSpace(rest))
+		if err != nil || parsed <= 0 {
+			return "", 0, false
+		}
+		return candidate, parsed, true
+	}
+	return "", 0, false
+}
+
+// NotifyWalletTopupApproved tells the buyer their charge landed, when the panel
+// approves it instead of the bot.
+func NotifyWalletTopupApproved(topup *model.ShopTopup, balance int64) {
+	if topup == nil {
+		return
+	}
+	t := new(Tgbot)
+	t.SendMsgToTgbot(topup.TgUserID, t.I18nBot("tgbot.messages.walletTopupApprovedUser",
+		"Amount=="+formatShopPrice(topup.Amount),
+		"Balance=="+formatShopPrice(balance),
+		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency")))
+}
+
+// NotifyWalletTopupRejected tells the buyer a charge was refused from the panel.
+func NotifyWalletTopupRejected(topup *model.ShopTopup) {
+	if topup == nil {
+		return
+	}
+	t := new(Tgbot)
+	t.SendMsgToTgbot(topup.TgUserID, t.I18nBot("tgbot.messages.walletTopupRejectedUser",
+		"Topup=="+strconv.Itoa(topup.Id)))
+}
+
+// walletButtonRow is the menu row a buyer sees when the wallet is open.
+func (t *Tgbot) walletButtonRow() [][]telego.InlineKeyboardButton {
+	if !t.walletOpen() {
+		return nil
+	}
+	return [][]telego.InlineKeyboardButton{
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.wallet", cbShopWallet)),
+	}
+}

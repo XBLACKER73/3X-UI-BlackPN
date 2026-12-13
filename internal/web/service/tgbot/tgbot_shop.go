@@ -162,7 +162,7 @@ func (t *Tgbot) screenShopCategory(chatID int64, index int) {
 }
 
 // screenShopConfirm shows the card and the exact amount before anything is ordered.
-func (t *Tgbot) screenShopConfirm(chatID int64, planID string) {
+func (t *Tgbot) screenShopConfirm(chatID, userID int64, planID string) {
 	cfg, plan, ok := t.shopPlan(planID)
 	if !ok || !shopReady(cfg) {
 		t.sendNotice(chatID, t.I18nBot("tgbot.messages.shopDisabled"))
@@ -178,8 +178,9 @@ func (t *Tgbot) screenShopConfirm(chatID int64, planID string) {
 		"Holder=="+html.EscapeString(cfg.CardHolder))
 	rows := [][]telego.InlineKeyboardButton{
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopPay", t.encodeQuery("shop_pay "+plan.Id))),
-		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)),
 	}
+	rows = append(rows, t.walletPayRow(chatID, userID, plan)...)
+	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
 	t.renderScreen(chatID, t.newScreen("shop", body, rows...))
 }
 
@@ -497,6 +498,14 @@ func (t *Tgbot) screenShopSettings(chatID int64) {
 	if orders, err := t.shopService.PendingOrders(); err == nil {
 		pending = len(orders)
 	}
+	topups := 0
+	if waiting, err := t.shopService.PendingTopups(); err == nil {
+		topups = len(waiting)
+	}
+	wallet := t.I18nBot("tgbot.messages.shopStatusDisabled")
+	if cfg.WalletEnable {
+		wallet = t.I18nBot("tgbot.messages.shopStatusEnabled")
+	}
 	body := t.I18nBot("tgbot.messages.shopSettingsBody",
 		"Status=="+status,
 		"Card=="+html.EscapeString(card),
@@ -505,6 +514,9 @@ func (t *Tgbot) screenShopSettings(chatID int64) {
 		"Plans=="+strconv.Itoa(active)+"/"+strconv.Itoa(plans),
 		"Categories=="+strconv.Itoa(len(service.ShopCategories(cfg.Plans))),
 		"Pending=="+strconv.Itoa(pending))
+	body += t.I18nBot("tgbot.messages.shopWalletStatus",
+		"Status=="+wallet,
+		"Topups=="+strconv.Itoa(topups))
 	rows := [][]telego.InlineKeyboardButton{
 		tu.InlineKeyboardRow(t.btn(toggleKey, cbShopToggle)),
 		tu.InlineKeyboardRow(
@@ -516,6 +528,9 @@ func (t *Tgbot) screenShopSettings(chatID int64) {
 			t.btn("tgbot.buttons.shopSetInbound", cbShopInbound),
 		),
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopOrders", cbShopOrders)),
+	}
+	if cfg.WalletEnable {
+		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.walletTopups", cbShopWalletTopups)))
 	}
 	t.renderScreen(chatID, t.newScreen("shopSettings", body, rows...))
 }
@@ -951,9 +966,10 @@ func (t *Tgbot) saveShopPlanInput(message *telego.Message, actor chatUser, editI
 	t.screenShopPlans(message.Chat.ID)
 }
 
-// splitShopCallback splits "shop_plan <id>" and "shop_pay <id>".
+// splitShopCallback splits "shop_plan <id>", "shop_pay <id>" and
+// "shop_wallet_pay <id>".
 func splitShopCallback(data string) (action, value string, ok bool) {
-	for _, candidate := range []string{"shop_plan", "shop_pay"} {
+	for _, candidate := range []string{"shop_plan", "shop_pay", shopCallbackWalletPay} {
 		if rest, found := strings.CutPrefix(data, candidate+" "); found && rest != "" {
 			return candidate, rest, true
 		}

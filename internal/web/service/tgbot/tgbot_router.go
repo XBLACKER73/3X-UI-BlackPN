@@ -259,8 +259,11 @@ func (t *Tgbot) OnReceive() {
 				defer recoverBotPanic()
 				userStateMgr.maybePrune(time.Hour)
 				actor := messageActor(message)
-				// A buyer's payment photo completes their waiting order before any
-				// text wizard step looks at the message.
+				// A buyer's payment photo completes their open wallet top-up or
+				// waiting order before any text wizard step looks at the message.
+				if len(message.Photo) > 0 && t.handleWalletReceipt(&message, actor) {
+					return nil
+				}
 				if len(message.Photo) > 0 && t.handleShopReceipt(&message, actor) {
 					return nil
 				}
@@ -270,6 +273,10 @@ func (t *Tgbot) OnReceive() {
 						return nil
 					}
 					if t.handleShopInput(&message, actor, userState) {
+						return nil
+					}
+					if userState == shopStateWalletAmount {
+						t.saveWalletAmount(&message, actor)
 						return nil
 					}
 					// Only a wizard step touches the draft, so only it takes the lock.
@@ -1128,6 +1135,20 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 		return
 	}
 
+	// Wallet top-up approvals name a request; only an admin reaches this point.
+	if action, topupID, ok := splitTopupCallback(callbackQuery.Data); ok {
+		if !isAdmin {
+			t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.errorOperation"))
+			return
+		}
+		if action == shopCallbackTopupApprove {
+			t.approveTopup(chatId, topupID, callbackQuery.ID)
+		} else {
+			t.rejectTopup(chatId, topupID, callbackQuery.ID)
+		}
+		return
+	}
+
 	switch callbackQuery.Data {
 	case "home":
 		t.screenHome(chatId, callbackQuery.From.ID)
@@ -1162,6 +1183,18 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 		} else {
 			t.screenMyOrders(chatId, callbackQuery.From.ID)
 		}
+	case cbShopWallet:
+		t.screenWallet(chatId, callbackQuery.From.ID)
+	case cbShopWalletCharge:
+		t.answerSilent(callbackQuery.ID)
+		t.askWalletAmount(actor)
+	case cbShopWalletTopups:
+		if isAdmin {
+			t.answerSilent(callbackQuery.ID)
+			t.screenShopTopups(chatId)
+		}
+	case shopCallbackWalletCancel:
+		t.cancelWalletTopup(chatId, callbackQuery.From.ID, callbackQuery.ID)
 	case cbShopSettings:
 		t.screenShopSettings(chatId)
 	case cbShopInbound:
@@ -1413,9 +1446,11 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 			switch action {
 			case "shop_plan":
 				t.answerSilent(callbackQuery.ID)
-				t.screenShopConfirm(chatId, planID)
+				t.screenShopConfirm(chatId, callbackQuery.From.ID, planID)
 			case "shop_pay":
 				t.shopBuy(chatId, callbackQuery.From.ID, planID, callbackQuery.ID)
+			case shopCallbackWalletPay:
+				t.shopWalletPay(chatId, callbackQuery.From.ID, planID, callbackQuery.ID)
 			}
 			return
 		}
@@ -1467,7 +1502,8 @@ func isClientSelfCallback(data string) bool {
 	// own (it is the message it sits on), so it is safe for anyone to reach.
 	case "home", "hide", "client_traffic", "client_commands", "client_sub_links",
 		"client_individual_links", "client_qr_links", "client_one_link", cbClientGuide,
-		cbShop, cbShopOrders, cbProfile, cbMySubs, shopCallbackCancel:
+		cbShop, cbShopOrders, cbProfile, cbMySubs, shopCallbackCancel,
+		cbShopWallet, cbShopWalletCharge, shopCallbackWalletCancel:
 		return true
 	// Paging only turns the screen already tracked for the caller's own chat.
 	case cbPageNext, cbPagePrev, cbPageNone:

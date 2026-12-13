@@ -12,6 +12,7 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 
 	"gorm.io/gorm"
 )
@@ -47,6 +48,11 @@ type ShopSettings struct {
 	CardNumber string `json:"cardNumber"`
 	CardHolder string `json:"cardHolder"`
 	InboundIds []int  `json:"inboundIds"`
+	// WalletEnable opens the buyer wallet. MinTopup is the smallest charge
+	// accepted; CashbackPercent is the share of an approved order credited back.
+	WalletEnable    bool  `json:"walletEnable"`
+	MinTopup        int64 `json:"minTopup"`
+	CashbackPercent int   `json:"cashbackPercent"`
 }
 
 // ShopConfig is the settings with the plans decoded. The bot edits this exact
@@ -139,6 +145,9 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	cfg.CardHolder = row.CardHolder
 	cfg.InboundIds = decodeShopInboundIDs(row)
 	cfg.Plans = decodeShopPlans(row.Plans)
+	cfg.WalletEnable = row.WalletEnable
+	cfg.MinTopup = row.MinTopup
+	cfg.CashbackPercent = row.CashbackPercent
 	return cfg, nil
 }
 
@@ -152,6 +161,12 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 	settings.CardNumber = strings.TrimSpace(settings.CardNumber)
 	settings.CardHolder = strings.TrimSpace(settings.CardHolder)
 	settings.InboundIds = normalizeInboundIDs(settings.InboundIds)
+	if settings.MinTopup < 0 {
+		return errors.New("the minimum wallet top-up cannot be negative")
+	}
+	if settings.CashbackPercent < 0 || settings.CashbackPercent > 100 {
+		return errors.New("cashback must be between 0 and 100 percent")
+	}
 	inboundIdsJSON, err := json.Marshal(settings.InboundIds)
 	if err != nil {
 		return err
@@ -169,11 +184,14 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 	return db.Model(&model.ShopConfig{}).
 		Where("id = ?", shopConfigRowID).
 		Updates(map[string]any{
-			"enable":      settings.Enable,
-			"card_number": settings.CardNumber,
-			"card_holder": settings.CardHolder,
-			"inbound_id":  firstInbound,
-			"inbound_ids": string(inboundIdsJSON),
+			"enable":           settings.Enable,
+			"card_number":      settings.CardNumber,
+			"card_holder":      settings.CardHolder,
+			"inbound_id":       firstInbound,
+			"inbound_ids":      string(inboundIdsJSON),
+			"wallet_enable":    settings.WalletEnable,
+			"min_topup":        settings.MinTopup,
+			"cashback_percent": settings.CashbackPercent,
 		}).Error
 }
 
@@ -560,6 +578,16 @@ func (s *ShopService) ApproveOrder(id int) (*model.ShopOrder, error) {
 	}
 	order.Email = email
 	order.Status = model.ShopOrderApproved
+	// A delivered order earns its cashback once; a payment problem must not undo
+	// a client Telegram already told the buyer about.
+	if cfg, cfgErr := s.GetConfig(); cfgErr == nil && cfg.CashbackPercent > 0 && order.Price > 0 {
+		amount := order.Price * int64(cfg.CashbackPercent) / 100
+		if amount > 0 {
+			if err := s.CreditWallet(order.TgUserID, amount, model.ShopWalletCashback, order.Id); err != nil {
+				logger.Warning("shop: cannot credit cashback for order", order.Id, ":", err)
+			}
+		}
+	}
 	return order, nil
 }
 
@@ -634,19 +662,42 @@ func (s *ShopService) ReopenOrder(id int) error {
 		}).Error
 }
 
-// RejectOrder cancels a pending order; it refuses one already handled.
+// RejectOrder cancels a pending order; it refuses one already handled. An order
+// the buyer paid for from their balance is refunded in the same transaction, so
+// a rejection never keeps the money.
 func (s *ShopService) RejectOrder(id int) (bool, error) {
 	db := database.GetDB()
 	if db == nil {
 		return false, errors.New("database is not ready")
 	}
-	res := db.Model(&model.ShopOrder{}).
-		Where("id = ? AND status = ?", id, model.ShopOrderPending).
-		Updates(map[string]any{
-			"status":     model.ShopOrderRejected,
-			"updated_at": time.Now().UnixMilli(),
-		})
-	return res.RowsAffected == 1, res.Error
+	rejected := false
+	err := db.Transaction(func(tx *gorm.DB) error {
+		order := model.ShopOrder{}
+		if err := tx.First(&order, "id = ?", id).Error; err != nil {
+			return err
+		}
+		if order.Status != model.ShopOrderPending {
+			return nil
+		}
+		res := tx.Model(&model.ShopOrder{}).
+			Where("id = ? AND status = ?", id, model.ShopOrderPending).
+			Updates(map[string]any{
+				"status":     model.ShopOrderRejected,
+				"updated_at": time.Now().UnixMilli(),
+			})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return nil
+		}
+		rejected = true
+		if !order.PaidFromWallet || order.Price <= 0 {
+			return nil
+		}
+		return creditWalletTx(tx, order.TgUserID, order.Price, model.ShopWalletRefund, order.Id)
+	})
+	return rejected, err
 }
 
 // orderInboundIDs decodes the inbounds an order reserved when it was placed.

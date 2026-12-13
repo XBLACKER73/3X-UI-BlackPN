@@ -33,6 +33,9 @@ func (a *ShopController) initRouter(g *gin.RouterGroup) {
 	g.GET("/stats", a.stats)
 	g.POST("/orders/:id/approve", a.approve)
 	g.POST("/orders/:id/reject", a.reject)
+	g.GET("/topups", a.topups)
+	g.POST("/topups/:id/approve", a.approveTopup)
+	g.POST("/topups/:id/reject", a.rejectTopup)
 }
 
 func (a *ShopController) getConfig(c *gin.Context) {
@@ -160,4 +163,53 @@ func (a *ShopController) reject(c *gin.Context) {
 		tgbot.NotifyShopOrderRejected(order)
 	}
 	jsonMsg(c, I18nWeb(c, "pages.shop.toasts.reject"), nil)
+}
+
+// topups lists the wallet charge requests, newest first.
+func (a *ShopController) topups(c *gin.Context) {
+	topups, err := a.shopService.AllTopups(200)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.load"), err)
+		return
+	}
+	jsonObj(c, topups, nil)
+}
+
+// approveTopup credits the wallet through the same code path the bot uses, then
+// tells the buyer when the bot is running.
+func (a *ShopController) approveTopup(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.topupApprove"), err)
+		return
+	}
+	topup, balance, err := a.shopService.ApproveTopup(id)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.topupApprove"), err)
+		return
+	}
+	tgbot.NotifyWalletTopupApproved(topup, balance)
+	jsonMsgObj(c, I18nWeb(c, "pages.shop.toasts.topupApprove"), topup, nil)
+}
+
+func (a *ShopController) rejectTopup(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.topupReject"), err)
+		return
+	}
+	topup, topupErr := a.shopService.GetTopup(id)
+	rejected, err := a.shopService.RejectTopup(id)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.topupReject"), err)
+		return
+	}
+	if !rejected {
+		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.topupReject"), service.ErrShopTopupNotPending)
+		return
+	}
+	if topupErr == nil && topup != nil {
+		tgbot.NotifyWalletTopupRejected(topup)
+	}
+	jsonMsg(c, I18nWeb(c, "pages.shop.toasts.topupReject"), nil)
 }

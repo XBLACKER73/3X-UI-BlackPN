@@ -7,6 +7,7 @@ import {
   Card,
   Col,
   ConfigProvider,
+  Divider,
   Form,
   Input,
   InputNumber,
@@ -59,6 +60,7 @@ import {
   type ShopSettings,
 } from '@/schemas/shop';
 import AppSidebar from '@/layouts/AppSidebar';
+import ShopTopups from './ShopTopups';
 import './ShopPage.css';
 
 const emptySettings: ShopSettings = {
@@ -66,6 +68,9 @@ const emptySettings: ShopSettings = {
   cardNumber: '',
   cardHolder: '',
   inboundIds: [],
+  walletEnable: false,
+  minTopup: 0,
+  cashbackPercent: 0,
 };
 
 const planDefaults = { category: '', trafficGb: 30, days: 30, price: 100000, enabled: true };
@@ -785,6 +790,58 @@ export default function ShopPage() {
                               />
                             </Form.Item>
                           </Col>
+                          <Col xs={24}>
+                            <Divider titlePlacement="start" plain>
+                              {t('pages.shop.wallet')}
+                            </Divider>
+                          </Col>
+                          <Col xs={24} sm={8} md={6}>
+                            <Form.Item
+                              label={t('pages.shop.walletEnable')}
+                              htmlFor="shop-wallet-enable"
+                              help={t('pages.shop.walletHint')}
+                            >
+                              <Switch
+                                id="shop-wallet-enable"
+                                checked={settings.walletEnable}
+                                onChange={(checked) => patchSettings({ walletEnable: checked })}
+                              />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} sm={8} md={6}>
+                            <Form.Item label={t('pages.shop.minTopup')} htmlFor="shop-min-topup">
+                              <InputNumber
+                                id="shop-min-topup"
+                                min={0}
+                                step={10000}
+                                style={{ width: '100%' }}
+                                addonAfter={t('pages.shop.currency')}
+                                value={settings.minTopup}
+                                onChange={(value) =>
+                                  patchSettings({ minTopup: Number(value ?? 0) })
+                                }
+                              />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} sm={8} md={6}>
+                            <Form.Item
+                              label={t('pages.shop.cashback')}
+                              htmlFor="shop-cashback"
+                              help={t('pages.shop.cashbackHint')}
+                            >
+                              <InputNumber
+                                id="shop-cashback"
+                                min={0}
+                                max={100}
+                                style={{ width: '100%' }}
+                                addonAfter="%"
+                                value={settings.cashbackPercent}
+                                onChange={(value) =>
+                                  patchSettings({ cashbackPercent: Number(value ?? 0) })
+                                }
+                              />
+                            </Form.Item>
+                          </Col>
                         </Row>
                         {showSettingsError('plans') && (
                           <Typography.Text type="danger" role="alert">
@@ -794,6 +851,12 @@ export default function ShopPage() {
                       </Form>
                     </Card>
                   </Col>
+
+                  {settings.walletEnable && (
+                    <Col span={24}>
+                      <ShopTopups />
+                    </Col>
+                  )}
 
                   <Col span={24}>
                     <Card

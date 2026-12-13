@@ -18,9 +18,24 @@ export const ShopSettingsSchema = z.object({
   cardNumber: z.string(),
   cardHolder: z.string(),
   inboundIds: z.array(z.number().int()),
+  walletEnable: z.boolean(),
+  minTopup: z.number(),
+  cashbackPercent: z.number(),
 });
 
 export type ShopSettings = z.infer<typeof ShopSettingsSchema>;
+
+// One wallet charge request in the panel's queue.
+export const ShopTopupSchema = z.object({
+  id: z.number(),
+  tgUserId: z.number(),
+  amount: z.number(),
+  receiptFileId: z.string().optional(),
+  status: z.string(),
+  createdAt: z.number().optional(),
+});
+
+export type ShopTopup = z.infer<typeof ShopTopupSchema>;
 
 // The numbers behind the page's summary cards.
 export const ShopStatsSchema = z.object({
@@ -60,6 +75,27 @@ export function parseShopSettings(raw: unknown): ShopSettings {
     cardNumber: value.cardNumber ?? '',
     cardHolder: value.cardHolder ?? '',
     inboundIds: (value.inboundIds ?? []).map((id) => Number(id)),
+    walletEnable: Boolean(value.walletEnable),
+    minTopup: Number(value.minTopup ?? 0),
+    cashbackPercent: Number(value.cashbackPercent ?? 0),
+  });
+}
+
+export function parseShopTopups(raw: unknown): ShopTopup[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((row) => {
+    const value = (row ?? {}) as Record<string, unknown>;
+    const parsed = ShopTopupSchema.safeParse({
+      ...value,
+      id: Number(value.id ?? 0),
+      tgUserId: Number(value.tgUserId ?? 0),
+      amount: Number(value.amount ?? 0),
+      createdAt:
+        value.createdAt === undefined || value.createdAt === null
+          ? undefined
+          : Number(value.createdAt),
+    });
+    return parsed.success ? [parsed.data] : [];
   });
 }
 

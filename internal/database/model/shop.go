@@ -13,6 +13,15 @@ type ShopConfig struct {
 	// Plans holds the priced packages as JSON; they are small and edited as a whole.
 	Plans     string `json:"plans" gorm:"type:text"`
 	UpdatedAt int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+
+	// WalletEnable opens the buyer wallet: prepaid balance, top-up requests and
+	// paying an order from the balance instead of a receipt.
+	WalletEnable bool `json:"walletEnable" gorm:"column:wallet_enable;default:false"`
+	// MinTopup is the smallest wallet top-up accepted, in the shop currency.
+	MinTopup int64 `json:"minTopup" gorm:"column:min_topup;default:0"`
+	// CashbackPercent credits this share of an approved order back to the
+	// buyer's wallet; 0 turns cashback off.
+	CashbackPercent int `json:"cashbackPercent" gorm:"column:cashback_percent;default:0"`
 }
 
 func (ShopConfig) TableName() string { return "shop_configs" }
@@ -44,8 +53,63 @@ type ShopOrder struct {
 	// ReceiptFileID is the Telegram file id of the buyer's payment photo; it is
 	// set when the order leaves awaiting_receipt for pending.
 	ReceiptFileID string `json:"receiptFileId" gorm:"column:receipt_file_id"`
+	// PaidFromWallet marks an order the buyer already paid from their balance, so
+	// it needs no receipt and a rejection has to refund the wallet.
+	PaidFromWallet bool  `json:"paidFromWallet" gorm:"column:paid_from_wallet;default:false"`
+	CreatedAt      int64 `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt      int64 `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+}
+
+func (ShopOrder) TableName() string { return "shop_orders" }
+
+// ShopWallet is one buyer's prepaid balance. The row is created on first use and
+// every change goes through a ledger entry in the same transaction, so the two
+// can be reconciled.
+type ShopWallet struct {
+	TgUserID  int64 `json:"tgUserId" gorm:"primaryKey;column:tg_user_id;autoIncrement:false"`
+	Balance   int64 `json:"balance" gorm:"not null;default:0"`
+	UpdatedAt int64 `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+}
+
+func (ShopWallet) TableName() string { return "shop_wallets" }
+
+// Wallet entry kinds. Every balance change names why it happened, so the buyer's
+// history and the admin's audit read the same rows.
+const (
+	ShopWalletTopup    = "topup"
+	ShopWalletOrder    = "order"
+	ShopWalletRefund   = "refund"
+	ShopWalletCashback = "cashback"
+	ShopWalletAdjust   = "adjust"
+)
+
+// ShopWalletEntry is one line of the wallet ledger. Amount is signed: a credit
+// is positive, a purchase or a correction negative.
+type ShopWalletEntry struct {
+	Id        int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	TgUserID  int64  `json:"tgUserId" gorm:"column:tg_user_id;index"`
+	Amount    int64  `json:"amount"`
+	Kind      string `json:"kind" gorm:"index"`
+	RefId     int    `json:"refId" gorm:"column:ref_id"`
+	CreatedAt int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+}
+
+func (ShopWalletEntry) TableName() string { return "shop_wallet_entries" }
+
+// ShopTopup is one wallet charge request: the buyer says how much, sends a
+// card-to-card receipt photo, and an admin credits the wallet once.
+type ShopTopup struct {
+	Id            int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	TgUserID      int64  `json:"tgUserId" gorm:"column:tg_user_id;index"`
+	Amount        int64  `json:"amount"`
+	ReceiptFileID string `json:"receiptFileId" gorm:"column:receipt_file_id"`
+	Status        string `json:"status" gorm:"index;default:awaiting_receipt"`
 	CreatedAt     int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
 	UpdatedAt     int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
 }
 
-func (ShopOrder) TableName() string { return "shop_orders" }
+func (ShopTopup) TableName() string { return "shop_topups" }
+
+// A top-up walks the same statuses as an order: it waits for the buyer's photo,
+// then for an admin, and only an approved one moves money.
+func (t *ShopTopup) AwaitingReceipt() bool { return t.Status == ShopOrderAwaitingReceipt }

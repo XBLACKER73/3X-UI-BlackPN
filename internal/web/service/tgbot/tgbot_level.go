@@ -87,7 +87,8 @@ func (t *Tgbot) gateCallback(query *telego.CallbackQuery) (isAdmin bool, ok bool
 // strangerCallbackAllowed lists the buttons an account with no client may press.
 func strangerCallbackAllowed(data string) bool {
 	switch data {
-	case cbProfile, cbMySubs, cbShop, cbShopOrders, cbClientGuide, "home", "hide",
+	case cbProfile, cbMySubs, cbShop, cbShopOrders, cbShopWallet, cbShopWalletCharge,
+		shopCallbackWalletCancel, cbClientGuide, "home", "hide",
 		cbPageNext, cbPagePrev, cbPageNone:
 		return true
 	}

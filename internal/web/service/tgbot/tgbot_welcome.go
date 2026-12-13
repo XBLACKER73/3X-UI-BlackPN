@@ -98,6 +98,7 @@ func (t *Tgbot) welcomeRows() [][]telego.InlineKeyboardButton {
 	if t.shopEnabled() {
 		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
 	}
+	rows = append(rows, t.walletButtonRow()...)
 	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.setupGuide", cbClientGuide)))
 	return rows
 }

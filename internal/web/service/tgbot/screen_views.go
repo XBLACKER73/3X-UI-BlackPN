@@ -74,6 +74,7 @@ func (t *Tgbot) screenClientHome(chatID, userID int64, delivery ...screenDeliver
 	if t.shopEnabled() {
 		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
 	}
+	rows = append(rows, t.walletButtonRow()...)
 	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.profile", cbProfile)))
 	t.renderScreen(chatID, t.rootScreen("main", body.String(), rows...), delivery...)
 }
