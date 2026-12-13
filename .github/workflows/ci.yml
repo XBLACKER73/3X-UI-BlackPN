@@ -1156,8 +1156,11 @@ jobs:
       - name: shellcheck
         run: |
           shellcheck --severity=style DockerInit.sh DockerEntrypoint.sh deploy/test/smoke-noninteractive.sh deploy/test/installer-panel-port.sh
+          shellcheck --severity=style -e SC1091 scripts/lib/release-build-mode.sh scripts/refresh-existing-release.sh scripts/test/refresh-existing-release-test.sh
           shellcheck --severity=error install.sh update.sh x-ui.sh
           shellcheck --severity=style -e SC1091 scripts/lib/ip-ssl.sh scripts/sync-ip-ssl-helpers.sh scripts/test/ip-ssl-*.sh
+      - name: Existing release refresh regressions
+        run: bash scripts/test/refresh-existing-release-test.sh
       - name: IP certificate regressions (no ACME orders)
         run: |
           bash -n install.sh

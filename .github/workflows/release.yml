@@ -2,6 +2,11 @@ name: Release 3X-UI
 
 on:
   workflow_dispatch:
+    inputs:
+      refresh_release_tag:
+        description: 'Existing stable tag to refresh (leave blank to build only)'
+        required: false
+        type: string
   # Only main (dev channel) and version tags ship binaries; build any other
   # branch on demand via workflow_dispatch.
   push:
@@ -59,6 +64,8 @@ jobs:
         working-directory: frontend
 
       - name: Build 3X-UI
+        env:
+          REFRESH_RELEASE_TAG: ${{ inputs.refresh_release_tag }}
         run: |
           CURL_RETRY="--retry 5 --retry-all-errors --retry-delay 3"
           fetch() { wget -q --tries=5 --waitretry=10 --retry-on-http-error=429,500,502,503 "$@"; }
@@ -88,10 +95,11 @@ jobs:
           export CC=$(realpath "$(find "$TOOLCHAIN_DIR/bin" -name '*-gcc.br_real' -type f -executable | head -n1)")
           [ -z "$CC" ] && { echo "No gcc.br_real found in $TOOLCHAIN_DIR/bin" >&2; exit 1; }
           cd -
-          # Stamp the commit into per-commit (dev channel) builds only; tagged
-          # stable releases stay unstamped so config.IsDevBuild() returns false.
+          # Tagged and explicitly refreshed stable builds stay unstamped so
+          # config.IsDevBuild() returns false; other branch builds are dev builds.
+          source scripts/lib/release-build-mode.sh
           LDFLAGS="-w -s -linkmode external -extldflags '-static'"
-          if [[ "$GITHUB_REF" != refs/tags/* ]]; then
+          if is_development_build; then
             LDFLAGS="$LDFLAGS -X github.com/mhsanaei/3x-ui/v3/internal/config.buildCommit=${GITHUB_SHA::8} -X github.com/mhsanaei/3x-ui/v3/internal/config.buildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           fi
           go build -buildvcs=true -ldflags "$LDFLAGS" -o xui-release -v .
@@ -243,6 +251,8 @@ jobs:
 
       - name: Build 3X-UI for Windows (CGO)
         shell: msys2 {0}
+        env:
+          REFRESH_RELEASE_TAG: ${{ inputs.refresh_release_tag }}
         run: |
           export PATH="/c/hostedtoolcache/windows/go/$(ls /c/hostedtoolcache/windows/go | sort -V | tail -n1)/x64/bin:$PATH"
 
@@ -260,9 +270,10 @@ jobs:
           go run github.com/tc-hib/go-winres@v0.3.3 make --arch amd64 \
             --product-version "$PANEL_VERSION" --file-version "$PANEL_VERSION"
 
-          # Stamp the commit into per-commit (dev channel) builds only.
+          # Stable tags and explicit refreshes keep the embedded panel version.
+          source scripts/lib/release-build-mode.sh
           LDFLAGS="-w -s"
-          if [[ "$GITHUB_REF" != refs/tags/* ]]; then
+          if is_development_build; then
             LDFLAGS="$LDFLAGS -X github.com/mhsanaei/3x-ui/v3/internal/config.buildCommit=${GITHUB_SHA:0:8} -X github.com/mhsanaei/3x-ui/v3/internal/config.buildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           fi
           go build -buildvcs=true -ldflags "$LDFLAGS" -o xui-release.exe -v .
@@ -376,6 +387,45 @@ jobs:
           [[ "$current" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$(printf '%s\n%s\n' "$current" "$TAG" | sort -V | tail -n 1)" == "$TAG" ]]
           gh release edit "$TAG" --prerelease=false --latest
+
+  # A manual run only changes an existing stable release when the tag input is
+  # explicitly supplied. The normal workflow_dispatch remains build-only.
+  refresh-existing-release:
+    name: Refresh existing stable release
+    needs: [build, build-windows]
+    if: github.event_name == 'workflow_dispatch' && inputs.refresh_release_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: stable-release
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REFRESH_RELEASE_TAG: ${{ inputs.refresh_release_tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: release-artifacts
+          merge-multiple: true
+
+      - name: Verify build and save the existing assets
+        run: bash scripts/refresh-existing-release.sh prepare
+
+      - name: Keep existing release assets for recovery
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-backup-${{ github.run_id }}-${{ github.run_attempt }}
+          path: release-backup/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Replace and verify release assets
+        run: bash scripts/refresh-existing-release.sh publish
 
   # =================================
   #  Rolling dev channel (per-commit)
