@@ -22,6 +22,8 @@ const (
 	cbShopWallet       = "shop_wallet"
 	cbShopWalletCharge = "shop_wallet_charge"
 	cbShopWalletTopups = "shop_wallet_topups"
+	// cbShopWalletPreset carries one of the saved quick amounts.
+	cbShopWalletPreset = "shop_wallet_preset"
 
 	shopStateWalletAmount = "awaiting_wallet_amount"
 
@@ -71,14 +73,28 @@ func (t *Tgbot) screenWallet(chatID, userID int64) {
 		t.sendNotice(chatID, t.I18nBot("tgbot.answers.errorOperation"))
 		return
 	}
+	currency := t.I18nBot("tgbot.messages.shopCurrency")
 	body := t.I18nBot("tgbot.messages.walletBody",
 		"Balance=="+formatShopPrice(summary.Balance),
-		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"))
+		"Currency=="+currency)
 	for _, entry := range summary.Entries {
 		body += t.walletEntryLabel(entry)
 	}
-	rows := [][]telego.InlineKeyboardButton{
-		tu.InlineKeyboardRow(t.btn("tgbot.buttons.walletCharge", cbShopWalletCharge)),
+	// Two quick amounts share a row, so the wallet keeps the charge button and the
+	// history visible without a column of nearly identical buttons.
+	rows := make([][]telego.InlineKeyboardButton, 0, len(cfg.TopupPresets)/2+3)
+	for index, preset := range cfg.TopupPresets {
+		button := tu.InlineKeyboardButton(formatShopPrice(preset) + " " + currency).
+			WithCallbackData(cbShopWalletPreset + " " + strconv.FormatInt(preset, 10))
+		if index%2 == 0 {
+			rows = append(rows, tu.InlineKeyboardRow(button))
+		} else {
+			rows[len(rows)-1] = append(rows[len(rows)-1], button)
+		}
+	}
+	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.walletCharge", cbShopWalletCharge)))
+	if row := t.shopSupportRow(cfg.SupportLink); row != nil {
+		rows = append(rows, row)
 	}
 	if t.shopEnabled() {
 		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
@@ -131,36 +147,57 @@ func (t *Tgbot) saveWalletAmount(message *telego.Message, actor chatUser) {
 		return
 	}
 	userStateMgr.clear(actor)
-	topup, err := t.shopService.CreateTopup(actor.userID, amount)
+	t.deleteIncoming(message)
+	t.startWalletTopup(message.Chat.ID, actor.userID, amount)
+}
+
+// startWalletTopup opens a charge for a fixed amount, whether the buyer typed it
+// or tapped a quick button, and asks for the receipt. Each failure names its
+// reason, because a saved button may outlive the settings that made it valid.
+func (t *Tgbot) startWalletTopup(chatID, userID, amount int64) {
+	topup, err := t.shopService.CreateTopup(userID, amount)
 	switch {
 	case errors.Is(err, service.ErrShopTopupAmount):
-		t.deleteIncoming(message)
-		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.walletInvalidAmount"))
-		return
+		t.sendNotice(chatID, t.I18nBot("tgbot.messages.walletInvalidAmount"))
 	case errors.Is(err, service.ErrShopTopupOpen):
-		t.deleteIncoming(message)
-		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.walletTopupExists"))
-		return
+		t.sendNotice(chatID, t.I18nBot("tgbot.messages.walletTopupExists"))
 	case errors.Is(err, service.ErrShopOrderPending):
-		t.deleteIncoming(message)
-		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.shopOrderExists"))
-		return
+		t.sendNotice(chatID, t.I18nBot("tgbot.messages.shopOrderExists"))
 	case errors.Is(err, service.ErrShopWalletDisabled):
-		t.deleteIncoming(message)
-		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.walletDisabled"))
-		return
+		t.sendNotice(chatID, t.I18nBot("tgbot.messages.walletDisabled"))
 	case errors.Is(err, service.ErrShopBuyerBlocked):
-		t.deleteIncoming(message)
-		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.shopBuyerBlocked"))
-		return
+		t.sendNotice(chatID, t.I18nBot("tgbot.messages.shopBuyerBlocked"))
 	case err != nil:
 		logger.Warning("tgbot: cannot open a wallet top-up:", err)
-		t.deleteIncoming(message)
-		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.answers.errorOperation"))
+		t.sendNotice(chatID, t.I18nBot("tgbot.answers.errorOperation"))
+	default:
+		t.sendWalletReceiptPrompt(chatID, topup)
+	}
+}
+
+// shopWalletPreset starts a charge for one of the quick amounts. The amount is
+// checked against the saved presets, so a stale button or a hand-made callback
+// cannot open a sum the owner never offered.
+func (t *Tgbot) shopWalletPreset(chatID, userID, amount int64, callbackID string) {
+	cfg, err := t.shopService.GetConfig()
+	if err != nil || !cfg.Enable || !cfg.WalletEnable {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.walletDisabled"))
 		return
 	}
-	t.deleteIncoming(message)
-	t.sendWalletReceiptPrompt(message.Chat.ID, topup)
+	allowed := false
+	for _, preset := range cfg.TopupPresets {
+		if preset == amount {
+			allowed = true
+			break
+		}
+	}
+	if !allowed {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.walletInvalidAmount"))
+		return
+	}
+	t.answerSilent(callbackID)
+	userStateMgr.clear(chatUser{chatID: chatID, userID: userID})
+	t.startWalletTopup(chatID, userID, amount)
 }
 
 // sendWalletReceiptPrompt shows where to transfer and asks for the photo.
@@ -176,6 +213,10 @@ func (t *Tgbot) sendWalletReceiptPrompt(chatID int64, topup *model.ShopTopup) {
 		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"),
 		"Card=="+html.EscapeString(cfg.CardNumber),
 		"Holder=="+html.EscapeString(cfg.CardHolder))
+	// The same note the checkout shows, because the transfer is the same one.
+	if cfg.PaymentNote != "" {
+		body += t.I18nBot("tgbot.messages.shopPaymentNote", "Note=="+cfg.PaymentNote)
+	}
 	t.renderScreen(chatID, t.newScreen("shop", body,
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.cancel", shopCallbackWalletCancel)),
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.wallet", cbShopWallet))))

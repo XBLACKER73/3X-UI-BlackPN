@@ -236,6 +236,9 @@ func (t *Tgbot) screenShop(chatID int64) {
 			rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopReferral", cbShopReferral)))
 		}
 		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders)))
+		if row := t.shopSupportRow(cfg.SupportLink); row != nil {
+			rows = append(rows, row)
+		}
 		t.renderScreen(chatID, t.newScreen("shop", t.I18nBot("tgbot.messages.shopSoldOut"), rows...))
 		return
 	}
@@ -254,6 +257,9 @@ func (t *Tgbot) screenShop(chatID int64) {
 		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopReferral", cbShopReferral)))
 	}
 	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders)))
+	if row := t.shopSupportRow(cfg.SupportLink); row != nil {
+		rows = append(rows, row)
+	}
 	body := t.I18nBot("tgbot.messages.shopChoosePlan")
 	if percent := service.SalePercentAt(&cfg.ShopSettings, time.Now()); percent > 0 {
 		body = t.I18nBot("tgbot.messages.shopSaleBanner", "Percent=="+strconv.Itoa(percent)) + body
@@ -405,6 +411,11 @@ func (t *Tgbot) screenShopConfirm(chatID, userID int64, planID string) {
 		"Currency=="+currency,
 		"Card=="+html.EscapeString(cfg.CardNumber),
 		"Holder=="+html.EscapeString(cfg.CardHolder))
+	// The note sits right under the card, where the buyer is about to transfer,
+	// so the owner can add the exact-amount rule or the bank's working hours.
+	if cfg.PaymentNote != "" {
+		body += t.I18nBot("tgbot.messages.shopPaymentNote", "Note=="+cfg.PaymentNote)
+	}
 	// The sale comes off first, then the loyalty share, so the coupon line starts
 	// from what the buyer would already pay. A buyer with a code and no automatic
 	// discount sees just the coupon, exactly as before.
@@ -442,8 +453,21 @@ func (t *Tgbot) screenShopConfirm(chatID, userID int64, planID string) {
 			t.btn("tgbot.buttons.shopDiscountClear", t.encodeQuery(shopCallbackDiscountClear+" "+plan.Id))))
 	}
 	rows = append(rows, t.walletPayRow(userID, plan, quote.Final)...)
+	if row := t.shopSupportRow(cfg.SupportLink); row != nil {
+		rows = append(rows, row)
+	}
 	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
 	t.renderScreen(chatID, t.newScreen("shop", body, rows...))
+}
+
+// shopSupportRow is the link button to the owner's help account, or nil when the
+// shop has no support link.
+func (t *Tgbot) shopSupportRow(link string) []telego.InlineKeyboardButton {
+	if link == "" {
+		return nil
+	}
+	return tu.InlineKeyboardRow(
+		tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.shopSupport")).WithURL(link))
 }
 
 // askShopDiscount turns the buyer's next message into a coupon for this plan.
@@ -1616,7 +1640,7 @@ func (t *Tgbot) saveShopPlanInput(message *telego.Message, actor chatUser, editI
 // "shop_discount <id>", "shop_discount_clear <id>", "shop_wallet_pay <id>",
 // "shop_ord_resend <id>" and the renewal callbacks, which all carry an order id.
 func splitShopCallback(data string) (action, value string, ok bool) {
-	for _, candidate := range []string{"shop_plan", "shop_pay", cbShopDiscount, shopCallbackDiscountClear, shopCallbackWalletPay, shopCallbackResend, shopCallbackOrderCancel, shopCallbackRenew, shopCallbackRenewPay, shopCallbackRenewWallet} {
+	for _, candidate := range []string{"shop_plan", "shop_pay", cbShopDiscount, shopCallbackDiscountClear, shopCallbackWalletPay, cbShopWalletPreset, shopCallbackResend, shopCallbackOrderCancel, shopCallbackRenew, shopCallbackRenewPay, shopCallbackRenewWallet} {
 		if rest, found := strings.CutPrefix(data, candidate+" "); found && rest != "" {
 			return candidate, rest, true
 		}

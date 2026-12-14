@@ -1486,6 +1486,13 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 				t.clearShopDiscount(chatId, callbackQuery.From.ID, planID, callbackQuery.ID)
 			case shopCallbackWalletPay:
 				t.shopWalletPay(chatId, callbackQuery.From.ID, planID, callbackQuery.ID)
+			case cbShopWalletPreset:
+				amount, err := strconv.ParseInt(planID, 10, 64)
+				if err != nil {
+					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.messages.walletInvalidAmount"))
+					return
+				}
+				t.shopWalletPreset(chatId, callbackQuery.From.ID, amount, callbackQuery.ID)
 			case shopCallbackResend:
 				orderID, err := strconv.Atoi(planID)
 				if err != nil {
