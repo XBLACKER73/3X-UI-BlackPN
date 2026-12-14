@@ -3305,7 +3305,8 @@
       "shopFeedbackAsk": "⭐️ <b>سفارش #{{ .Order }}</b>\nخرید {{ .Title }} چطور بود؟ یک لمس به فروشگاه کمک می‌کند.",
       "shopFeedbackThanks": "🙏 ممنون از بازخوردتان.",
       "shopFeedbackAlready": "پاسخ این سفارش قبلاً ثبت شده است.",
-      "shopFeedbackAdmin": "⭐️ <b>بازخورد سفارش #{{ .Order }}</b>\n{{ .Title }} · خریدار <code>{{ .User }}</code>\n{{ .Rating }}"
+      "shopFeedbackAdmin": "⭐️ <b>بازخورد سفارش #{{ .Order }}</b>\n{{ .Title }} · خریدار <code>{{ .User }}</code>\n{{ .Rating }}",
+      "shopPlanGone": "این پلن دیگر فروخته نمی‌شود. پلن دیگری انتخاب کنید."
     },
     "buttons": {
       "shopSetPlans": "📦 پلن‌ها و قیمت‌ها",
@@ -3418,7 +3419,8 @@
       "shopSupport": "🆘 پشتیبانی",
       "shopRejectNoReason": "🚫 بدون دلیل",
       "shopFeedbackUp": "👍 خوب بود",
-      "shopFeedbackDown": "👎 خوب نبود"
+      "shopFeedbackDown": "👎 خوب نبود",
+      "shopBuyAgain": "🔁 خرید دوباره"
     },
     "answers": {
       "shopApproved": "✅ سفارش #{{ .Order }} تأیید شد.",

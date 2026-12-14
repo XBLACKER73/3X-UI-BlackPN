@@ -1097,6 +1097,13 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 					rating = model.ShopFeedbackDown
 				}
 				t.rateShopOrder(chatId, callbackQuery.From.ID, orderID, rating, callbackQuery.ID)
+			case shopCallbackBuyAgain:
+				orderID, err := strconv.Atoi(dataArray[1])
+				if err != nil {
+					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.messages.shopOrderNotFound"))
+					return
+				}
+				t.shopBuyAgain(chatId, callbackQuery.From.ID, orderID, callbackQuery.ID)
 			case "add_client_to":
 				inboundIdInt, err := strconv.Atoi(dataArray[1])
 				if err != nil {

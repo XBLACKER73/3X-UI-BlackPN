@@ -3305,7 +3305,8 @@
       "shopFeedbackAsk": "⭐️ <b>Order #{{ .Order }}</b>\nHow was your {{ .Title }} purchase? One tap helps the shop.",
       "shopFeedbackThanks": "🙏 Thanks for the feedback.",
       "shopFeedbackAlready": "This order already has its answer.",
-      "shopFeedbackAdmin": "⭐️ <b>Feedback for order #{{ .Order }}</b>\n{{ .Title }} · buyer <code>{{ .User }}</code>\n{{ .Rating }}"
+      "shopFeedbackAdmin": "⭐️ <b>Feedback for order #{{ .Order }}</b>\n{{ .Title }} · buyer <code>{{ .User }}</code>\n{{ .Rating }}",
+      "shopPlanGone": "That plan is no longer sold. Pick another one."
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",
@@ -3418,7 +3419,8 @@
       "shopSupport": "🆘 Support",
       "shopRejectNoReason": "🚫 No reason",
       "shopFeedbackUp": "👍 Good",
-      "shopFeedbackDown": "👎 Not good"
+      "shopFeedbackDown": "👎 Not good",
+      "shopBuyAgain": "🔁 Buy again"
     },
     "answers": {
       "shopApproved": "✅ Order #{{ .Order }} approved.",

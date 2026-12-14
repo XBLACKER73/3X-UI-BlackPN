@@ -46,6 +46,9 @@ const (
 	// shopCallbackOrderCancel drops one unpaid order from the buyer's history, so
 	// a changed mind does not need the receipt prompt to still be on screen.
 	shopCallbackOrderCancel = "shop_ord_cancel"
+	// shopCallbackBuyAgain reopens the checkout for a settled order's plan, so a
+	// refused or dropped purchase is one tap from another try.
+	shopCallbackBuyAgain = "shop_ord_again"
 	// A renewal is an order of its own, so it gets a confirm screen and both
 	// payment paths; each names the delivered order it extends.
 	shopCallbackRenew       = "shop_renew"
@@ -678,6 +681,24 @@ func (t *Tgbot) cancelShopOrderByID(chatID, userID int64, orderID int, callbackI
 	t.screenMyOrders(chatID, userID)
 }
 
+// shopBuyAgain reopens the checkout for a settled order's plan, so a refused or
+// dropped purchase is one tap from another try. Only the buyer may use their own
+// order, and a plan the shop stopped selling says so instead of failing quietly.
+func (t *Tgbot) shopBuyAgain(chatID, userID int64, orderID int, callbackID string) {
+	order, err := t.shopService.GetOrder(orderID)
+	if err != nil || order.TgUserID != userID {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopOrderNotFound"))
+		return
+	}
+	if _, _, ok := t.shopPlan(order.PlanId); !ok {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopPlanGone"))
+		t.screenMyOrders(chatID, userID)
+		return
+	}
+	t.answerSilent(callbackID)
+	t.screenShopConfirm(chatID, userID, order.PlanId)
+}
+
 // startShopTrial grants the free package and delivers it in the same tap. The
 // service owns every guard: one trial per buyer, no trial while an order is
 // open, and nothing at all when the shop or the offer is switched off.
@@ -936,6 +957,12 @@ func (t *Tgbot) screenMyOrders(chatID, userID int64) {
 			"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"),
 			"Status=="+t.shopStatusLabel(order.Status)))
 		body.WriteString(t.shopOrderStatusLine(order))
+		// A refusal keeps the admin's note here too, so the history explains the
+		// order long after the one-off message scrolled away.
+		if order.Status == model.ShopOrderRejected && order.RejectReason != "" {
+			body.WriteString(t.I18nBot("tgbot.messages.shopOrderRejectReason",
+				"Reason=="+order.RejectReason))
+		}
 	}
 	renewEnabled := false
 	if cfg, cfgErr := t.shopService.GetConfig(); cfgErr == nil {
@@ -952,6 +979,14 @@ func (t *Tgbot) screenMyOrders(chatID, userID int64) {
 			orderRows = append(orderRows, tu.InlineKeyboardRow(
 				tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.shopCancelOrder")+" #"+id).
 					WithCallbackData(shopCallbackOrderCancel+" "+id)))
+			continue
+		}
+		// A refused or dropped order is the moment the buyer decides again, so
+		// their history offers the same plan in one tap.
+		if order.Status == model.ShopOrderRejected || order.Status == model.ShopOrderCanceled {
+			orderRows = append(orderRows, tu.InlineKeyboardRow(
+				tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.shopBuyAgain")+" #"+id).
+					WithCallbackData(shopCallbackBuyAgain+" "+id)))
 			continue
 		}
 		if order.Status != model.ShopOrderApproved || order.Email == "" {
