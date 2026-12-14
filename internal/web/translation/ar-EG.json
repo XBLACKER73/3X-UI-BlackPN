@@ -352,7 +352,16 @@
       "reportEnableHint": "Sends the admins one message a day with the last 24 hours of sales and what is waiting on them; nothing is sent while it is off.",
       "reportHour": "Send at (hour)",
       "reportHourHint": "From 0 to 23 on the server clock.",
-      "errReportHour": "The send hour must be a whole number from 0 to 23."
+      "errReportHour": "The send hour must be a whole number from 0 to 23.",
+      "paymentNote": "Payment note",
+      "paymentNoteHint": "Shown under the card on the checkout and the wallet charge, for the exact-amount rule or the bank's working hours. Up to 300 characters.",
+      "supportLink": "Support link",
+      "supportLinkHint": "An http, https or tg:// link the buyer Support button opens. Leave empty to hide the button.",
+      "topupPresets": "Quick amounts",
+      "topupPresetsHint": "Up to five wallet amounts shown as buttons, each at least the minimum deposit. Leave empty for none.",
+      "errPaymentNote": "The payment note must be at most 300 characters.",
+      "errSupportLink": "The support link must start with http://, https:// or tg://.",
+      "errTopupPresets": "Use at most five quick amounts, each at least the minimum deposit and within the charge limit."
     },
     "login": {
       "hello": "أهلا",
@@ -3275,7 +3284,8 @@
       "shopOrderReceiptNudge": "🧾 <b>Order #{{ .Order }} is waiting for its receipt</b>\r\n\r\nTransfer {{ .Price }} {{ .Currency }} for {{ .Title }} to this card:\n💳 <code>{{ .Card }}</code>\n👤 {{ .Holder }}\r\n\r\nThen send the <b>card-to-card receipt photo</b> in this chat. If you changed your mind, you can cancel the order from your orders.",
       "shopSaleBanner": "🔥 <b>Sale: {{ .Percent }}% off every plan</b>\n\n",
       "shopSaleLine": "\n🔥 Sale {{ .Percent }}%: {{ .Original }} → <b>{{ .Price }}</b> {{ .Currency }} ({{ .Discount }} off)",
-      "shopDailyReport": "📊 <b>Daily shop report</b>\n\n🧾 Orders (24h): <b>{{ .Orders }}</b> · approved {{ .Approved }}\n💰 Revenue: <b>{{ .Revenue }} {{ .Currency }}</b>\n⌛ Waiting receipt: {{ .Awaiting }}\n🕓 Pending approval: {{ .Pending }}\n💳 Pending top-ups: {{ .Topups }}\n📦 Low stock: {{ .LowStock }}"
+      "shopDailyReport": "📊 <b>Daily shop report</b>\n\n🧾 Orders (24h): <b>{{ .Orders }}</b> · approved {{ .Approved }}\n💰 Revenue: <b>{{ .Revenue }} {{ .Currency }}</b>\n⌛ Waiting receipt: {{ .Awaiting }}\n🕓 Pending approval: {{ .Pending }}\n💳 Pending top-ups: {{ .Topups }}\n📦 Low stock: {{ .LowStock }}",
+      "shopPaymentNote": "\n📝 {{ .Note }}"
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",
@@ -3384,7 +3394,8 @@
       "shopReferral": "🎁 Invite friends",
       "shopCancelOrder": "🗑 Cancel order",
       "shopChannelJoin": "📣 Join the channel",
-      "shopOrdersOpen": "📋 Pending orders"
+      "shopOrdersOpen": "📋 Pending orders",
+      "shopSupport": "🆘 Support"
     },
     "answers": {
       "shopApproved": "✅ Order #{{ .Order }} approved.",
