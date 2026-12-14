@@ -54,6 +54,8 @@ type ShopDiscountQuote struct {
 	Original int64  `json:"original"`
 	Amount   int64  `json:"amount"`
 	Final    int64  `json:"final"`
+	// Auto is the loyalty part of Amount, which applies with or without a code.
+	Auto int64 `json:"auto"`
 }
 
 // ShopPlanCounts holds the approved and the open order counts per plan id in one
@@ -175,11 +177,16 @@ func (s *ShopService) findDiscount(db *gorm.DB, code string) (*model.ShopDiscoun
 }
 
 // QuoteDiscount prices a plan under a coupon without moving anything; an empty
-// code answers the plain price. The caller counts the redemption when it saves
-// the order, which is where the use limit is enforced in one statement.
+// code answers the loyal-buyer price alone. The caller counts the redemption when
+// it saves the order, which is where the use limit is enforced in one statement.
 func (s *ShopService) QuoteDiscount(tgUserID int64, plan ShopPlan, code string) (*ShopDiscountQuote, error) {
 	normalized := normalizeDiscountCode(code)
-	plain := &ShopDiscountQuote{Original: plan.Price, Final: plan.Price}
+	loyalty, err := s.loyaltyDiscount(tgUserID, plan.Price)
+	if err != nil {
+		return nil, err
+	}
+	base := plan.Price - loyalty
+	plain := &ShopDiscountQuote{Original: plan.Price, Amount: loyalty, Final: base, Auto: loyalty}
 	if normalized == "" {
 		return plain, nil
 	}
@@ -218,13 +225,50 @@ func (s *ShopService) QuoteDiscount(tgUserID int64, plan ShopPlan, code string) 
 	if int(used) >= perUser {
 		return nil, ErrShopDiscountPerUser
 	}
-	amount := discountAmount(*discount, plan.Price)
+	// The coupon takes its share of what the buyer would pay after the loyalty
+	// discount, so the two stack without ever going below zero.
+	amount := discountAmount(*discount, base)
 	return &ShopDiscountQuote{
 		Code:     discount.Code,
 		Original: plan.Price,
-		Amount:   amount,
-		Final:    plan.Price - amount,
+		Amount:   loyalty + amount,
+		Final:    base - amount,
+		Auto:     loyalty,
 	}, nil
+}
+
+// loyaltyDiscount is the automatic share a repeat buyer gets off a plan price.
+// It counts the buyer's approved orders, so the discount starts on the purchase
+// after the threshold and a cancelled or rejected order never counts.
+func (s *ShopService) loyaltyDiscount(tgUserID, price int64) (int64, error) {
+	if tgUserID <= 0 || price <= 0 {
+		return 0, nil
+	}
+	cfg, err := s.GetConfig()
+	if err != nil {
+		return 0, err
+	}
+	if !cfg.LoyaltyEnable || cfg.LoyaltyPercent <= 0 || cfg.LoyaltyOrders <= 0 {
+		return 0, nil
+	}
+	db := database.GetDB()
+	if db == nil {
+		return 0, nil
+	}
+	var count int64
+	if err := db.Model(&model.ShopOrder{}).
+		Where("tg_user_id = ? AND status = ?", tgUserID, model.ShopOrderApproved).
+		Count(&count).Error; err != nil {
+		return 0, err
+	}
+	if int(count) < cfg.LoyaltyOrders {
+		return 0, nil
+	}
+	amount := price * int64(cfg.LoyaltyPercent) / 100
+	if amount > price {
+		amount = price
+	}
+	return amount, nil
 }
 
 // discountAmount is the money a coupon takes off a price, never more than it.

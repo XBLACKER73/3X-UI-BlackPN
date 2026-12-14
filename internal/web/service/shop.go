@@ -105,6 +105,12 @@ type ShopSettings struct {
 	ReminderEnable         bool `json:"reminderEnable"`
 	ReminderTrafficPercent int  `json:"reminderTrafficPercent"`
 	ReminderExpiryDays     int  `json:"reminderExpiryDays"`
+	// LoyaltyEnable takes a share off every purchase of a repeat buyer. The
+	// threshold counts their approved orders, so the discount starts with the
+	// purchase after that many.
+	LoyaltyEnable  bool `json:"loyaltyEnable"`
+	LoyaltyOrders  int  `json:"loyaltyOrders"`
+	LoyaltyPercent int  `json:"loyaltyPercent"`
 }
 
 // ShopConfig is the settings with the plans decoded. The bot edits this exact
@@ -219,6 +225,10 @@ var (
 	ErrShopReminderDays = errors.New("the expiry reminder must be 0 or a whole number of days up to 60")
 	// ErrShopReminderZero refuses a reminder programme with neither threshold.
 	ErrShopReminderZero = errors.New("a reminder needs a traffic percent or an expiry window")
+	// ErrShopLoyaltyOrders bounds the repeat-buyer threshold.
+	ErrShopLoyaltyOrders = errors.New("loyalty orders must be a whole number from 1 to 1000")
+	// ErrShopLoyaltyPercent bounds the repeat-buyer share.
+	ErrShopLoyaltyPercent = errors.New("loyalty percent must be a whole number from 1 to 90")
 )
 
 // shopOrderMu makes the pending check and the insert one step: two taps that
@@ -287,6 +297,9 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	cfg.ReminderEnable = row.ReminderEnable
 	cfg.ReminderTrafficPercent = row.ReminderTrafficPercent
 	cfg.ReminderExpiryDays = row.ReminderExpiryDays
+	cfg.LoyaltyEnable = row.LoyaltyEnable
+	cfg.LoyaltyOrders = row.LoyaltyOrders
+	cfg.LoyaltyPercent = row.LoyaltyPercent
 	return cfg, nil
 }
 
@@ -375,6 +388,21 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 		settings.ReminderTrafficPercent == 0 && settings.ReminderExpiryDays == 0 {
 		return ErrShopReminderZero
 	}
+	// A loyalty discount is a share of the price after a number of purchases, so
+	// both bounds matter: 0 orders would reward a first-time buyer and 100% would
+	// give the store away.
+	if settings.LoyaltyPercent < 0 || settings.LoyaltyPercent > 90 {
+		return ErrShopLoyaltyPercent
+	}
+	if settings.LoyaltyOrders < 0 || settings.LoyaltyOrders > 1000 {
+		return ErrShopLoyaltyOrders
+	}
+	if settings.LoyaltyEnable && settings.LoyaltyPercent <= 0 {
+		return ErrShopLoyaltyPercent
+	}
+	if settings.LoyaltyEnable && settings.LoyaltyOrders < 1 {
+		return ErrShopLoyaltyOrders
+	}
 	inboundIdsJSON, err := json.Marshal(settings.InboundIds)
 	if err != nil {
 		return err
@@ -416,6 +444,9 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 			"reminder_enable":          settings.ReminderEnable,
 			"reminder_traffic_percent": settings.ReminderTrafficPercent,
 			"reminder_expiry_days":     settings.ReminderExpiryDays,
+			"loyalty_enable":           settings.LoyaltyEnable,
+			"loyalty_orders":           settings.LoyaltyOrders,
+			"loyalty_percent":          settings.LoyaltyPercent,
 		}).Error
 }
 

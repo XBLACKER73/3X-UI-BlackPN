@@ -59,6 +59,11 @@ type ShopConfig struct {
 	ReminderEnable         bool `json:"reminderEnable" gorm:"column:reminder_enable;default:false"`
 	ReminderTrafficPercent int  `json:"reminderTrafficPercent" gorm:"column:reminder_traffic_percent;default:0"`
 	ReminderExpiryDays     int  `json:"reminderExpiryDays" gorm:"column:reminder_expiry_days;default:0"`
+	// Loyalty rewards the buyers who keep coming back: once they hold this many
+	// approved orders, every further purchase is automatically cheaper.
+	LoyaltyEnable  bool `json:"loyaltyEnable" gorm:"column:loyalty_enable;default:false"`
+	LoyaltyOrders  int  `json:"loyaltyOrders" gorm:"column:loyalty_orders;default:0"`
+	LoyaltyPercent int  `json:"loyaltyPercent" gorm:"column:loyalty_percent;default:0"`
 }
 
 func (ShopConfig) TableName() string { return "shop_configs" }
