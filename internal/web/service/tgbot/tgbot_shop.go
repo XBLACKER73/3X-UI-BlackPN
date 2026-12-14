@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
@@ -253,7 +254,11 @@ func (t *Tgbot) screenShop(chatID int64) {
 		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopReferral", cbShopReferral)))
 	}
 	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders)))
-	t.renderScreen(chatID, t.newScreen("shop", t.I18nBot("tgbot.messages.shopChoosePlan"), rows...))
+	body := t.I18nBot("tgbot.messages.shopChoosePlan")
+	if percent := service.SalePercentAt(&cfg.ShopSettings, time.Now()); percent > 0 {
+		body = t.I18nBot("tgbot.messages.shopSaleBanner", "Percent=="+strconv.Itoa(percent)) + body
+	}
+	t.renderScreen(chatID, t.newScreen("shop", body, rows...))
 }
 
 // referralTargetFromPayload reads the "ref123" start payload a buyer's invite link
@@ -400,14 +405,23 @@ func (t *Tgbot) screenShopConfirm(chatID, userID int64, planID string) {
 		"Currency=="+currency,
 		"Card=="+html.EscapeString(cfg.CardNumber),
 		"Holder=="+html.EscapeString(cfg.CardHolder))
-	// The loyalty share comes off first, so the coupon line starts from what the
-	// buyer would already pay. A buyer with a code and no loyalty sees just the
-	// coupon, exactly as before.
+	// The sale comes off first, then the loyalty share, so the coupon line starts
+	// from what the buyer would already pay. A buyer with a code and no automatic
+	// discount sees just the coupon, exactly as before.
 	base := quote.Original - quote.Auto
-	if quote.Auto > 0 {
-		body += t.I18nBot("tgbot.messages.shopConfirmLoyalty",
+	if quote.Sale > 0 {
+		body += t.I18nBot("tgbot.messages.shopSaleLine",
+			"Percent=="+strconv.Itoa(quote.SalePercent),
 			"Original=="+formatShopPrice(quote.Original),
-			"Discount=="+formatShopPrice(quote.Auto),
+			"Discount=="+formatShopPrice(quote.Sale),
+			"Price=="+formatShopPrice(quote.Original-quote.Sale),
+			"Currency=="+currency)
+	}
+	loyalty := quote.Auto - quote.Sale
+	if loyalty > 0 {
+		body += t.I18nBot("tgbot.messages.shopConfirmLoyalty",
+			"Original=="+formatShopPrice(quote.Original-quote.Sale),
+			"Discount=="+formatShopPrice(loyalty),
 			"Price=="+formatShopPrice(base),
 			"Currency=="+currency)
 	}
