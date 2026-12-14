@@ -27,6 +27,12 @@ type ShopConfig struct {
 	LowStockThreshold int `json:"lowStockThreshold" gorm:"column:low_stock_threshold;default:0"`
 	// BlockedBuyers holds the Telegram ids the shop refuses, as a JSON array.
 	BlockedBuyers string `json:"blockedBuyers" gorm:"column:blocked_buyers;type:text"`
+	// TrialEnable offers one free package to a buyer who never bought anything.
+	// TrialTrafficGB and TrialDays size it; the trial is offered only when both
+	// are set, so enabling the switch before filling them changes nothing.
+	TrialEnable    bool  `json:"trialEnable" gorm:"column:trial_enable;default:false"`
+	TrialTrafficGB int64 `json:"trialTrafficGb" gorm:"column:trial_traffic_gb;default:0"`
+	TrialDays      int   `json:"trialDays" gorm:"column:trial_days;default:0"`
 }
 
 func (ShopConfig) TableName() string { return "shop_configs" }

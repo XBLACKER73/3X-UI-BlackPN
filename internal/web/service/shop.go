@@ -77,6 +77,11 @@ type ShopSettings struct {
 	LowStockThreshold int `json:"lowStockThreshold"`
 	// BlockedBuyers lists the Telegram ids the shop refuses.
 	BlockedBuyers []int64 `json:"blockedBuyers"`
+	// TrialEnable offers one free package per buyer; TrialTrafficGB and
+	// TrialDays size it and must both be set for the offer to appear.
+	TrialEnable    bool  `json:"trialEnable"`
+	TrialTrafficGB int64 `json:"trialTrafficGb"`
+	TrialDays      int   `json:"trialDays"`
 }
 
 // ShopConfig is the settings with the plans decoded. The bot edits this exact
@@ -99,6 +104,10 @@ type ShopStats struct {
 }
 
 const shopConfigRowID = 1
+
+// ShopTrialPlanID is the plan id a free trial order carries; no real plan can
+// have it, so a trial is never confused with a purchase.
+const ShopTrialPlanID = "trial"
 
 // Plan limits match the panel form and reject a value the bot would otherwise
 // sell as a nonsense package.
@@ -128,6 +137,12 @@ var (
 	ErrShopPlanDays    = errors.New("duration must be a whole number of days, 1 or more")
 	ErrShopPlanPrice   = errors.New("price must be a whole number, 0 or more")
 	ErrShopPlanStock   = errors.New("stock must be 0 for unlimited, or a whole number of copies up to 100000")
+	// ErrShopTrialOff refuses a trial the admin has not configured yet.
+	ErrShopTrialOff = errors.New("the free trial is not configured")
+	// ErrShopTrialUsed stops a buyer from taking the free trial twice.
+	ErrShopTrialUsed = errors.New("this buyer already took the free trial")
+	// ErrShopClosed refuses a trial while the whole shop is switched off.
+	ErrShopClosed = errors.New("the shop is closed")
 )
 
 // shopOrderMu makes the pending check and the insert one step: two taps that
@@ -176,6 +191,9 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	cfg.CashbackPercent = row.CashbackPercent
 	cfg.LowStockThreshold = row.LowStockThreshold
 	cfg.BlockedBuyers = decodeShopBlockedBuyers(row.BlockedBuyers)
+	cfg.TrialEnable = row.TrialEnable
+	cfg.TrialTrafficGB = row.TrialTrafficGB
+	cfg.TrialDays = row.TrialDays
 	return cfg, nil
 }
 
@@ -202,6 +220,18 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 	blockedJSON, err := json.Marshal(settings.BlockedBuyers)
 	if err != nil {
 		return err
+	}
+	if settings.TrialTrafficGB < 0 || settings.TrialTrafficGB > shopMaxTrafficGB {
+		return ErrShopPlanTraffic
+	}
+	if settings.TrialDays < 0 || settings.TrialDays > shopMaxDays {
+		return ErrShopPlanDays
+	}
+	// An enabled switch with no size would advertise a trial nobody can take, so
+	// the pair is required only while the trial is on; the values stay stored
+	// when it is turned off.
+	if settings.TrialEnable && (settings.TrialTrafficGB < 1 || settings.TrialDays < 1) {
+		return ErrShopTrialOff
 	}
 	inboundIdsJSON, err := json.Marshal(settings.InboundIds)
 	if err != nil {
@@ -230,6 +260,9 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 			"cashback_percent":    settings.CashbackPercent,
 			"low_stock_threshold": settings.LowStockThreshold,
 			"blocked_buyers":      string(blockedJSON),
+			"trial_enable":        settings.TrialEnable,
+			"trial_traffic_gb":    settings.TrialTrafficGB,
+			"trial_days":          settings.TrialDays,
 		}).Error
 }
 
@@ -626,22 +659,9 @@ func (s *ShopService) ApproveOrder(id int) (*model.ShopOrder, error) {
 	if order.Status != model.ShopOrderPending {
 		return nil, ErrShopOrderNotPending
 	}
-	inboundIDs := orderInboundIDs(order)
-	if len(inboundIDs) == 0 {
-		if cfg, cfgErr := s.GetConfig(); cfgErr == nil {
-			inboundIDs = append([]int{}, cfg.InboundIds...)
-		}
-	}
-	inboundService := InboundService{}
-	validIDs := make([]int, 0, len(inboundIDs))
-	for _, inboundID := range inboundIDs {
-		inbound, err := inboundService.GetInbound(inboundID)
-		if err == nil && inbound != nil {
-			validIDs = append(validIDs, inbound.Id)
-		}
-	}
-	if len(validIDs) == 0 {
-		return nil, ErrShopNoInbound
+	validIDs, err := s.orderInbounds(order)
+	if err != nil {
+		return nil, err
 	}
 	email := s.newOrderEmail(order.TgUserID)
 	claimed, err := s.ClaimOrder(id, email)
@@ -651,19 +671,7 @@ func (s *ShopService) ApproveOrder(id int) (*model.ShopOrder, error) {
 	if !claimed {
 		return nil, ErrShopOrderNotPending
 	}
-	clientService := ClientService{}
-	needRestart, err := clientService.Create(&inboundService, &ClientCreatePayload{
-		Client: model.Client{
-			Email:      email,
-			Enable:     true,
-			TotalGB:    order.TrafficGB * 1024 * 1024 * 1024,
-			ExpiryTime: time.Now().AddDate(0, 0, order.Days).UnixMilli(),
-			TgID:       order.TgUserID,
-			SubID:      shopRandomToken(16),
-			Comment:    "shop order #" + strconv.Itoa(order.Id),
-		},
-		InboundIds: validIDs,
-	})
+	needRestart, err := s.createShopClient(order, validIDs, email)
 	if needRestart {
 		xrayService := XrayService{}
 		xrayService.SetToNeedRestart()
@@ -687,6 +695,169 @@ func (s *ShopService) ApproveOrder(id int) (*model.ShopOrder, error) {
 		}
 	}
 	return order, nil
+}
+
+// resolveShopInbounds keeps the inbounds that really exist, falling back to the
+// shop's current selection when an order carries none. It refuses delivery when
+// nothing is left to deliver into.
+func (s *ShopService) resolveShopInbounds(ids []int) ([]int, error) {
+	ids = normalizeInboundIDs(ids)
+	if len(ids) == 0 {
+		if cfg, err := s.GetConfig(); err == nil {
+			ids = append([]int{}, cfg.InboundIds...)
+		}
+	}
+	inboundService := InboundService{}
+	valid := make([]int, 0, len(ids))
+	for _, id := range ids {
+		inbound, err := inboundService.GetInbound(id)
+		if err == nil && inbound != nil {
+			valid = append(valid, inbound.Id)
+		}
+	}
+	if len(valid) == 0 {
+		return nil, ErrShopNoInbound
+	}
+	return valid, nil
+}
+
+// orderInbounds resolves the inbounds an order sells in.
+func (s *ShopService) orderInbounds(order *model.ShopOrder) ([]int, error) {
+	return s.resolveShopInbounds(orderInboundIDs(order))
+}
+
+// createShopClient creates the client an order bought, so an approved order and
+// a free trial deliver through the same code.
+func (s *ShopService) createShopClient(order *model.ShopOrder, inboundIDs []int, email string) (bool, error) {
+	inboundService := InboundService{}
+	clientService := ClientService{}
+	return clientService.Create(&inboundService, &ClientCreatePayload{
+		Client: model.Client{
+			Email:      email,
+			Enable:     true,
+			TotalGB:    order.TrafficGB * 1024 * 1024 * 1024,
+			ExpiryTime: time.Now().AddDate(0, 0, order.Days).UnixMilli(),
+			TgID:       order.TgUserID,
+			SubID:      shopRandomToken(16),
+			Comment:    "shop order #" + strconv.Itoa(order.Id),
+		},
+		InboundIds: inboundIDs,
+	})
+}
+
+// TrialPlan is the free package the shop offers, if the admin configured one.
+func (s *ShopService) TrialPlan(cfg *ShopConfig) (ShopPlan, bool) {
+	if cfg == nil || !cfg.TrialEnable || cfg.TrialTrafficGB <= 0 || cfg.TrialDays <= 0 {
+		return ShopPlan{}, false
+	}
+	return ShopPlan{Id: ShopTrialPlanID, TrafficGB: cfg.TrialTrafficGB, Days: cfg.TrialDays}, true
+}
+
+// CreateTrialOrder grants the free package and delivers it at once: a trial an
+// admin had to approve would only be a slower, unpaid order. A buyer takes the
+// trial once, and one still holding an open order waits for that one first.
+func (s *ShopService) CreateTrialOrder(tgUserID int64) (*model.ShopOrder, error) {
+	db := database.GetDB()
+	if db == nil {
+		return nil, errors.New("database is not ready")
+	}
+	cfg, err := s.GetConfig()
+	if err != nil {
+		return nil, err
+	}
+	if !cfg.Enable {
+		return nil, ErrShopClosed
+	}
+	plan, ok := s.TrialPlan(cfg)
+	if !ok {
+		return nil, ErrShopTrialOff
+	}
+	if blocked, err := s.IsBuyerBlocked(tgUserID); err != nil {
+		return nil, err
+	} else if blocked {
+		return nil, ErrShopBuyerBlocked
+	}
+
+	shopOrderMu.Lock()
+	defer shopOrderMu.Unlock()
+	// Only an order that still stands counts as taking the trial: a failed
+	// delivery leaves a rejected row, and the buyer may try again.
+	var used int64
+	if err := db.Model(&model.ShopOrder{}).
+		Where("tg_user_id = ? AND plan_id = ? AND status <> ?",
+			tgUserID, ShopTrialPlanID, model.ShopOrderRejected).
+		Count(&used).Error; err != nil {
+		return nil, err
+	}
+	if used > 0 {
+		return nil, ErrShopTrialUsed
+	}
+	var open int64
+	if err := db.Model(&model.ShopOrder{}).
+		Where("tg_user_id = ? AND status IN ?", tgUserID,
+			[]string{model.ShopOrderAwaitingReceipt, model.ShopOrderPending}).
+		Count(&open).Error; err != nil {
+		return nil, err
+	}
+	if open > 0 {
+		return nil, ErrShopOrderPending
+	}
+	validIDs, err := s.resolveShopInbounds(nil)
+	if err != nil {
+		return nil, err
+	}
+	inboundJSON, _ := json.Marshal(validIDs)
+	order := &model.ShopOrder{
+		TgUserID:   tgUserID,
+		PlanId:     ShopTrialPlanID,
+		PlanTitle:  plan.Title(),
+		TrafficGB:  plan.TrafficGB,
+		Days:       plan.Days,
+		InboundId:  validIDs[0],
+		InboundIds: string(inboundJSON),
+		Status:     model.ShopOrderPending,
+	}
+	if err := db.Create(order).Error; err != nil {
+		return nil, err
+	}
+	email := s.newOrderEmail(tgUserID)
+	claimed, err := s.ClaimOrder(order.Id, email)
+	if err != nil || !claimed {
+		s.markTrialFailed(order.Id)
+		if err != nil {
+			return nil, err
+		}
+		return nil, ErrShopOrderNotPending
+	}
+	needRestart, err := s.createShopClient(order, validIDs, email)
+	if needRestart {
+		xrayService := XrayService{}
+		xrayService.SetToNeedRestart()
+	}
+	if err != nil {
+		s.markTrialFailed(order.Id)
+		return nil, err
+	}
+	order.Email = email
+	order.Status = model.ShopOrderApproved
+	return order, nil
+}
+
+// markTrialFailed rejects a trial that could not be delivered, so it neither
+// uses up the buyer's one trial nor keeps the shop blocked for them.
+func (s *ShopService) markTrialFailed(id int) {
+	db := database.GetDB()
+	if db == nil {
+		return
+	}
+	if err := db.Model(&model.ShopOrder{}).
+		Where("id = ?", id).
+		Updates(map[string]any{
+			"status":     model.ShopOrderRejected,
+			"updated_at": time.Now().UnixMilli(),
+		}).Error; err != nil {
+		logger.Warning("shop: cannot reject an undelivered trial order", id, ":", err)
+	}
 }
 
 // newOrderEmail builds an unbound client email for a buyer, retrying on a clash.
