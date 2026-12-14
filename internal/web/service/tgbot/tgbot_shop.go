@@ -515,6 +515,9 @@ func (t *Tgbot) shopBuy(chatID, userID int64, planID, callbackID string) {
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopDisabled"))
 		return
 	}
+	if !t.requireShopChannel(chatID, userID, callbackID) {
+		return
+	}
 	order, err := t.shopService.CreateOrderWithDiscount(userID, plan, cfg.InboundIds, shopDiscountCodeOf(userID))
 	if errors.Is(err, service.ErrShopOrderPending) {
 		// A buyer who already has an order waiting on their photo can resume it
@@ -638,6 +641,9 @@ func (t *Tgbot) cancelShopOrderByID(chatID, userID int64, orderID int, callbackI
 // service owns every guard: one trial per buyer, no trial while an order is
 // open, and nothing at all when the shop or the offer is switched off.
 func (t *Tgbot) startShopTrial(chatID, userID int64, callbackID string) {
+	if !t.requireShopChannel(chatID, userID, callbackID) {
+		return
+	}
 	order, err := t.shopService.CreateTrialOrder(userID)
 	switch {
 	case errors.Is(err, service.ErrShopTrialUsed):
@@ -967,6 +973,9 @@ func (t *Tgbot) shopRenewErrorKey(err error) string {
 // shopRenewByReceipt places a renewal order and asks for the payment photo, the
 // same way a first purchase does.
 func (t *Tgbot) shopRenewByReceipt(chatID, userID int64, orderID int, callbackID string) {
+	if !t.requireShopChannel(chatID, userID, callbackID) {
+		return
+	}
 	order, err := t.shopService.CreateRenewalOrder(userID, orderID)
 	if err != nil {
 		t.sendCallbackAnswerTgBot(callbackID, t.shopRenewErrorKey(err))
@@ -995,6 +1004,9 @@ func (t *Tgbot) walletRenewRow(userID int64, orderID int, price int64) [][]teleg
 // shopRenewFromWallet pays a renewal from the balance and hands the order to the
 // admins, who deliver it through the same approve path.
 func (t *Tgbot) shopRenewFromWallet(chatID, userID int64, orderID int, callbackID string) {
+	if !t.requireShopChannel(chatID, userID, callbackID) {
+		return
+	}
 	order, err := t.shopService.PayRenewalFromWallet(userID, orderID)
 	if errors.Is(err, service.ErrShopInsufficientBalance) {
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.walletInsufficient"))

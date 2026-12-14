@@ -361,6 +361,9 @@ func (t *Tgbot) shopWalletPay(chatID, userID int64, planID, callbackID string) {
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.walletDisabled"))
 		return
 	}
+	if !t.requireShopChannel(chatID, userID, callbackID) {
+		return
+	}
 	order, err := t.shopService.PayOrderFromWalletWithDiscount(userID, plan, cfg.InboundIds, shopDiscountCodeOf(userID))
 	switch {
 	case errors.Is(err, service.ErrShopInsufficientBalance):
