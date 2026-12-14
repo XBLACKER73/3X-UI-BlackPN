@@ -55,6 +55,7 @@ export const ShopSettingsSchema = z.object({
   // An order that never got its receipt is cancelled after this many hours; 0
   // keeps it open forever.
   unpaidHours: z.number().int().min(0).max(720),
+  receiptNudgeMinutes: z.number().int().min(0).max(1440),
   // The channel gate makes membership a condition of ordering.
   channelGateEnable: z.boolean(),
   channelGateId: z.string(),
@@ -166,6 +167,7 @@ export function parseShopSettings(raw: unknown): ShopSettings {
     topupBonusMin: Number(value.topupBonusMin ?? 0),
     topupBonusMax: Number(value.topupBonusMax ?? 0),
     unpaidHours: Number(value.unpaidHours ?? 0),
+    receiptNudgeMinutes: Number(value.receiptNudgeMinutes ?? 0),
     channelGateEnable: Boolean(value.channelGateEnable),
     channelGateId: String(value.channelGateId ?? ''),
     channelGateLink: String(value.channelGateLink ?? ''),

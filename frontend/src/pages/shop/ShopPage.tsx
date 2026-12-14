@@ -95,6 +95,7 @@ const emptySettings: ShopSettings = {
   topupBonusMin: 0,
   topupBonusMax: 0,
   unpaidHours: 0,
+  receiptNudgeMinutes: 0,
   channelGateEnable: false,
   channelGateId: '',
   channelGateLink: '',
@@ -240,6 +241,9 @@ export default function ShopPage() {
     }
     if (settings.unpaidHours < 0 || settings.unpaidHours > 720) {
       errors.unpaidHours = t('pages.shop.errUnpaidHours');
+    }
+    if (settings.receiptNudgeMinutes < 0 || settings.receiptNudgeMinutes > 1440) {
+      errors.receiptNudge = t('pages.shop.errReceiptNudge');
     }
     // A switched-on gate needs somewhere to send the buyer; the panel refuses it
     // before the service has to.
@@ -1517,6 +1521,32 @@ export default function ShopPage() {
                                 value={settings.unpaidHours}
                                 onChange={(value) =>
                                   patchSettings({ unpaidHours: Number(value ?? 0) })
+                                }
+                              />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} sm={8} md={6}>
+                            <Form.Item
+                              label={t('pages.shop.receiptNudgeMinutes')}
+                              htmlFor="shop-receipt-nudge"
+                              help={
+                                showSettingsError('receiptNudge') ??
+                                t('pages.shop.receiptNudgeMinutesHint')
+                              }
+                              validateStatus={
+                                showSettingsError('receiptNudge') ? 'error' : undefined
+                              }
+                            >
+                              <InputNumber
+                                id="shop-receipt-nudge"
+                                min={0}
+                                max={1440}
+                                precision={0}
+                                style={{ width: '100%' }}
+                                addonAfter={t('pages.shop.receiptNudge')}
+                                value={settings.receiptNudgeMinutes}
+                                onChange={(value) =>
+                                  patchSettings({ receiptNudgeMinutes: Number(value ?? 0) })
                                 }
                               />
                             </Form.Item>

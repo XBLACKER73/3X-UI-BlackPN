@@ -19499,6 +19499,7 @@
                     "topupBonusMin": 100000,
                     "topupBonusMax": 50000,
                     "unpaidHours": 0,
+                    "receiptNudgeMinutes": 0,
                     "channelGateEnable": false,
                     "channelGateId": "",
                     "channelGateLink": ""
@@ -19550,6 +19551,7 @@
                 "topupBonusMin": 100000,
                 "topupBonusMax": 50000,
                 "unpaidHours": 0,
+                "receiptNudgeMinutes": 0,
                 "channelGateEnable": false,
                 "channelGateId": "",
                 "channelGateLink": ""
