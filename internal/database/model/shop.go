@@ -85,6 +85,11 @@ type ShopConfig struct {
 	SalePercent  int   `json:"salePercent" gorm:"column:sale_percent;default:0"`
 	SaleStartsAt int64 `json:"saleStartsAt" gorm:"column:sale_starts_at;default:0"`
 	SaleEndsAt   int64 `json:"saleEndsAt" gorm:"column:sale_ends_at;default:0"`
+	// ReportEnable sends the admins one summary a day at ReportHour; ReportLastAt
+	// remembers the last send so a restart or a second process cannot repeat it.
+	ReportEnable bool  `json:"reportEnable" gorm:"column:report_enable;default:false"`
+	ReportHour   int   `json:"reportHour" gorm:"column:report_hour;default:9"`
+	ReportLastAt int64 `json:"reportLastAt" gorm:"column:report_last_at;default:0"`
 }
 
 func (ShopConfig) TableName() string { return "shop_configs" }

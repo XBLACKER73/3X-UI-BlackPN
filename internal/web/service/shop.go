@@ -136,6 +136,10 @@ type ShopSettings struct {
 	SalePercent  int   `json:"salePercent"`
 	SaleStartsAt int64 `json:"saleStartsAt"`
 	SaleEndsAt   int64 `json:"saleEndsAt"`
+	// ReportEnable sends the admins a daily summary at ReportHour, measured on
+	// the server clock so the owner sees the day they are actually working in.
+	ReportEnable bool `json:"reportEnable"`
+	ReportHour   int  `json:"reportHour"`
 }
 
 // ShopConfig is the settings with the plans decoded. The bot edits this exact
@@ -143,6 +147,9 @@ type ShopSettings struct {
 type ShopConfig struct {
 	ShopSettings
 	Plans []ShopPlan `json:"plans"`
+	// ReportLastAt is when the daily summary last went out. It is not part of the
+	// settings the panel saves, because only the sender may move it.
+	ReportLastAt int64 `json:"reportLastAt"`
 }
 
 // ShopStats powers the panel's summary cards without loading every order.
@@ -273,6 +280,8 @@ var (
 	// ErrShopSale refuses a sale rate outside 0 to 90 percent, a negative or
 	// backwards window, or a switched-on sale with no rate.
 	ErrShopSale = errors.New("the sale needs a rate from 1 to 90 percent and an end after its start")
+	// ErrShopReportHour bounds the daily report to a real hour of the day.
+	ErrShopReportHour = errors.New("the daily report hour must be a whole number from 0 to 23")
 )
 
 // shopOrderMu makes the pending check and the insert one step: two taps that
@@ -356,6 +365,9 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	cfg.SalePercent = row.SalePercent
 	cfg.SaleStartsAt = row.SaleStartsAt
 	cfg.SaleEndsAt = row.SaleEndsAt
+	cfg.ReportEnable = row.ReportEnable
+	cfg.ReportHour = row.ReportHour
+	cfg.ReportLastAt = row.ReportLastAt
 	return cfg, nil
 }
 
@@ -502,6 +514,9 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 	if settings.SaleEnable && settings.SalePercent <= 0 {
 		return ErrShopSale
 	}
+	if settings.ReportHour < 0 || settings.ReportHour > 23 {
+		return ErrShopReportHour
+	}
 	inboundIdsJSON, err := json.Marshal(settings.InboundIds)
 	if err != nil {
 		return err
@@ -558,6 +573,8 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 			"sale_percent":             settings.SalePercent,
 			"sale_starts_at":           settings.SaleStartsAt,
 			"sale_ends_at":             settings.SaleEndsAt,
+			"report_enable":            settings.ReportEnable,
+			"report_hour":              settings.ReportHour,
 		}).Error
 }
 
