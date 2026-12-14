@@ -882,6 +882,41 @@ func (s *ShopService) DeletePlan(id string) error {
 	return s.savePlans(next)
 }
 
+// MovePlan shifts one plan one place up or down in the saved list, which is the
+// order the bot draws its buttons in. The edges are not an error: a tap on the
+// first plan's up arrow simply leaves the list as it was.
+func (s *ShopService) MovePlan(id string, up bool) error {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return ErrShopPlanNotFound
+	}
+	shopConfigMu.Lock()
+	defer shopConfigMu.Unlock()
+	plans, err := s.loadPlans()
+	if err != nil {
+		return err
+	}
+	index := -1
+	for i := range plans {
+		if plans[i].Id == id {
+			index = i
+			break
+		}
+	}
+	if index < 0 {
+		return ErrShopPlanNotFound
+	}
+	target := index - 1
+	if !up {
+		target = index + 1
+	}
+	if target < 0 || target >= len(plans) {
+		return nil
+	}
+	plans[index], plans[target] = plans[target], plans[index]
+	return s.savePlans(plans)
+}
+
 // GetStats counts the orders and sums the approved revenue for the panel's
 // summary cards.
 func (s *ShopService) GetStats() (*ShopStats, error) {
