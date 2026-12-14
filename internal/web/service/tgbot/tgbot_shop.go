@@ -39,6 +39,9 @@ const (
 	// of an approved order from the buyer's own history.
 	cbShopTrial        = "shop_trial"
 	shopCallbackResend = "shop_ord_resend"
+	// shopCallbackOrderCancel drops one unpaid order from the buyer's history, so
+	// a changed mind does not need the receipt prompt to still be on screen.
+	shopCallbackOrderCancel = "shop_ord_cancel"
 	// A renewal is an order of its own, so it gets a confirm screen and both
 	// payment paths; each names the delivered order it extends.
 	shopCallbackRenew       = "shop_renew"
@@ -157,6 +160,8 @@ func (t *Tgbot) shopStatusLabel(status string) string {
 		return t.I18nBot("tgbot.messages.shopStatusApproved")
 	case model.ShopOrderRejected:
 		return t.I18nBot("tgbot.messages.shopStatusRejected")
+	case model.ShopOrderCanceled:
+		return t.I18nBot("tgbot.messages.shopStatusCanceled")
 	default:
 		return t.I18nBot("tgbot.messages.shopStatusPending")
 	}
@@ -605,6 +610,30 @@ func (t *Tgbot) cancelShopOrder(chatID, userID int64, callbackID string) {
 	t.screenShop(chatID)
 }
 
+// cancelShopOrderByID drops an unpaid order the buyer picks from their history.
+// An order that is not theirs reads as not found, so a stale button cannot
+// disclose someone else's rows.
+func (t *Tgbot) cancelShopOrderByID(chatID, userID int64, orderID int, callbackID string) {
+	order, err := t.shopService.GetOrder(orderID)
+	if err != nil || order.TgUserID != userID {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopOrderNotFound"))
+		return
+	}
+	canceled, err := t.shopService.CancelOrderForBuyer(userID, orderID)
+	if err != nil {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+		return
+	}
+	if !canceled {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopOrderNotCancelable"))
+		t.screenMyOrders(chatID, userID)
+		return
+	}
+	t.sendCallbackAnswerTgBot(callbackID,
+		t.I18nBot("tgbot.messages.shopOrderCanceledUser", "Order=="+strconv.Itoa(orderID)))
+	t.screenMyOrders(chatID, userID)
+}
+
 // startShopTrial grants the free package and delivers it in the same tap. The
 // service owns every guard: one trial per buyer, no trial while an order is
 // open, and nothing at all when the shop or the offer is switched off.
@@ -820,18 +849,27 @@ func (t *Tgbot) screenMyOrders(chatID, userID int64) {
 	}
 	var orderRows [][]telego.InlineKeyboardButton
 	// An approved order keeps its delivered client, so the buyer can ask for the
-	// links again months later, or buy the same plan again, without an admin.
+	// links again months later, or buy the same plan again, without an admin. An
+	// unpaid order keeps its cancel button here, so a changed mind does not need
+	// the receipt prompt to still be on screen.
 	for _, order := range orders {
+		id := strconv.Itoa(order.Id)
+		if order.Status == model.ShopOrderAwaitingReceipt {
+			orderRows = append(orderRows, tu.InlineKeyboardRow(
+				tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.shopCancelOrder")+" #"+id).
+					WithCallbackData(shopCallbackOrderCancel+" "+id)))
+			continue
+		}
 		if order.Status != model.ShopOrderApproved || order.Email == "" {
 			continue
 		}
 		orderRows = append(orderRows, tu.InlineKeyboardRow(
-			tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.shopResend")+" #"+strconv.Itoa(order.Id)).
-				WithCallbackData(shopCallbackResend+" "+strconv.Itoa(order.Id))))
+			tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.shopResend")+" #"+id).
+				WithCallbackData(shopCallbackResend+" "+id)))
 		if renewEnabled && t.shopRenewable(order) {
 			orderRows = append(orderRows, tu.InlineKeyboardRow(
-				tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.shopRenew")+" #"+strconv.Itoa(order.Id)).
-					WithCallbackData(shopCallbackRenew+" "+strconv.Itoa(order.Id))))
+				tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.shopRenew")+" #"+id).
+					WithCallbackData(shopCallbackRenew+" "+id)))
 		}
 	}
 	if t.shopEnabled() {
@@ -1552,7 +1590,7 @@ func (t *Tgbot) saveShopPlanInput(message *telego.Message, actor chatUser, editI
 // "shop_discount <id>", "shop_discount_clear <id>", "shop_wallet_pay <id>",
 // "shop_ord_resend <id>" and the renewal callbacks, which all carry an order id.
 func splitShopCallback(data string) (action, value string, ok bool) {
-	for _, candidate := range []string{"shop_plan", "shop_pay", cbShopDiscount, shopCallbackDiscountClear, shopCallbackWalletPay, shopCallbackResend, shopCallbackRenew, shopCallbackRenewPay, shopCallbackRenewWallet} {
+	for _, candidate := range []string{"shop_plan", "shop_pay", cbShopDiscount, shopCallbackDiscountClear, shopCallbackWalletPay, shopCallbackResend, shopCallbackOrderCancel, shopCallbackRenew, shopCallbackRenewPay, shopCallbackRenewWallet} {
 		if rest, found := strings.CutPrefix(data, candidate+" "); found && rest != "" {
 			return candidate, rest, true
 		}

@@ -146,7 +146,7 @@ func (t *Tgbot) OnReceive() {
 	isRunning = true
 	// Add to WaitGroup before releasing the lock so StopBot() can't return
 	// before these goroutines are accounted for.
-	botWG.Add(3)
+	botWG.Add(4)
 	tgBotMutex.Unlock()
 
 	// Get updates channel using the context with shorter timeout for better error recovery
@@ -158,6 +158,7 @@ func (t *Tgbot) OnReceive() {
 	t.reclaimLongPolling(ctx, pollBot)
 	go t.watchWebhook(ctx, pollBot)
 	go t.watchShopReminders(ctx)
+	go t.watchUnpaidOrders(ctx)
 	// The menu marks these as returning to a root screen, so a screen that
 	// carries one already offers a way out. The list is global, so it is
 	// registered once instead of on every reopen of the poll.
@@ -1491,6 +1492,13 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 					return
 				}
 				t.resendShopOrder(callbackQuery.From.ID, orderID, callbackQuery.ID)
+			case shopCallbackOrderCancel:
+				orderID, err := strconv.Atoi(planID)
+				if err != nil {
+					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.messages.shopOrderNotFound"))
+					return
+				}
+				t.cancelShopOrderByID(chatId, callbackQuery.From.ID, orderID, callbackQuery.ID)
 			case shopCallbackRenew, shopCallbackRenewPay, shopCallbackRenewWallet:
 				orderID, err := strconv.Atoi(planID)
 				if err != nil {

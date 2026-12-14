@@ -120,3 +120,51 @@ func (t *Tgbot) sendShopReminder(chatID int64, text string, rows [][]telego.Inli
 		logger.Warning("tgbot: cannot send a shop reminder:", err)
 	}
 }
+
+// watchUnpaidOrders cancels the checkouts that never received a receipt and tells
+// each buyer, so an abandoned order cannot block their next purchase. It runs
+// beside the poll loop and stops with it. The timeout is measured in hours, so a
+// quarter of an hour between scans is close enough, and the first scan waits so a
+// restart does not open with a burst of notices.
+func (t *Tgbot) watchUnpaidOrders(ctx context.Context) {
+	defer botWG.Done()
+	first := time.NewTimer(5 * time.Minute)
+	defer first.Stop()
+	select {
+	case <-ctx.Done():
+		return
+	case <-first.C:
+		t.expireUnpaidOrders()
+	}
+	ticker := time.NewTicker(15 * time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			t.expireUnpaidOrders()
+		}
+	}
+}
+
+// expireUnpaidOrders is one scan: the service cancels the stale rows and each
+// buyer is told why, with a way back into the shop to start again.
+func (t *Tgbot) expireUnpaidOrders() {
+	canceled, err := t.shopService.ExpireUnpaidOrders(time.Now())
+	if err != nil {
+		logger.Warning("tgbot: cannot expire unpaid shop orders:", err)
+		return
+	}
+	if len(canceled) == 0 {
+		return
+	}
+	rows := [][]telego.InlineKeyboardButton{
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)),
+	}
+	for _, order := range canceled {
+		t.sendShopReminder(order.TgUserID, t.I18nBot("tgbot.messages.shopOrderExpired",
+			"Order=="+strconv.Itoa(order.Id),
+			"Title=="+html.EscapeString(order.PlanTitle)), rows)
+	}
+}
