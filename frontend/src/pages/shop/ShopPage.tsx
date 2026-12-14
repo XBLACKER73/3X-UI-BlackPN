@@ -60,6 +60,7 @@ import {
   type ShopSettings,
 } from '@/schemas/shop';
 import AppSidebar from '@/layouts/AppSidebar';
+import ShopDiscounts from './ShopDiscounts';
 import ShopTopups from './ShopTopups';
 import './ShopPage.css';
 
@@ -71,9 +72,18 @@ const emptySettings: ShopSettings = {
   walletEnable: false,
   minTopup: 0,
   cashbackPercent: 0,
+  lowStockThreshold: 0,
+  blockedBuyers: [],
 };
 
-const planDefaults = { category: '', trafficGb: 30, days: 30, price: 100000, enabled: true };
+const planDefaults = {
+  category: '',
+  trafficGb: 30,
+  days: 30,
+  price: 100000,
+  stock: 0,
+  enabled: true,
+};
 
 const shopKeys = {
   settings: ['shop', 'settings'] as const,
@@ -226,6 +236,7 @@ export default function ShopPage() {
             trafficGb: planTarget.trafficGb,
             days: planTarget.days,
             price: planTarget.price,
+            stock: planTarget.stock,
             enabled: !planTarget.disabled,
           }
         : planDefaults,
@@ -270,6 +281,7 @@ export default function ShopPage() {
         trafficGb: values.trafficGb,
         days: values.days,
         price: values.price,
+        stock: values.stock,
         disabled: !values.enabled,
       };
       const url = planTarget
@@ -309,6 +321,7 @@ export default function ShopPage() {
             trafficGb: plan.trafficGb,
             days: plan.days,
             price: plan.price,
+            stock: plan.stock,
             disabled: !enabled,
           },
           { silent: true, headers: { 'Content-Type': 'application/json' } },
@@ -469,6 +482,17 @@ export default function ShopPage() {
             {formatPrice(value)} {t('pages.shop.currency')}
           </span>
         ),
+      },
+      {
+        title: t('pages.shop.planStock'),
+        dataIndex: 'stock',
+        width: 120,
+        render: (value: number) =>
+          value > 0 ? (
+            `${value}`
+          ) : (
+            <Typography.Text type="secondary">{t('pages.shop.discountUnlimited')}</Typography.Text>
+          ),
       },
       {
         title: t('pages.shop.planStatus'),
@@ -842,6 +866,52 @@ export default function ShopPage() {
                               />
                             </Form.Item>
                           </Col>
+                          <Col xs={24}>
+                            <Divider titlePlacement="start" plain>
+                              {t('pages.shop.promotions')}
+                            </Divider>
+                          </Col>
+                          <Col xs={24} sm={8} md={6}>
+                            <Form.Item
+                              label={t('pages.shop.lowStock')}
+                              htmlFor="shop-low-stock"
+                              help={t('pages.shop.lowStockHint')}
+                            >
+                              <InputNumber
+                                id="shop-low-stock"
+                                min={0}
+                                precision={0}
+                                style={{ width: '100%' }}
+                                value={settings.lowStockThreshold}
+                                onChange={(value) =>
+                                  patchSettings({ lowStockThreshold: Number(value ?? 0) })
+                                }
+                              />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={18}>
+                            <Form.Item
+                              label={t('pages.shop.blockedBuyers')}
+                              htmlFor="shop-blocked-buyers"
+                              help={t('pages.shop.blockedHint')}
+                            >
+                              <Select
+                                id="shop-blocked-buyers"
+                                mode="tags"
+                                allowClear
+                                tagRender={selectTagRender}
+                                tokenSeparators={[',', ' ']}
+                                value={settings.blockedBuyers.map(String)}
+                                onChange={(values: string[]) =>
+                                  patchSettings({
+                                    blockedBuyers: values
+                                      .map((value) => Number(value.trim()))
+                                      .filter((value) => Number.isFinite(value) && value > 0),
+                                  })
+                                }
+                              />
+                            </Form.Item>
+                          </Col>
                         </Row>
                         {showSettingsError('plans') && (
                           <Typography.Text type="danger" role="alert">
@@ -914,6 +984,10 @@ export default function ShopPage() {
                         }}
                       />
                     </Card>
+                  </Col>
+
+                  <Col span={24}>
+                    <ShopDiscounts plans={plans} />
                   </Col>
 
                   <Col span={24}>
@@ -1041,7 +1115,7 @@ export default function ShopPage() {
               />
             </Form.Item>
             <Row gutter={16}>
-              <Col xs={24} sm={8}>
+              <Col xs={24} sm={6}>
                 <Form.Item
                   name="trafficGb"
                   label={t('pages.shop.planTraffic')}
@@ -1059,7 +1133,7 @@ export default function ShopPage() {
                   />
                 </Form.Item>
               </Col>
-              <Col xs={24} sm={8}>
+              <Col xs={24} sm={6}>
                 <Form.Item
                   name="days"
                   label={t('pages.shop.planDays')}
@@ -1071,7 +1145,7 @@ export default function ShopPage() {
                   <InputNumber min={1} max={3650} precision={0} style={{ width: '100%' }} />
                 </Form.Item>
               </Col>
-              <Col xs={24} sm={8}>
+              <Col xs={24} sm={6}>
                 <Form.Item
                   name="price"
                   label={t('pages.shop.planPrice')}
@@ -1086,6 +1160,18 @@ export default function ShopPage() {
                     style={{ width: '100%' }}
                     addonAfter={t('pages.shop.currency')}
                   />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={6}>
+                <Form.Item
+                  name="stock"
+                  label={t('pages.shop.planStock')}
+                  rules={[
+                    { type: 'number', min: 0, max: 100000, message: t('pages.shop.errStock') },
+                  ]}
+                  extra={t('pages.shop.planStockHint')}
+                >
+                  <InputNumber min={0} max={100000} precision={0} style={{ width: '100%' }} />
                 </Form.Item>
               </Col>
             </Row>

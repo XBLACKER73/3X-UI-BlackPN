@@ -36,6 +36,10 @@ func (a *ShopController) initRouter(g *gin.RouterGroup) {
 	g.GET("/topups", a.topups)
 	g.POST("/topups/:id/approve", a.approveTopup)
 	g.POST("/topups/:id/reject", a.rejectTopup)
+	g.GET("/discounts", a.discounts)
+	g.POST("/discounts", a.saveDiscount)
+	g.POST("/discounts/:id/toggle", a.toggleDiscount)
+	g.POST("/discounts/:id/delete", a.deleteDiscount)
 }
 
 func (a *ShopController) getConfig(c *gin.Context) {
@@ -140,6 +144,7 @@ func (a *ShopController) approve(c *gin.Context) {
 		return
 	}
 	tgbot.NotifyShopOrderDelivered(order)
+	tgbot.NotifyShopLowStock(order.PlanId)
 	jsonMsgObj(c, I18nWeb(c, "pages.shop.toasts.approve"), order, nil)
 }
 
@@ -212,4 +217,62 @@ func (a *ShopController) rejectTopup(c *gin.Context) {
 		tgbot.NotifyWalletTopupRejected(topup)
 	}
 	jsonMsg(c, I18nWeb(c, "pages.shop.toasts.topupReject"), nil)
+}
+
+// discounts lists every coupon, newest first, for the panel's table.
+func (a *ShopController) discounts(c *gin.Context) {
+	discounts, err := a.shopService.Discounts()
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.load"), err)
+		return
+	}
+	jsonObj(c, discounts, nil)
+}
+
+// saveDiscount creates a coupon, or replaces the row an edit names.
+func (a *ShopController) saveDiscount(c *gin.Context) {
+	var body model.ShopDiscount
+	if err := c.ShouldBindJSON(&body); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.discountSave"), err)
+		return
+	}
+	discount, err := a.shopService.SaveDiscount(body)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.discountSave"), err)
+		return
+	}
+	jsonMsgObj(c, I18nWeb(c, "pages.shop.toasts.discountSave"), discount, nil)
+}
+
+func (a *ShopController) toggleDiscount(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.discountSave"), err)
+		return
+	}
+	var body struct {
+		Enable bool `json:"enable"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.discountSave"), err)
+		return
+	}
+	if err := a.shopService.ToggleDiscount(id, body.Enable); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.discountSave"), err)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.shop.toasts.discountSave"), nil)
+}
+
+func (a *ShopController) deleteDiscount(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.discountDelete"), err)
+		return
+	}
+	if err := a.shopService.DeleteDiscount(id); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.discountDelete"), err)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.shop.toasts.discountDelete"), nil)
 }

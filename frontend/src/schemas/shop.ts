@@ -8,6 +8,8 @@ export const ShopPlanSchema = z.object({
   days: z.number(),
   price: z.number(),
   disabled: z.boolean(),
+  // Stock caps how many copies may be sold; 0 is unlimited.
+  stock: z.number().int().nonnegative(),
 });
 
 export type ShopPlan = z.infer<typeof ShopPlanSchema>;
@@ -21,6 +23,8 @@ export const ShopSettingsSchema = z.object({
   walletEnable: z.boolean(),
   minTopup: z.number(),
   cashbackPercent: z.number(),
+  lowStockThreshold: z.number().int().nonnegative(),
+  blockedBuyers: z.array(z.number().int()),
 });
 
 export type ShopSettings = z.infer<typeof ShopSettingsSchema>;
@@ -67,9 +71,31 @@ export const ShopOrderSchema = z.object({
 
 export type ShopOrder = z.infer<typeof ShopOrderSchema>;
 
+// One discount code in the panel's table. Plans and categories are JSON string
+// lists, so a narrowed coupon carries the ids it covers and an empty list means
+// the whole store.
+export const ShopDiscountSchema = z.object({
+  id: z.number(),
+  code: z.string(),
+  kind: z.string(),
+  value: z.number(),
+  maxUses: z.number(),
+  used: z.number(),
+  perUserMax: z.number(),
+  minPrice: z.number(),
+  expiresAt: z.number(),
+  plans: z.string(),
+  categories: z.string(),
+  enable: z.boolean(),
+  createdAt: z.number().optional(),
+});
+
+export type ShopDiscount = z.infer<typeof ShopDiscountSchema>;
+
 // Server data can miss a field; fill the gaps before the strict schema sees it.
 export function parseShopSettings(raw: unknown): ShopSettings {
   const value = (raw ?? {}) as Partial<ShopSettings>;
+  const blocked = Array.isArray(value.blockedBuyers) ? value.blockedBuyers : [];
   return ShopSettingsSchema.parse({
     enable: Boolean(value.enable),
     cardNumber: value.cardNumber ?? '',
@@ -78,6 +104,8 @@ export function parseShopSettings(raw: unknown): ShopSettings {
     walletEnable: Boolean(value.walletEnable),
     minTopup: Number(value.minTopup ?? 0),
     cashbackPercent: Number(value.cashbackPercent ?? 0),
+    lowStockThreshold: Number(value.lowStockThreshold ?? 0),
+    blockedBuyers: (blocked as unknown[]).map((id) => Number(id)).filter((id) => id > 0),
   });
 }
 
@@ -113,6 +141,7 @@ export function parseShopPlans(raw: unknown): ShopPlan[] {
         days: Number(value.days ?? 0),
         price: Number(value.price ?? 0),
         disabled: Boolean(value.disabled),
+        stock: Number(value.stock ?? 0),
       }),
     ];
   });
@@ -146,6 +175,34 @@ export function parseShopOrders(raw: unknown): ShopOrder[] {
           ? undefined
           : Number(value.trafficGb),
       days: value.days === undefined || value.days === null ? undefined : Number(value.days),
+      createdAt:
+        value.createdAt === undefined || value.createdAt === null
+          ? undefined
+          : Number(value.createdAt),
+    });
+    return parsed.success ? [parsed.data] : [];
+  });
+}
+
+export function parseShopDiscounts(raw: unknown): ShopDiscount[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((row) => {
+    const value = (row ?? {}) as Record<string, unknown>;
+    const id = Number(value.id ?? 0);
+    if (!id) return [];
+    const parsed = ShopDiscountSchema.safeParse({
+      id,
+      code: String(value.code ?? ''),
+      kind: String(value.kind ?? 'percent'),
+      value: Number(value.value ?? 0),
+      maxUses: Number(value.maxUses ?? 0),
+      used: Number(value.used ?? 0),
+      perUserMax: Number(value.perUserMax ?? 1),
+      minPrice: Number(value.minPrice ?? 0),
+      expiresAt: Number(value.expiresAt ?? 0),
+      plans: String(value.plans ?? '[]'),
+      categories: String(value.categories ?? '[]'),
+      enable: Boolean(value.enable),
       createdAt:
         value.createdAt === undefined || value.createdAt === null
           ? undefined
