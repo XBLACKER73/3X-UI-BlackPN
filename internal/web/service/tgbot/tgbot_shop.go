@@ -848,7 +848,7 @@ func (t *Tgbot) screenShopDeliverNotes(chatID int64, orderID int, callbackID str
 	}
 	order, err := t.shopService.GetOrder(orderID)
 	if err != nil || order.Status != model.ShopOrderPending {
-		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+		t.shopTapBlocked(chatID, order, err, callbackID)
 		return true
 	}
 	id := strconv.Itoa(orderID)
@@ -877,10 +877,52 @@ func (t *Tgbot) approveShopOrderByPreset(chatID int64, orderID, index int, callb
 	}
 	cfg, err := t.shopService.GetConfig()
 	if err != nil || index >= len(cfg.DeliverNotes) {
-		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+		// The note was deleted between drawing the picker and the tap. Nothing is
+		// delivered from a stale button; the refreshed list offers approve again.
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopSavedNoteGone"))
+		t.screenShopOrders(chatID)
 		return
 	}
 	t.approveShopOrderWithNote(chatID, orderID, cfg.DeliverNotes[index], callbackID)
+}
+
+// shopTapBlocked explains, and refreshes the list, when a tap cannot act on the
+// order. A button outlives the order it names: it may sit in an old message
+// while the order was handled in the panel or by the wallet's auto-delivery, so
+// the admin reads the order's real state instead of a bare "error".
+func (t *Tgbot) shopTapBlocked(chatID int64, order *model.ShopOrder, err error, callbackID string) {
+	notice := t.shopTapNotice(order, err)
+	t.sendCallbackAnswerTgBot(callbackID, notice)
+	t.screenShopOrders(chatID)
+}
+
+// shopTapNotice names the state a stale or unreadable order is in. A missing
+// record and a handled order are told apart, because the admin's next move is
+// different: nothing to do, or look at the delivery.
+func (t *Tgbot) shopTapNotice(order *model.ShopOrder, err error) string {
+	if order == nil || errors.Is(err, service.ErrShopOrderNotFound) {
+		return t.I18nBot("tgbot.messages.shopOrderMissing")
+	}
+	return t.I18nBot("tgbot.messages.shopOrderNotWaiting",
+		"Order=="+strconv.Itoa(order.Id),
+		"Status=="+t.shopStatusLabel(order.Status))
+}
+
+// shopActionFailure is the sentence the toast carries when ShopService refused
+// the delivery, so a missing inbound or a vanished plan is named rather than
+// hidden behind the generic error.
+func (t *Tgbot) shopActionFailure(order *model.ShopOrder, err error, callbackID string) {
+	notice := t.I18nBot("tgbot.answers.errorOperation")
+	switch {
+	case errors.Is(err, service.ErrShopNoInbound):
+		notice = t.I18nBot("tgbot.messages.shopActionNoInbound")
+	case errors.Is(err, service.ErrShopOrderNotPending):
+		notice = t.shopTapNotice(order, nil)
+	case errors.Is(err, service.ErrShopPlanNotFound):
+		notice = t.I18nBot("tgbot.messages.shopPlanNotFound")
+	}
+	t.shopOrderFailed(order, notice, err.Error())
+	t.sendCallbackAnswerTgBot(callbackID, notice)
 }
 
 // approveShopOrderWithNote delivers through ShopService, the same path the
@@ -888,19 +930,12 @@ func (t *Tgbot) approveShopOrderByPreset(chatID int64, orderID, index int, callb
 func (t *Tgbot) approveShopOrderWithNote(chatID int64, orderID int, note, callbackID string) {
 	order, err := t.shopService.GetOrder(orderID)
 	if err != nil || order.Status != model.ShopOrderPending {
-		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+		t.shopTapBlocked(chatID, order, err, callbackID)
 		return
 	}
 	approved, err := t.shopService.ApproveOrderWithNote(orderID, note)
 	if err != nil {
-		reason := err.Error()
-		if errors.Is(err, service.ErrShopOrderNotPending) {
-			reason = t.I18nBot("tgbot.messages.shopOrderExists")
-		} else if errors.Is(err, service.ErrShopNoInbound) {
-			reason = t.I18nBot("tgbot.messages.shopNoInbound")
-		}
-		t.shopOrderFailed(order, reason)
-		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+		t.shopActionFailure(order, err, callbackID)
 		t.screenShopOrders(chatID)
 		return
 	}
@@ -911,10 +946,12 @@ func (t *Tgbot) approveShopOrderWithNote(chatID int64, orderID int, note, callba
 	t.screenShopOrders(chatID)
 }
 
-func (t *Tgbot) shopOrderFailed(order *model.ShopOrder, reason string) {
-	logger.Warning("tgbot: shop order", order.Id, "failed:", reason)
+// shopOrderFailed logs the technical reason and tells the admins the sentence
+// the admin already saw: the log keeps the raw error, the chat keeps Persian.
+func (t *Tgbot) shopOrderFailed(order *model.ShopOrder, notice, raw string) {
+	logger.Warning("tgbot: shop order", order.Id, "failed:", raw)
 	t.SendMsgToTgbotAdmins(t.I18nBot("tgbot.messages.shopOrderFailedAdmin",
-		"Order=="+strconv.Itoa(order.Id), "Error=="+reason))
+		"Order=="+strconv.Itoa(order.Id), "Error=="+notice))
 }
 
 // rejectShopOrder cancels the order and tells the buyer.
@@ -923,12 +960,22 @@ func (t *Tgbot) shopOrderFailed(order *model.ShopOrder, reason string) {
 func (t *Tgbot) rejectShopOrder(chatID int64, orderID int, reason, callbackID string) {
 	order, err := t.shopService.GetOrder(orderID)
 	if err != nil || order.Status != model.ShopOrderPending {
-		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+		t.shopTapBlocked(chatID, order, err, callbackID)
 		return
 	}
 	rejected, err := t.shopService.RejectOrder(orderID, reason)
-	if err != nil || !rejected {
-		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+	if err != nil {
+		t.shopActionFailure(order, err, callbackID)
+		t.screenShopOrders(chatID)
+		return
+	}
+	if !rejected {
+		// The order was handled between the read and the update, so the stored
+		// state, not the tap, decides what the admin reads.
+		if stored, readErr := t.shopService.GetOrder(orderID); readErr == nil {
+			order = stored
+		}
+		t.shopTapBlocked(chatID, order, nil, callbackID)
 		return
 	}
 	order.RejectReason = strings.TrimSpace(reason)
@@ -953,7 +1000,7 @@ func (t *Tgbot) screenShopRejectReasons(chatID int64, orderID int, callbackID st
 				shopCallbackRejectReason+" "+strconv.Itoa(orderID)+" "+strconv.Itoa(index))))
 	}
 	rows = append(rows,
-		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopRejectNoReason", shopCallbackReject+" "+strconv.Itoa(orderID))),
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopRejectNoReason", shopCallbackRejectReason+" "+strconv.Itoa(orderID)+" -1")),
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopOrders", cbShopOrders)))
 	t.answerSilent(callbackID)
 	t.renderScreen(chatID, t.newScreen("shopOrders",
@@ -964,9 +1011,18 @@ func (t *Tgbot) screenShopRejectReasons(chatID int64, orderID int, callbackID st
 // index is checked against the saved list, so an old button cannot invent a note
 // or reach past the end of it.
 func (t *Tgbot) rejectShopOrderByPreset(chatID int64, orderID, index int, callbackID string) {
+	// -1 is the "no reason" button: the refusal still goes through, just without
+	// a saved note, so a shop with notes can always refuse a payment.
+	if index < 0 {
+		t.rejectShopOrder(chatID, orderID, "", callbackID)
+		return
+	}
 	cfg, err := t.shopService.GetConfig()
-	if err != nil || index < 0 || index >= len(cfg.RejectReasons) {
-		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+	if err != nil || index >= len(cfg.RejectReasons) {
+		// The saved reason was deleted after the picker was drawn, so the tap
+		// cannot say why; the fresh list lets the admin choose again.
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopSavedNoteGone"))
+		t.screenShopOrders(chatID)
 		return
 	}
 	t.rejectShopOrder(chatID, orderID, cfg.RejectReasons[index], callbackID)
