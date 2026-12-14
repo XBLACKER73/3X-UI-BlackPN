@@ -20026,6 +20026,210 @@
         }
       }
     },
+    "/panel/api/shop/discounts": {
+      "get": {
+        "tags": [
+          "Telegram shop"
+        ],
+        "summary": "List every discount code with its limits, its scope and how often it was used.",
+        "operationId": "get_panel_api_shop_discounts",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "id": 1,
+                      "code": "OFF20",
+                      "kind": "percent",
+                      "value": 20,
+                      "maxUses": 100,
+                      "used": 3,
+                      "perUserMax": 1,
+                      "minPrice": 0,
+                      "expiresAt": 0,
+                      "plans": "[]",
+                      "categories": "[]",
+                      "enable": true
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Telegram shop"
+        ],
+        "summary": "Create a discount code, or replace the row an edit names. A percent value is a share of the price, an amount value is shop currency. Empty plan and category lists cover the whole store; 0 uses or 0 expiry means no cap.",
+        "operationId": "post_panel_api_shop_discounts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "code": "OFF20",
+                "kind": "percent",
+                "value": 20,
+                "maxUses": 100,
+                "perUserMax": 1,
+                "minPrice": 0,
+                "expiresAt": 0,
+                "plans": "[]",
+                "categories": "[]",
+                "enable": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "msg": "Save discount",
+                  "obj": {
+                    "id": 1,
+                    "code": "OFF20",
+                    "value": 20,
+                    "used": 0
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/shop/discounts/{id}/toggle": {
+      "post": {
+        "tags": [
+          "Telegram shop"
+        ],
+        "summary": "Switch one discount code on or off without losing its counter.",
+        "operationId": "post_panel_api_shop_discounts_id_toggle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Discount ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "enable": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/shop/discounts/{id}/delete": {
+      "post": {
+        "tags": [
+          "Telegram shop"
+        ],
+        "summary": "Delete one discount code. Orders that used it keep their snapshot.",
+        "operationId": "post_panel_api_shop_discounts_id_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Discount ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/realityWatch/list": {
       "get": {
         "tags": [
