@@ -346,7 +346,13 @@
       "saleEndsAt": "Ends at",
       "saleEndsAtHint": "Leave empty to keep the sale until it is switched off.",
       "errSalePercent": "The sale rate must be a whole number from 1 to 90 percent.",
-      "errSaleWindow": "The sale must end after it starts."
+      "errSaleWindow": "The sale must end after it starts.",
+      "dailyReport": "Daily report",
+      "reportEnable": "Send a daily summary",
+      "reportEnableHint": "Sends the admins one message a day with the last 24 hours of sales and what is waiting on them; nothing is sent while it is off.",
+      "reportHour": "Send at (hour)",
+      "reportHourHint": "From 0 to 23 on the server clock.",
+      "errReportHour": "The send hour must be a whole number from 0 to 23."
     },
     "login": {
       "hello": "Xin chào",
@@ -3268,7 +3274,8 @@
       "shopChannelGateAlert": "Join the channel first, then order.",
       "shopOrderReceiptNudge": "🧾 <b>Order #{{ .Order }} is waiting for its receipt</b>\r\n\r\nTransfer {{ .Price }} {{ .Currency }} for {{ .Title }} to this card:\n💳 <code>{{ .Card }}</code>\n👤 {{ .Holder }}\r\n\r\nThen send the <b>card-to-card receipt photo</b> in this chat. If you changed your mind, you can cancel the order from your orders.",
       "shopSaleBanner": "🔥 <b>Sale: {{ .Percent }}% off every plan</b>\n\n",
-      "shopSaleLine": "\n🔥 Sale {{ .Percent }}%: {{ .Original }} → <b>{{ .Price }}</b> {{ .Currency }} ({{ .Discount }} off)"
+      "shopSaleLine": "\n🔥 Sale {{ .Percent }}%: {{ .Original }} → <b>{{ .Price }}</b> {{ .Currency }} ({{ .Discount }} off)",
+      "shopDailyReport": "📊 <b>Daily shop report</b>\n\n🧾 Orders (24h): <b>{{ .Orders }}</b> · approved {{ .Approved }}\n💰 Revenue: <b>{{ .Revenue }} {{ .Currency }}</b>\n⌛ Waiting receipt: {{ .Awaiting }}\n🕓 Pending approval: {{ .Pending }}\n💳 Pending top-ups: {{ .Topups }}\n📦 Low stock: {{ .LowStock }}"
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",
@@ -3376,7 +3383,8 @@
       "shopRenew": "🔄 Renew",
       "shopReferral": "🎁 Invite friends",
       "shopCancelOrder": "🗑 Cancel order",
-      "shopChannelJoin": "📣 Join the channel"
+      "shopChannelJoin": "📣 Join the channel",
+      "shopOrdersOpen": "📋 Pending orders"
     },
     "answers": {
       "shopApproved": "✅ Order #{{ .Order }} approved.",
