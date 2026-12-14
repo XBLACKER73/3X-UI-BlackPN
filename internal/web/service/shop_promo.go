@@ -33,6 +33,8 @@ var (
 	ErrShopDiscountPerUser = errors.New("this buyer already used the discount code")
 	// ErrShopDiscountScope says the coupon does not cover this plan.
 	ErrShopDiscountScope = errors.New("the discount code does not cover this plan")
+	// ErrShopDiscountFirstOrder says the coupon is for a buyer's first purchase.
+	ErrShopDiscountFirstOrder = errors.New("this discount code is for a first purchase")
 	// ErrShopDiscountMinPrice says the plan is cheaper than the coupon allows.
 	ErrShopDiscountMinPrice = errors.New("the plan is below the discount code's minimum price")
 	// ErrShopDiscountExists refuses a second coupon with the same code.
@@ -210,11 +212,25 @@ func (s *ShopService) QuoteDiscount(tgUserID int64, plan ShopPlan, code string) 
 	if !discountCovers(*discount, plan) {
 		return nil, ErrShopDiscountScope
 	}
+	db := database.GetDB()
+	// A welcome offer belongs to a buyer with no purchase history: an open order
+	// counts, so one buyer cannot take it twice by placing two checkouts at once.
+	if discount.FirstOrder {
+		var bought int64
+		if err := db.Model(&model.ShopOrder{}).
+			Where("tg_user_id = ? AND status IN ?", tgUserID,
+				[]string{model.ShopOrderAwaitingReceipt, model.ShopOrderPending, model.ShopOrderApproved}).
+			Count(&bought).Error; err != nil {
+			return nil, err
+		}
+		if bought > 0 {
+			return nil, ErrShopDiscountFirstOrder
+		}
+	}
 	perUser := discount.PerUserMax
 	if perUser <= 0 {
 		perUser = 1
 	}
-	db := database.GetDB()
 	var used int64
 	if err := db.Model(&model.ShopOrder{}).
 		Where("tg_user_id = ? AND discount_code = ? AND status IN ?", tgUserID, discount.Code,
@@ -408,6 +424,7 @@ func (s *ShopService) SaveDiscount(discount model.ShopDiscount) (*model.ShopDisc
 			"max_uses":     discount.MaxUses,
 			"per_user_max": discount.PerUserMax,
 			"min_price":    discount.MinPrice,
+			"first_order":  discount.FirstOrder,
 			"expires_at":   discount.ExpiresAt,
 			"plans":        discount.Plans,
 			"categories":   discount.Categories,

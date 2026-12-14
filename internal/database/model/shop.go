@@ -142,6 +142,9 @@ type ShopDiscount struct {
 	PerUserMax int `json:"perUserMax" gorm:"column:per_user_max;default:1"`
 	// MinPrice is the smallest plan price the coupon applies to.
 	MinPrice int64 `json:"minPrice" gorm:"column:min_price;default:0"`
+	// FirstOrder narrows the coupon to a buyer who has not bought anything yet,
+	// which makes it work as a welcome offer.
+	FirstOrder bool `json:"firstOrder" gorm:"column:first_order;default:false"`
 	// ExpiresAt is a unix millisecond deadline; 0 never expires.
 	ExpiresAt int64 `json:"expiresAt" gorm:"column:expires_at;default:0"`
 	// Plans and Categories narrow the coupon to JSON string lists.

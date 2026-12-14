@@ -482,6 +482,8 @@ func (t *Tgbot) shopDiscountErrorKey(err error) string {
 		return t.I18nBot("tgbot.messages.shopDiscountExhausted")
 	case errors.Is(err, service.ErrShopDiscountPerUser):
 		return t.I18nBot("tgbot.messages.shopDiscountUsed")
+	case errors.Is(err, service.ErrShopDiscountFirstOrder):
+		return t.I18nBot("tgbot.messages.shopDiscountFirstOrder")
 	case errors.Is(err, service.ErrShopDiscountScope):
 		return t.I18nBot("tgbot.messages.shopDiscountScope")
 	case errors.Is(err, service.ErrShopDiscountMinPrice):
