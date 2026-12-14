@@ -95,6 +95,9 @@ const emptySettings: ShopSettings = {
   topupBonusMin: 0,
   topupBonusMax: 0,
   unpaidHours: 0,
+  channelGateEnable: false,
+  channelGateId: '',
+  channelGateLink: '',
 };
 
 const planDefaults = {
@@ -237,6 +240,13 @@ export default function ShopPage() {
     }
     if (settings.unpaidHours < 0 || settings.unpaidHours > 720) {
       errors.unpaidHours = t('pages.shop.errUnpaidHours');
+    }
+    // A switched-on gate needs somewhere to send the buyer; the panel refuses it
+    // before the service has to.
+    if (settings.channelGateEnable && !settings.channelGateId.trim()) {
+      errors.channelGate = t('pages.shop.errChannelGate');
+    } else if (settings.channelGateLink.length > 256) {
+      errors.channelGate = t('pages.shop.errChannelGate');
     }
     if (!settings.enable) return errors;
     if (!settings.cardNumber.trim()) errors.cardNumber = t('pages.shop.errCardNumber');
@@ -1389,6 +1399,80 @@ export default function ShopPage() {
                                     value={settings.loyaltyPercent}
                                     onChange={(value) =>
                                       patchSettings({ loyaltyPercent: Number(value ?? 0) })
+                                    }
+                                  />
+                                </Form.Item>
+                              </Col>
+                            </>
+                          )}
+                          <Col xs={24}>
+                            <Divider titlePlacement="start" plain>
+                              {t('pages.shop.channelGate')}
+                            </Divider>
+                          </Col>
+                          <Col xs={24} sm={8} md={6}>
+                            <Form.Item
+                              label={t('pages.shop.channelGateEnable')}
+                              htmlFor="shop-channel-gate-enable"
+                              help={
+                                showSettingsError('channelGate') ??
+                                t('pages.shop.channelGateEnableHint')
+                              }
+                              validateStatus={
+                                showSettingsError('channelGate') ? 'error' : undefined
+                              }
+                            >
+                              <Switch
+                                id="shop-channel-gate-enable"
+                                checked={settings.channelGateEnable}
+                                onChange={(checked) =>
+                                  patchSettings({ channelGateEnable: checked })
+                                }
+                              />
+                            </Form.Item>
+                          </Col>
+                          {settings.channelGateEnable && (
+                            <>
+                              <Col xs={24} sm={8} md={6}>
+                                <Form.Item
+                                  label={t('pages.shop.channelGateId')}
+                                  htmlFor="shop-channel-gate-id"
+                                  help={
+                                    showSettingsError('channelGate') ??
+                                    t('pages.shop.channelGateIdHint')
+                                  }
+                                  validateStatus={
+                                    showSettingsError('channelGate') ? 'error' : undefined
+                                  }
+                                >
+                                  <Input
+                                    id="shop-channel-gate-id"
+                                    placeholder="@mychannel"
+                                    value={settings.channelGateId}
+                                    onChange={(event) =>
+                                      patchSettings({ channelGateId: event.target.value })
+                                    }
+                                  />
+                                </Form.Item>
+                              </Col>
+                              <Col xs={24} sm={8} md={6}>
+                                <Form.Item
+                                  label={t('pages.shop.channelGateLink')}
+                                  htmlFor="shop-channel-gate-link"
+                                  help={
+                                    showSettingsError('channelGate') ??
+                                    t('pages.shop.channelGateLinkHint')
+                                  }
+                                  validateStatus={
+                                    showSettingsError('channelGate') ? 'error' : undefined
+                                  }
+                                >
+                                  <Input
+                                    id="shop-channel-gate-link"
+                                    placeholder="https://t.me/+invite"
+                                    value={settings.channelGateLink}
+                                    onChange={(event) =>
+                                      patchSettings({ channelGateLink: event.target.value })
                                     }
                                   />
                                 </Form.Item>
