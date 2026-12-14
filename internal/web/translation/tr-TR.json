@@ -331,7 +331,11 @@
       "channelGateIdHint": "An @username, a t.me link or the numeric chat id of the channel.",
       "channelGateLink": "Invite link",
       "channelGateLinkHint": "Opened by the join button buyers see; leave empty to use the public t.me address.",
-      "errChannelGate": "The channel must be an @username, a t.me link or a numeric id, and the invite link at most 256 characters."
+      "errChannelGate": "The channel must be an @username, a t.me link or a numeric id, and the invite link at most 256 characters.",
+      "receiptNudge": "Receipt reminder",
+      "receiptNudgeMinutes": "Remind after (minutes)",
+      "receiptNudgeMinutesHint": "A buyer who opened a checkout but has not sent the receipt is reminded once after this long; 0 turns the reminder off.",
+      "errReceiptNudge": "The receipt reminder must be a whole number from 0 to 1440 minutes."
     },
     "login": {
       "hello": "Merhaba",
@@ -3250,7 +3254,8 @@
       "shopOrderNotCancelable": "This order can no longer be cancelled; it is already with the admin.",
       "shopOrderExpired": "⌛ <b>Order #{{ .Order }} expired</b>\r\n\r\nThe receipt for {{ .Title }} did not arrive in time, so the order was cancelled and nothing was charged. You can order again anytime.",
       "shopChannelGate": "🔒 <b>Join our channel first</b>\r\n\r\nThis shop is for channel members only. Join the channel, then come back and order again.",
-      "shopChannelGateAlert": "Join the channel first, then order."
+      "shopChannelGateAlert": "Join the channel first, then order.",
+      "shopOrderReceiptNudge": "🧾 <b>Order #{{ .Order }} is waiting for its receipt</b>\r\n\r\nTransfer {{ .Price }} {{ .Currency }} for {{ .Title }} to this card:\n💳 <code>{{ .Card }}</code>\n👤 {{ .Holder }}\r\n\r\nThen send the <b>card-to-card receipt photo</b> in this chat. If you changed your mind, you can cancel the order from your orders."
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",
