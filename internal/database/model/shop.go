@@ -101,6 +101,10 @@ type ShopConfig struct {
 	// RejectReasons holds the admin's canned notes for a refused order as a JSON
 	// array, so the bot can offer them as buttons and the panel as suggestions.
 	RejectReasons string `json:"rejectReasons" gorm:"column:reject_reasons;type:text"`
+	// FeedbackEnable asks a buyer how the purchase went once the order is
+	// delivered; FeedbackDelayHours is the wait before the question.
+	FeedbackEnable     bool `json:"feedbackEnable" gorm:"column:feedback_enable;default:false"`
+	FeedbackDelayHours int  `json:"feedbackDelayHours" gorm:"column:feedback_delay_hours;default:24"`
 }
 
 func (ShopConfig) TableName() string { return "shop_configs" }
@@ -115,6 +119,11 @@ const (
 	// ShopOrderCanceled is an unpaid order the buyer dropped or the shop expired,
 	// which is not a rejection: nobody decided against the buyer.
 	ShopOrderCanceled = "canceled"
+
+	// ShopFeedbackUp and ShopFeedbackDown are the two answers to a feedback
+	// request; anything else is refused, so the stored value is always readable.
+	ShopFeedbackUp   = "up"
+	ShopFeedbackDown = "down"
 )
 
 // ShopOrder is one customer's purchase; an admin claims it before delivery.
@@ -153,8 +162,13 @@ type ShopOrder struct {
 	// RejectReason is the admin's note on a refused order, sent to the buyer so a
 	// cancellation says why instead of leaving them guessing.
 	RejectReason string `json:"rejectReason" gorm:"column:reject_reason;type:text"`
-	CreatedAt    int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
-	UpdatedAt    int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+	// FeedbackAskedAt is when the buyer was asked how the purchase went; 0 means
+	// not yet, so one order earns at most one request. FeedbackRating is the
+	// buyer's one-word answer, empty until they tap.
+	FeedbackAskedAt int64  `json:"feedbackAskedAt" gorm:"column:feedback_asked_at;default:0"`
+	FeedbackRating  string `json:"feedbackRating" gorm:"column:feedback_rating;type:text"`
+	CreatedAt       int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt       int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
 }
 
 func (ShopOrder) TableName() string { return "shop_orders" }

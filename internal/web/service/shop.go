@@ -149,6 +149,10 @@ type ShopSettings struct {
 	// RejectReasons are the owner's canned notes for a refused order. The bot
 	// offers them as buttons, so one tap both rejects and explains.
 	RejectReasons []string `json:"rejectReasons"`
+	// FeedbackEnable asks the buyer how the purchase went once it is delivered,
+	// FeedbackDelayHours later. The answer is one tap, so it costs them nothing.
+	FeedbackEnable     bool `json:"feedbackEnable"`
+	FeedbackDelayHours int  `json:"feedbackDelayHours"`
 }
 
 // ShopConfig is the settings with the plans decoded. The bot edits this exact
@@ -224,6 +228,9 @@ const (
 	// shopMaxRejectReasonLen bounds a typed reason on the panel, which the buyer
 	// reads as a paragraph under the cancellation.
 	shopMaxRejectReasonLen = 300
+	// shopMaxFeedbackDelayHours caps the wait before asking for feedback at 30
+	// days: a query about a month-old purchase is noise, not a review.
+	shopMaxFeedbackDelayHours = 720
 )
 
 var (
@@ -319,6 +326,11 @@ var (
 	ErrShopRejectReasons = errors.New("the shop takes at most 6 rejection reasons of at most 60 characters each")
 	// ErrShopRejectReason refuses a typed rejection note past a readable paragraph.
 	ErrShopRejectReason = errors.New("the rejection reason must be at most 300 characters")
+	// ErrShopFeedbackDelay refuses a wait outside an hour to thirty days, so a
+	// switched-on feedback request always has a sensible moment to go out.
+	ErrShopFeedbackDelay = errors.New("the feedback delay must be from 1 to 720 hours")
+	// ErrShopFeedbackRating refuses an answer other than up or down.
+	ErrShopFeedbackRating = errors.New("the feedback rating must be up or down")
 )
 
 // shopOrderMu makes the pending check and the insert one step: two taps that
@@ -409,6 +421,8 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	cfg.SupportLink = row.SupportLink
 	cfg.TopupPresets = decodeShopTopupPresets(row.TopupPresets)
 	cfg.RejectReasons = decodeShopRejectReasons(row.RejectReasons)
+	cfg.FeedbackEnable = row.FeedbackEnable
+	cfg.FeedbackDelayHours = row.FeedbackDelayHours
 	return cfg, nil
 }
 
@@ -596,6 +610,13 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 	if err != nil {
 		return err
 	}
+	// A switched-off question may keep a zero delay, but a switched-on one needs a
+	// real wait, so the bot never asks on delivery itself.
+	if settings.FeedbackEnable || settings.FeedbackDelayHours != 0 {
+		if settings.FeedbackDelayHours < 1 || settings.FeedbackDelayHours > shopMaxFeedbackDelayHours {
+			return ErrShopFeedbackDelay
+		}
+	}
 	inboundIdsJSON, err := json.Marshal(settings.InboundIds)
 	if err != nil {
 		return err
@@ -658,6 +679,8 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 			"support_link":             settings.SupportLink,
 			"topup_presets":            string(topupPresetsJSON),
 			"reject_reasons":           string(rejectReasonsJSON),
+			"feedback_enable":          settings.FeedbackEnable,
+			"feedback_delay_hours":     settings.FeedbackDelayHours,
 		}).Error
 }
 
