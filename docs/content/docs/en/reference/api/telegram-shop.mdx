@@ -22,9 +22,10 @@ _openapi:
         reportHour on the server clock. The payment note and the support link
         dress the two payment screens, and topupPresets offers quick wallet
         amounts. rejectReasons holds the canned notes an admin attaches when
-        refusing an order. A feedback question, when enabled, asks a delivered
-        buyer after feedbackDelayHours how it went and forwards the answer.
-      url: '#save-the-shop-settings-without-touching-the-plans-an-unpaid-order-is-cancelled-after-unpaidhours-so-a-forgotten-checkout-cannot-block-the-buyer-0-keeps-it-open-a-sale-takes-salepercent-off-every-plan-between-its-two-optional-timestamps-a-daily-report-goes-to-the-admins-at-reporthour-on-the-server-clock-the-payment-note-and-the-support-link-dress-the-two-payment-screens-and-topuppresets-offers-quick-wallet-amounts-rejectreasons-holds-the-canned-notes-an-admin-attaches-when-refusing-an-order-a-feedback-question-when-enabled-asks-a-delivered-buyer-after-feedbackdelayhours-how-it-went-and-forwards-the-answer'
+        refusing an order, and deliverNotes the lines offered when approving
+        one. A feedback question, when enabled, asks a delivered buyer after
+        feedbackDelayHours how it went and forwards the answer.
+      url: '#save-the-shop-settings-without-touching-the-plans-an-unpaid-order-is-cancelled-after-unpaidhours-so-a-forgotten-checkout-cannot-block-the-buyer-0-keeps-it-open-a-sale-takes-salepercent-off-every-plan-between-its-two-optional-timestamps-a-daily-report-goes-to-the-admins-at-reporthour-on-the-server-clock-the-payment-note-and-the-support-link-dress-the-two-payment-screens-and-topuppresets-offers-quick-wallet-amounts-rejectreasons-holds-the-canned-notes-an-admin-attaches-when-refusing-an-order-and-delivernotes-the-lines-offered-when-approving-one-a-feedback-question-when-enabled-asks-a-delivered-buyer-after-feedbackdelayhours-how-it-went-and-forwards-the-answer'
     - depth: 2
       title: List every plan, paused ones included.
       url: '#list-every-plan-paused-ones-included'
@@ -46,8 +47,10 @@ _openapi:
       title: Order counts, approved revenue and plan counts for the summary cards.
       url: '#order-counts-approved-revenue-and-plan-counts-for-the-summary-cards'
     - depth: 2
-      title: Approve a pending order, create its client and deliver the links.
-      url: '#approve-a-pending-order-create-its-client-and-deliver-the-links'
+      title: 'Approve a pending order, create its client and deliver the links. The
+        body is optional: a note rides with the delivery so the buyer reads a
+        welcome line or a usage rule beside the links.'
+      url: '#approve-a-pending-order-create-its-client-and-deliver-the-links-the-body-is-optional-a-note-rides-with-the-delivery-so-the-buyer-reads-a-welcome-line-or-a-usage-rule-beside-the-links'
     - depth: 2
       title: Reject a pending order and tell the buyer.
       url: '#reject-a-pending-order-and-tell-the-buyer'
@@ -90,10 +93,10 @@ _openapi:
           at reportHour on the server clock. The payment note and the support
           link dress the two payment screens, and topupPresets offers quick
           wallet amounts. rejectReasons holds the canned notes an admin attaches
-          when refusing an order. A feedback question, when enabled, asks a
-          delivered buyer after feedbackDelayHours how it went and forwards the
-          answer.
-        id: save-the-shop-settings-without-touching-the-plans-an-unpaid-order-is-cancelled-after-unpaidhours-so-a-forgotten-checkout-cannot-block-the-buyer-0-keeps-it-open-a-sale-takes-salepercent-off-every-plan-between-its-two-optional-timestamps-a-daily-report-goes-to-the-admins-at-reporthour-on-the-server-clock-the-payment-note-and-the-support-link-dress-the-two-payment-screens-and-topuppresets-offers-quick-wallet-amounts-rejectreasons-holds-the-canned-notes-an-admin-attaches-when-refusing-an-order-a-feedback-question-when-enabled-asks-a-delivered-buyer-after-feedbackdelayhours-how-it-went-and-forwards-the-answer
+          when refusing an order, and deliverNotes the lines offered when
+          approving one. A feedback question, when enabled, asks a delivered
+          buyer after feedbackDelayHours how it went and forwards the answer.
+        id: save-the-shop-settings-without-touching-the-plans-an-unpaid-order-is-cancelled-after-unpaidhours-so-a-forgotten-checkout-cannot-block-the-buyer-0-keeps-it-open-a-sale-takes-salepercent-off-every-plan-between-its-two-optional-timestamps-a-daily-report-goes-to-the-admins-at-reporthour-on-the-server-clock-the-payment-note-and-the-support-link-dress-the-two-payment-screens-and-topuppresets-offers-quick-wallet-amounts-rejectreasons-holds-the-canned-notes-an-admin-attaches-when-refusing-an-order-and-delivernotes-the-lines-offered-when-approving-one-a-feedback-question-when-enabled-asks-a-delivered-buyer-after-feedbackdelayhours-how-it-went-and-forwards-the-answer
       - content: List every plan, paused ones included.
         id: list-every-plan-paused-ones-included
       - content: Add one plan. The server mints a stable id from the category, traffic
@@ -108,8 +111,10 @@ _openapi:
         id: list-the-newest-shop-orders
       - content: Order counts, approved revenue and plan counts for the summary cards.
         id: order-counts-approved-revenue-and-plan-counts-for-the-summary-cards
-      - content: Approve a pending order, create its client and deliver the links.
-        id: approve-a-pending-order-create-its-client-and-deliver-the-links
+      - content: 'Approve a pending order, create its client and deliver the links. The
+          body is optional: a note rides with the delivery so the buyer reads a
+          welcome line or a usage rule beside the links.'
+        id: approve-a-pending-order-create-its-client-and-deliver-the-links-the-body-is-optional-a-note-rides-with-the-delivery-so-the-buyer-reads-a-welcome-line-or-a-usage-rule-beside-the-links
       - content: Reject a pending order and tell the buyer.
         id: reject-a-pending-order-and-tell-the-buyer
       - content: List the wallet charge requests, newest first, with their receipt and

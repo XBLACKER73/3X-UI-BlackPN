@@ -110,6 +110,7 @@ const emptySettings: ShopSettings = {
   supportLink: '',
   topupPresets: [],
   rejectReasons: [],
+  deliverNotes: [],
   feedbackEnable: false,
   feedbackDelayHours: 24,
   reportEnable: false,
@@ -325,6 +326,12 @@ export default function ShopPage() {
       settings.rejectReasons.some((reason) => reason.trim().length === 0 || reason.length > 60)
     ) {
       errors.rejectReasons = t('pages.shop.errRejectReasons');
+    }
+    if (
+      settings.deliverNotes.length > 6 ||
+      settings.deliverNotes.some((note) => note.trim().length === 0 || note.length > 60)
+    ) {
+      errors.deliverNotes = t('pages.shop.errDeliverNotes');
     }
     // The question needs a real wait, so it never goes out on delivery itself.
     if (
@@ -554,7 +561,7 @@ export default function ShopPage() {
       setBusyOrderId(order.id);
       try {
         const note = reason.trim();
-        const payload = action === 'reject' && note ? { reason: note } : undefined;
+        const payload = note === '' ? undefined : action === 'reject' ? { reason: note } : { note };
         const msg = await HttpUtil.post(`/panel/api/shop/orders/${order.id}/${action}`, payload, {
           silent: true,
         });
@@ -580,12 +587,31 @@ export default function ShopPage() {
     (order: ShopOrder, action: 'approve' | 'reject') => {
       const planLabel = order.planTitle || `${order.trafficGb ?? 0} GB / ${order.days ?? 0}d`;
       if (action === 'approve') {
+        // The delivery note is a plain closure like the refusal reason: the
+        // modal reads it when the admin confirms.
+        let note = '';
         modal.confirm({
           title: t('pages.shop.approveConfirmTitle', { order: order.id }),
-          content: t('pages.shop.approveConfirmContent', { title: planLabel }),
+          content: (
+            <Space direction="vertical" size={8} style={{ width: '100%' }}>
+              <Typography.Text type="secondary">
+                {t('pages.shop.approveConfirmContent', { title: planLabel })}
+              </Typography.Text>
+              <AutoComplete
+                style={{ width: '100%' }}
+                allowClear
+                aria-label={t('pages.shop.deliverNoteLabel')}
+                options={settings.deliverNotes.map((saved) => ({ value: saved }))}
+                placeholder={t('pages.shop.deliverNoteHint')}
+                onChange={(value) => {
+                  note = value;
+                }}
+              />
+            </Space>
+          ),
           okText: t('pages.shop.approve'),
           cancelText: t('cancel'),
-          onOk: () => actOnOrder(order, 'approve'),
+          onOk: () => actOnOrder(order, 'approve', note),
         });
         return;
       }
@@ -617,7 +643,7 @@ export default function ShopPage() {
         onOk: () => actOnOrder(order, 'reject', reason),
       });
     },
-    [actOnOrder, modal, settings.rejectReasons, t],
+    [actOnOrder, modal, settings.deliverNotes, settings.rejectReasons, t],
   );
 
   const inboundOptions = useMemo(
@@ -816,14 +842,20 @@ export default function ShopPage() {
         render: (value: string, record) => {
           const meta = statusTag(value);
           const tag = meta.key ? <Tag color={meta.color}>{t(meta.key)}</Tag> : <Tag>{value}</Tag>;
-          // A refusal carries its note, so the owner can see why without opening
-          // the buyer's chat.
-          if (value === 'rejected' && record.rejectReason) {
+          // A refusal or a delivery carries its note, so the owner can see why
+          // or what the buyer was told without opening the chat.
+          const note =
+            value === 'rejected'
+              ? record.rejectReason
+              : value === 'approved'
+                ? record.deliverNote
+                : undefined;
+          if (note) {
             return (
               <Space size={4} wrap>
                 {tag}
-                <Tooltip title={record.rejectReason}>
-                  <Typography.Text type="secondary" aria-label={t('pages.shop.rejectReasonLabel')}>
+                <Tooltip title={note}>
+                  <Typography.Text type="secondary" aria-label={t('pages.shop.orderNote')}>
                     ðŸ’¬
                   </Typography.Text>
                 </Tooltip>
@@ -1952,6 +1984,32 @@ export default function ShopPage() {
                                 onChange={(values: string[]) =>
                                   patchSettings({
                                     rejectReasons: values.map((value) => value.trim()),
+                                  })
+                                }
+                              />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={18}>
+                            <Form.Item
+                              label={t('pages.shop.deliverNotes')}
+                              htmlFor="shop-deliver-notes"
+                              validateStatus={
+                                showSettingsError('deliverNotes') ? 'error' : undefined
+                              }
+                              help={
+                                showSettingsError('deliverNotes') ??
+                                t('pages.shop.deliverNotesHint')
+                              }
+                            >
+                              <Select
+                                id="shop-deliver-notes"
+                                mode="tags"
+                                allowClear
+                                tagRender={selectTagRender}
+                                value={settings.deliverNotes}
+                                onChange={(values: string[]) =>
+                                  patchSettings({
+                                    deliverNotes: values.map((value) => value.trim()),
                                   })
                                 }
                               />

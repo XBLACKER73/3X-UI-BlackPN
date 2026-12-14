@@ -72,8 +72,10 @@ export const ShopSettingsSchema = z.object({
   paymentNote: z.string(),
   supportLink: z.string(),
   topupPresets: z.array(z.number().int()),
-  // The canned notes an admin can attach when refusing an order.
+  // The canned notes an admin can attach when refusing an order, and the ones
+  // that ride with a delivery.
   rejectReasons: z.array(z.string()),
+  deliverNotes: z.array(z.string()),
   feedbackEnable: z.boolean(),
   feedbackDelayHours: z.number().int().min(0).max(720),
   // The daily summary goes to the admins at this hour of the server clock.
@@ -121,6 +123,7 @@ export const ShopOrderSchema = z.object({
   email: z.string().optional(),
   status: z.string(),
   rejectReason: z.string().optional(),
+  deliverNote: z.string().optional(),
   feedbackRating: z.string().optional(),
   createdAt: z.number().optional(),
 });
@@ -203,6 +206,9 @@ export function parseShopSettings(raw: unknown): ShopSettings {
       .filter((amount) => Number.isInteger(amount) && amount > 0),
     rejectReasons: (Array.isArray(value.rejectReasons) ? value.rejectReasons : [])
       .map((reason) => String(reason).trim())
+      .filter(Boolean),
+    deliverNotes: (Array.isArray(value.deliverNotes) ? value.deliverNotes : [])
+      .map((note) => String(note).trim())
       .filter(Boolean),
     feedbackEnable: Boolean(value.feedbackEnable),
     feedbackDelayHours: Number(value.feedbackDelayHours ?? 24),
