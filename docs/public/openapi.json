@@ -19506,7 +19506,10 @@
                     "saleEnable": false,
                     "salePercent": 20,
                     "saleStartsAt": 0,
-                    "saleEndsAt": 0
+                    "saleEndsAt": 0,
+                    "reportEnable": false,
+                    "reportHour": 9,
+                    "reportLastAt": 0
                   }
                 }
               }
@@ -19518,7 +19521,7 @@
         "tags": [
           "Telegram shop"
         ],
-        "summary": "Save the shop settings without touching the plans. An unpaid order is cancelled after unpaidHours, so a forgotten checkout cannot block the buyer; 0 keeps it open. A sale takes salePercent off every plan between its two optional timestamps.",
+        "summary": "Save the shop settings without touching the plans. An unpaid order is cancelled after unpaidHours, so a forgotten checkout cannot block the buyer; 0 keeps it open. A sale takes salePercent off every plan between its two optional timestamps. A daily report goes to the admins at reportHour on the server clock.",
         "operationId": "post_panel_api_shop_config",
         "requestBody": {
           "required": true,
@@ -19562,7 +19565,9 @@
                 "saleEnable": false,
                 "salePercent": 20,
                 "saleStartsAt": 0,
-                "saleEndsAt": 0
+                "saleEndsAt": 0,
+                "reportEnable": false,
+                "reportHour": 9
               }
             }
           }

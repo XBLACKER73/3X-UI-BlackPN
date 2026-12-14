@@ -65,6 +65,9 @@ export const ShopSettingsSchema = z.object({
   salePercent: z.number().int().min(0).max(90),
   saleStartsAt: z.number().int().min(0),
   saleEndsAt: z.number().int().min(0),
+  // The daily summary goes to the admins at this hour of the server clock.
+  reportEnable: z.boolean(),
+  reportHour: z.number().int().min(0).max(23),
 });
 
 export type ShopSettings = z.infer<typeof ShopSettingsSchema>;
@@ -180,6 +183,8 @@ export function parseShopSettings(raw: unknown): ShopSettings {
     salePercent: Number(value.salePercent ?? 0),
     saleStartsAt: Number(value.saleStartsAt ?? 0),
     saleEndsAt: Number(value.saleEndsAt ?? 0),
+    reportEnable: Boolean(value.reportEnable),
+    reportHour: Number(value.reportHour ?? 0),
   });
 }
 

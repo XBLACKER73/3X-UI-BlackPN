@@ -105,6 +105,8 @@ const emptySettings: ShopSettings = {
   salePercent: 20,
   saleStartsAt: 0,
   saleEndsAt: 0,
+  reportEnable: false,
+  reportHour: 9,
 };
 
 const planDefaults = {
@@ -270,6 +272,9 @@ export default function ShopPage() {
       errors.sale = t('pages.shop.errSaleWindow');
     } else if (settings.saleEnable && settings.salePercent <= 0) {
       errors.sale = t('pages.shop.errSalePercent');
+    }
+    if (settings.reportHour < 0 || settings.reportHour > 23) {
+      errors.report = t('pages.shop.errReportHour');
     }
     if (!settings.enable) return errors;
     if (!settings.cardNumber.trim()) errors.cardNumber = t('pages.shop.errCardNumber');
@@ -1357,6 +1362,47 @@ export default function ShopPage() {
                                 </Form.Item>
                               </Col>
                             </>
+                          )}
+                          <Col xs={24}>
+                            <Divider titlePlacement="start" plain>
+                              {t('pages.shop.dailyReport')}
+                            </Divider>
+                          </Col>
+                          <Col xs={24} sm={8} md={6}>
+                            <Form.Item
+                              label={t('pages.shop.reportEnable')}
+                              htmlFor="shop-report-enable"
+                              help={showSettingsError('report') ?? t('pages.shop.reportEnableHint')}
+                              validateStatus={showSettingsError('report') ? 'error' : undefined}
+                            >
+                              <Switch
+                                id="shop-report-enable"
+                                checked={settings.reportEnable}
+                                onChange={(checked) => patchSettings({ reportEnable: checked })}
+                              />
+                            </Form.Item>
+                          </Col>
+                          {settings.reportEnable && (
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.reportHour')}
+                                htmlFor="shop-report-hour"
+                                help={showSettingsError('report') ?? t('pages.shop.reportHourHint')}
+                                validateStatus={showSettingsError('report') ? 'error' : undefined}
+                              >
+                                <InputNumber
+                                  id="shop-report-hour"
+                                  min={0}
+                                  max={23}
+                                  precision={0}
+                                  style={{ width: '100%' }}
+                                  value={settings.reportHour}
+                                  onChange={(value) =>
+                                    patchSettings({ reportHour: Number(value ?? 0) })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
                           )}
                           <Col xs={24}>
                             <Divider titlePlacement="start" plain>
