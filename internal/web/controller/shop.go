@@ -138,7 +138,13 @@ func (a *ShopController) approve(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.approve"), err)
 		return
 	}
-	order, err := a.shopService.ApproveOrder(id)
+	// The body is optional: a bare click from an older panel still approves, it
+	// just has no note to pass on.
+	var body struct {
+		Note string `json:"note"`
+	}
+	_ = c.ShouldBindJSON(&body)
+	order, err := a.shopService.ApproveOrderWithNote(id, body.Note)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.approve"), err)
 		return
