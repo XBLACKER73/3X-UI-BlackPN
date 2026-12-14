@@ -18,6 +18,16 @@
   margin-top: 16px;
 }
 
+/* The tab strip is the page's section switch; each section renders below it as
+   its own card, so the strip carries no panel of its own. */
+.shop-page .shop-tabs .ant-tabs-content-holder {
+  display: none;
+}
+
+.shop-page .shop-tabs .ant-tabs-nav {
+  margin-bottom: 8px;
+}
+
 /* A form field's help line carries either the hint or the error, so the row
    heights stay aligned while the error is shown. */
 .shop-page .shop-form .ant-form-item {

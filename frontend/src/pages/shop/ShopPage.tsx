@@ -22,6 +22,7 @@ import {
   Statistic,
   Switch,
   Table,
+  Tabs,
   Tag,
   Tooltip,
   Typography,
@@ -35,10 +36,13 @@ import {
   ClockCircleOutlined,
   DeleteOutlined,
   EditOutlined,
+  GiftOutlined,
   PlusOutlined,
   ReloadOutlined,
   SaveOutlined,
+  SettingOutlined,
   ShopOutlined,
+  ShoppingCartOutlined,
   TagsOutlined,
   UnorderedListOutlined,
   WalletOutlined,
@@ -46,6 +50,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
+import { useSearchParams } from 'react-router';
 
 import { HttpUtil } from '@/utils';
 import { setMessageInstance } from '@/utils/messageBus';
@@ -69,7 +74,9 @@ import ShopDiscounts from './ShopDiscounts';
 import ShopTopups from './ShopTopups';
 import './ShopPage.css';
 
-const emptySettings: ShopSettings = {
+// The section switch is URL-addressable, so the page's tests can open a tab and
+// the settings fallback is the same object the API replaces.
+export const emptySettings: ShopSettings = {
   enable: false,
   cardNumber: '',
   cardHolder: '',
@@ -154,6 +161,13 @@ const shopKeys = {
   stats: ['shop', 'stats'] as const,
 };
 
+// The page is split into tabs and the open one lives in the URL (?tab=orders),
+// so a reload keeps the section and a link can point at it. Orders come first:
+// a waiting order is the reason an admin opens this page at all.
+const shopTabs = ['orders', 'plans', 'coupons', 'wallet', 'settings'] as const;
+type ShopTab = (typeof shopTabs)[number];
+const defaultShopTab: ShopTab = 'orders';
+
 async function fetchSettings(): Promise<ShopSettings> {
   const msg = await HttpUtil.get('/panel/api/shop/config', undefined, { silent: true });
   if (!msg.success) throw new Error(msg.msg || 'Failed to load the shop settings');
@@ -236,6 +250,27 @@ export default function ShopPage() {
   const [statusFilter, setStatusFilter] = useState<
     'all' | 'awaiting_receipt' | 'pending' | 'approved' | 'rejected' | 'canceled'
   >('all');
+
+  // The wallet tab only exists while the wallet does, so a saved link cannot
+  // open a section the shop has switched off.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const availableTabs = useMemo(
+    () => shopTabs.filter((key) => key !== 'wallet' || settings.walletEnable),
+    [settings.walletEnable],
+  );
+  const requestedTab = searchParams.get('tab');
+  const tab: ShopTab =
+    requestedTab && availableTabs.includes(requestedTab as ShopTab)
+      ? (requestedTab as ShopTab)
+      : defaultShopTab;
+  const switchTab = useCallback(
+    (key: string) => {
+      const next = new URLSearchParams(searchParams);
+      next.set('tab', key);
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
 
   const settingErrors = useMemo(() => {
     const errors: Record<string, string> = {};
@@ -1059,1234 +1094,1342 @@ export default function ShopPage() {
                   </Col>
 
                   <Col span={24}>
-                    <Card
-                      size="small"
-                      hoverable
-                      title={t('pages.shop.settings')}
-                      extra={
-                        <div className="card-toolbar">
-                          <Button
-                            onClick={() => {
-                              setDraft(null);
-                              setSettingsTouched(false);
-                            }}
-                            disabled={savingSettings || draft === null}
-                          >
-                            {t('pages.shop.reset')}
-                          </Button>
-                          <Button
-                            type="primary"
-                            icon={<SaveOutlined aria-hidden />}
-                            loading={savingSettings}
-                            onClick={() => void saveSettings()}
-                          >
-                            {t('pages.shop.save')}
-                          </Button>
-                        </div>
-                      }
-                    >
-                      <Alert type="info" showIcon title={t('pages.shop.desc')} />
-                      <Form
-                        layout="vertical"
-                        className="shop-form"
-                        onFinish={() => void saveSettings()}
-                      >
-                        <Row gutter={[16, 0]}>
-                          <Col xs={24} sm={8} md={6}>
-                            <Form.Item label={t('pages.shop.enable')} htmlFor="shop-enable">
-                              <Switch
-                                id="shop-enable"
-                                checked={settings.enable}
-                                onChange={(checked) => patchSettings({ enable: checked })}
-                              />
-                            </Form.Item>
-                          </Col>
-                          <Col xs={24} sm={16} md={9}>
-                            <Form.Item
-                              label={t('pages.shop.cardNumber')}
-                              htmlFor="shop-card-number"
-                              validateStatus={showSettingsError('cardNumber') ? 'error' : undefined}
-                              help={showSettingsError('cardNumber')}
-                            >
-                              <Input
-                                id="shop-card-number"
-                                aria-invalid={Boolean(showSettingsError('cardNumber'))}
-                                value={settings.cardNumber}
-                                onChange={(event) =>
-                                  patchSettings({ cardNumber: event.target.value })
-                                }
-                              />
-                            </Form.Item>
-                          </Col>
-                          <Col xs={24} md={9}>
-                            <Form.Item
-                              label={t('pages.shop.cardHolder')}
-                              htmlFor="shop-card-holder"
-                              validateStatus={showSettingsError('cardHolder') ? 'error' : undefined}
-                              help={showSettingsError('cardHolder')}
-                            >
-                              <Input
-                                id="shop-card-holder"
-                                aria-invalid={Boolean(showSettingsError('cardHolder'))}
-                                value={settings.cardHolder}
-                                onChange={(event) =>
-                                  patchSettings({ cardHolder: event.target.value })
-                                }
-                              />
-                            </Form.Item>
-                          </Col>
-                          <Col xs={24}>
-                            <Form.Item
-                              label={t('pages.shop.paymentNote')}
-                              htmlFor="shop-payment-note"
-                              validateStatus={
-                                showSettingsError('paymentNote') ? 'error' : undefined
-                              }
-                              help={
-                                showSettingsError('paymentNote') ?? t('pages.shop.paymentNoteHint')
-                              }
-                            >
-                              <Input.TextArea
-                                id="shop-payment-note"
-                                aria-invalid={Boolean(showSettingsError('paymentNote'))}
-                                autoSize={{ minRows: 2, maxRows: 4 }}
-                                maxLength={300}
-                                showCount
-                                value={settings.paymentNote}
-                                onChange={(event) =>
-                                  patchSettings({ paymentNote: event.target.value })
-                                }
-                              />
-                            </Form.Item>
-                          </Col>
-                          <Col xs={24} md={12}>
-                            <Form.Item
-                              label={t('pages.shop.supportLink')}
-                              htmlFor="shop-support-link"
-                              validateStatus={
-                                showSettingsError('supportLink') ? 'error' : undefined
-                              }
-                              help={
-                                showSettingsError('supportLink') ?? t('pages.shop.supportLinkHint')
-                              }
-                            >
-                              <Input
-                                id="shop-support-link"
-                                aria-invalid={Boolean(showSettingsError('supportLink'))}
-                                placeholder="https://t.me/â€¦"
-                                value={settings.supportLink}
-                                onChange={(event) =>
-                                  patchSettings({ supportLink: event.target.value })
-                                }
-                              />
-                            </Form.Item>
-                          </Col>
-                          <Col xs={24}>
-                            <Form.Item
-                              label={t('pages.shop.inbound')}
-                              htmlFor="shop-inbound"
-                              validateStatus={showSettingsError('inboundIds') ? 'error' : undefined}
-                              help={showSettingsError('inboundIds') ?? t('pages.shop.inboundHint')}
-                            >
-                              <Select
-                                id="shop-inbound"
-                                mode="multiple"
-                                showSearch
-                                aria-label={t('pages.shop.inbound')}
-                                aria-invalid={Boolean(showSettingsError('inboundIds'))}
-                                optionFilterProp="label"
-                                tagRender={selectTagRender}
-                                value={settings.inboundIds}
-                                options={inboundOptions}
-                                onChange={(value: number[]) => patchSettings({ inboundIds: value })}
-                              />
-                            </Form.Item>
-                          </Col>
-                          <Col xs={24}>
-                            <Divider titlePlacement="start" plain>
-                              {t('pages.shop.wallet')}
-                            </Divider>
-                          </Col>
-                          <Col xs={24} sm={8} md={6}>
-                            <Form.Item
-                              label={t('pages.shop.walletEnable')}
-                              htmlFor="shop-wallet-enable"
-                              help={t('pages.shop.walletHint')}
-                            >
-                              <Switch
-                                id="shop-wallet-enable"
-                                checked={settings.walletEnable}
-                                onChange={(checked) => patchSettings({ walletEnable: checked })}
-                              />
-                            </Form.Item>
-                          </Col>
-                          <Col xs={24} sm={8} md={6}>
-                            <Form.Item
-                              label={t('pages.shop.walletAutoDeliver')}
-                              htmlFor="shop-wallet-auto-deliver"
-                              help={t('pages.shop.walletAutoDeliverHint')}
-                            >
-                              <Switch
-                                id="shop-wallet-auto-deliver"
-                                checked={settings.walletAutoDeliver}
-                                onChange={(checked) =>
-                                  patchSettings({ walletAutoDeliver: checked })
-                                }
-                              />
-                            </Form.Item>
-                          </Col>
-                          <Col xs={24} sm={8} md={6}>
-                            <Form.Item label={t('pages.shop.minTopup')} htmlFor="shop-min-topup">
-                              <InputNumber
-                                id="shop-min-topup"
-                                min={0}
-                                step={10000}
-                                style={{ width: '100%' }}
-                                addonAfter={t('pages.shop.currency')}
-                                value={settings.minTopup}
-                                onChange={(value) =>
-                                  patchSettings({ minTopup: Number(value ?? 0) })
-                                }
-                              />
-                            </Form.Item>
-                          </Col>
-                          <Col xs={24} sm={8} md={6}>
-                            <Form.Item
-                              label={t('pages.shop.cashback')}
-                              htmlFor="shop-cashback"
-                              help={t('pages.shop.cashbackHint')}
-                            >
-                              <InputNumber
-                                id="shop-cashback"
-                                min={0}
-                                max={100}
-                                style={{ width: '100%' }}
-                                addonAfter="%"
-                                value={settings.cashbackPercent}
-                                onChange={(value) =>
-                                  patchSettings({ cashbackPercent: Number(value ?? 0) })
-                                }
-                              />
-                            </Form.Item>
-                          </Col>
-                          <Col xs={24} md={12}>
-                            <Form.Item
-                              label={t('pages.shop.topupPresets')}
-                              htmlFor="shop-topup-presets"
-                              validateStatus={
-                                showSettingsError('topupPresets') ? 'error' : undefined
-                              }
-                              help={
-                                showSettingsError('topupPresets') ??
-                                t('pages.shop.topupPresetsHint')
-                              }
-                            >
-                              <Select
-                                id="shop-topup-presets"
-                                mode="tags"
-                                allowClear
-                                tagRender={selectTagRender}
-                                tokenSeparators={[',', ' ']}
-                                value={settings.topupPresets.map(String)}
-                                onChange={(values: string[]) =>
-                                  patchSettings({
-                                    topupPresets: values
-                                      .map((value) => Number(value.trim()))
-                                      .filter((value) => Number.isInteger(value) && value > 0),
-                                  })
-                                }
-                              />
-                            </Form.Item>
-                          </Col>
-                          {settings.walletEnable && (
-                            <>
-                              <Col xs={24}>
-                                <Divider titlePlacement="start" plain>
-                                  {t('pages.shop.topupBonus')}
-                                </Divider>
-                              </Col>
-                              <Col xs={24} sm={8} md={6}>
-                                <Form.Item
-                                  label={t('pages.shop.topupBonusPercent')}
-                                  htmlFor="shop-topup-bonus-percent"
-                                  help={
-                                    showSettingsError('topupBonus') ??
-                                    t('pages.shop.topupBonusPercentHint')
-                                  }
-                                  validateStatus={
-                                    showSettingsError('topupBonus') ? 'error' : undefined
-                                  }
-                                >
-                                  <InputNumber
-                                    id="shop-topup-bonus-percent"
-                                    min={0}
-                                    max={100}
-                                    precision={0}
-                                    style={{ width: '100%' }}
-                                    addonAfter="%"
-                                    value={settings.topupBonusPercent}
-                                    onChange={(value) =>
-                                      patchSettings({ topupBonusPercent: Number(value ?? 0) })
-                                    }
-                                  />
-                                </Form.Item>
-                              </Col>
-                              {settings.topupBonusPercent > 0 && (
-                                <>
-                                  <Col xs={24} sm={8} md={6}>
-                                    <Form.Item
-                                      label={t('pages.shop.topupBonusMin')}
-                                      htmlFor="shop-topup-bonus-min"
-                                      help={
-                                        showSettingsError('topupBonus') ??
-                                        t('pages.shop.topupBonusMinHint')
-                                      }
-                                      validateStatus={
-                                        showSettingsError('topupBonus') ? 'error' : undefined
-                                      }
-                                    >
-                                      <InputNumber
-                                        id="shop-topup-bonus-min"
-                                        min={0}
-                                        step={10000}
-                                        precision={0}
-                                        style={{ width: '100%' }}
-                                        addonAfter={t('pages.shop.currency')}
-                                        value={settings.topupBonusMin}
-                                        onChange={(value) =>
-                                          patchSettings({ topupBonusMin: Number(value ?? 0) })
-                                        }
-                                      />
-                                    </Form.Item>
-                                  </Col>
-                                  <Col xs={24} sm={8} md={6}>
-                                    <Form.Item
-                                      label={t('pages.shop.topupBonusMax')}
-                                      htmlFor="shop-topup-bonus-max"
-                                      help={
-                                        showSettingsError('topupBonus') ??
-                                        t('pages.shop.topupBonusMaxHint')
-                                      }
-                                      validateStatus={
-                                        showSettingsError('topupBonus') ? 'error' : undefined
-                                      }
-                                    >
-                                      <InputNumber
-                                        id="shop-topup-bonus-max"
-                                        min={0}
-                                        step={10000}
-                                        precision={0}
-                                        style={{ width: '100%' }}
-                                        addonAfter={t('pages.shop.currency')}
-                                        value={settings.topupBonusMax}
-                                        onChange={(value) =>
-                                          patchSettings({ topupBonusMax: Number(value ?? 0) })
-                                        }
-                                      />
-                                    </Form.Item>
-                                  </Col>
-                                </>
+                    <Tabs
+                      className="shop-tabs"
+                      activeKey={tab}
+                      onChange={switchTab}
+                      items={[
+                        {
+                          key: 'orders',
+                          label: (
+                            <Space size={6}>
+                              <ShoppingCartOutlined aria-hidden />
+                              <span>{t('pages.shop.tabOrders')}</span>
+                              {pendingOrders > 0 && (
+                                <Tag color="gold" style={{ marginInlineEnd: 0 }}>
+                                  {pendingOrders}
+                                </Tag>
                               )}
-                            </>
-                          )}
-                          <Col xs={24}>
-                            <Divider titlePlacement="start" plain>
-                              {t('pages.shop.promotions')}
-                            </Divider>
-                          </Col>
-                          <Col xs={24}>
-                            <Form.Item
-                              label={t('pages.shop.trialEnable')}
-                              htmlFor="shop-trial-enable"
-                              help={showSettingsError('trial') ?? t('pages.shop.trialEnableHint')}
-                              validateStatus={showSettingsError('trial') ? 'error' : undefined}
+                            </Space>
+                          ),
+                        },
+                        {
+                          key: 'plans',
+                          label: (
+                            <Space size={6}>
+                              <TagsOutlined aria-hidden />
+                              <span>{t('pages.shop.tabPlans')}</span>
+                            </Space>
+                          ),
+                        },
+                        {
+                          key: 'coupons',
+                          label: (
+                            <Space size={6}>
+                              <GiftOutlined aria-hidden />
+                              <span>{t('pages.shop.tabCoupons')}</span>
+                            </Space>
+                          ),
+                        },
+                        ...(settings.walletEnable
+                          ? [
+                              {
+                                key: 'wallet',
+                                label: (
+                                  <Space size={6}>
+                                    <WalletOutlined aria-hidden />
+                                    <span>{t('pages.shop.tabWallet')}</span>
+                                  </Space>
+                                ),
+                              },
+                            ]
+                          : []),
+                        {
+                          key: 'settings',
+                          label: (
+                            <Space size={6}>
+                              <SettingOutlined aria-hidden />
+                              <span>{t('pages.shop.tabSettings')}</span>
+                            </Space>
+                          ),
+                        },
+                      ]}
+                    />
+                  </Col>
+
+                  {tab === 'settings' && (
+                    <Col span={24}>
+                      <Card
+                        size="small"
+                        hoverable
+                        title={t('pages.shop.settings')}
+                        extra={
+                          <div className="card-toolbar">
+                            <Button
+                              onClick={() => {
+                                setDraft(null);
+                                setSettingsTouched(false);
+                              }}
+                              disabled={savingSettings || draft === null}
                             >
-                              <Switch
-                                id="shop-trial-enable"
-                                checked={settings.trialEnable}
-                                onChange={(checked) => patchSettings({ trialEnable: checked })}
-                              />
-                            </Form.Item>
-                          </Col>
-                          {settings.trialEnable && (
-                            <>
-                              <Col xs={24} sm={8} md={6}>
-                                <Form.Item
-                                  label={t('pages.shop.trialTraffic')}
-                                  htmlFor="shop-trial-traffic"
-                                  validateStatus={showSettingsError('trial') ? 'error' : undefined}
-                                >
-                                  <InputNumber
-                                    id="shop-trial-traffic"
-                                    min={1}
-                                    max={10000}
-                                    precision={0}
-                                    style={{ width: '100%' }}
-                                    addonAfter="GB"
-                                    value={settings.trialTrafficGb}
-                                    onChange={(value) =>
-                                      patchSettings({ trialTrafficGb: Number(value ?? 0) })
-                                    }
-                                  />
-                                </Form.Item>
-                              </Col>
-                              <Col xs={24} sm={8} md={6}>
-                                <Form.Item
-                                  label={t('pages.shop.trialDays')}
-                                  htmlFor="shop-trial-days"
-                                  validateStatus={showSettingsError('trial') ? 'error' : undefined}
-                                >
-                                  <InputNumber
-                                    id="shop-trial-days"
-                                    min={1}
-                                    max={3650}
-                                    precision={0}
-                                    style={{ width: '100%' }}
-                                    value={settings.trialDays}
-                                    onChange={(value) =>
-                                      patchSettings({ trialDays: Number(value ?? 0) })
-                                    }
-                                  />
-                                </Form.Item>
-                              </Col>
-                            </>
-                          )}
-                          <Col xs={24} sm={8} md={6}>
-                            <Form.Item
-                              label={t('pages.shop.renewEnable')}
-                              htmlFor="shop-renew-enable"
-                              help={t('pages.shop.renewEnableHint')}
+                              {t('pages.shop.reset')}
+                            </Button>
+                            <Button
+                              type="primary"
+                              icon={<SaveOutlined aria-hidden />}
+                              loading={savingSettings}
+                              onClick={() => void saveSettings()}
                             >
-                              <Switch
-                                id="shop-renew-enable"
-                                checked={settings.renewEnable}
-                                onChange={(checked) => patchSettings({ renewEnable: checked })}
-                              />
-                            </Form.Item>
-                          </Col>
-                          {settings.renewEnable && (
+                              {t('pages.shop.save')}
+                            </Button>
+                          </div>
+                        }
+                      >
+                        <Alert type="info" showIcon title={t('pages.shop.desc')} />
+                        <Form
+                          layout="vertical"
+                          className="shop-form"
+                          onFinish={() => void saveSettings()}
+                        >
+                          <Row gutter={[16, 0]}>
                             <Col xs={24} sm={8} md={6}>
-                              <Form.Item
-                                label={t('pages.shop.renewMode')}
-                                htmlFor="shop-renew-mode"
-                                help={t('pages.shop.renewModeHint')}
-                              >
-                                <Select
-                                  id="shop-renew-mode"
-                                  value={settings.renewMode}
-                                  onChange={(value: ShopSettings['renewMode']) =>
-                                    patchSettings({ renewMode: value })
-                                  }
-                                  options={[
-                                    { value: 'add', label: t('pages.shop.renewModeAdd') },
-                                    { value: 'reset', label: t('pages.shop.renewModeReset') },
-                                  ]}
+                              <Form.Item label={t('pages.shop.enable')} htmlFor="shop-enable">
+                                <Switch
+                                  id="shop-enable"
+                                  checked={settings.enable}
+                                  onChange={(checked) => patchSettings({ enable: checked })}
                                 />
                               </Form.Item>
                             </Col>
-                          )}
-                          <Col xs={24}>
-                            <Divider titlePlacement="start" plain>
-                              {t('pages.shop.referral')}
-                            </Divider>
-                          </Col>
-                          <Col xs={24} sm={8} md={6}>
-                            <Form.Item
-                              label={t('pages.shop.referralEnable')}
-                              htmlFor="shop-referral-enable"
-                              help={
-                                showSettingsError('referral') ?? t('pages.shop.referralEnableHint')
-                              }
-                              validateStatus={showSettingsError('referral') ? 'error' : undefined}
-                            >
-                              <Switch
-                                id="shop-referral-enable"
-                                checked={settings.referralEnable}
-                                onChange={(checked) => patchSettings({ referralEnable: checked })}
-                              />
-                            </Form.Item>
-                          </Col>
-                          {settings.referralEnable && (
-                            <>
-                              <Col xs={24} sm={8} md={6}>
-                                <Form.Item
-                                  label={t('pages.shop.referralMode')}
-                                  htmlFor="shop-referral-mode"
-                                >
-                                  <Select
-                                    id="shop-referral-mode"
-                                    value={settings.referralMode}
-                                    onChange={(value: ShopSettings['referralMode']) =>
-                                      patchSettings({ referralMode: value })
-                                    }
-                                    options={[
-                                      {
-                                        value: 'percent',
-                                        label: t('pages.shop.referralModePercent'),
-                                      },
-                                      { value: 'fixed', label: t('pages.shop.referralModeFixed') },
-                                    ]}
-                                  />
-                                </Form.Item>
-                              </Col>
-                              <Col xs={24} sm={8} md={6}>
-                                {settings.referralMode === 'percent' ? (
+                            <Col xs={24} sm={16} md={9}>
+                              <Form.Item
+                                label={t('pages.shop.cardNumber')}
+                                htmlFor="shop-card-number"
+                                validateStatus={
+                                  showSettingsError('cardNumber') ? 'error' : undefined
+                                }
+                                help={showSettingsError('cardNumber')}
+                              >
+                                <Input
+                                  id="shop-card-number"
+                                  aria-invalid={Boolean(showSettingsError('cardNumber'))}
+                                  value={settings.cardNumber}
+                                  onChange={(event) =>
+                                    patchSettings({ cardNumber: event.target.value })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} md={9}>
+                              <Form.Item
+                                label={t('pages.shop.cardHolder')}
+                                htmlFor="shop-card-holder"
+                                validateStatus={
+                                  showSettingsError('cardHolder') ? 'error' : undefined
+                                }
+                                help={showSettingsError('cardHolder')}
+                              >
+                                <Input
+                                  id="shop-card-holder"
+                                  aria-invalid={Boolean(showSettingsError('cardHolder'))}
+                                  value={settings.cardHolder}
+                                  onChange={(event) =>
+                                    patchSettings({ cardHolder: event.target.value })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24}>
+                              <Form.Item
+                                label={t('pages.shop.paymentNote')}
+                                htmlFor="shop-payment-note"
+                                validateStatus={
+                                  showSettingsError('paymentNote') ? 'error' : undefined
+                                }
+                                help={
+                                  showSettingsError('paymentNote') ??
+                                  t('pages.shop.paymentNoteHint')
+                                }
+                              >
+                                <Input.TextArea
+                                  id="shop-payment-note"
+                                  aria-invalid={Boolean(showSettingsError('paymentNote'))}
+                                  autoSize={{ minRows: 2, maxRows: 4 }}
+                                  maxLength={300}
+                                  showCount
+                                  value={settings.paymentNote}
+                                  onChange={(event) =>
+                                    patchSettings({ paymentNote: event.target.value })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} md={12}>
+                              <Form.Item
+                                label={t('pages.shop.supportLink')}
+                                htmlFor="shop-support-link"
+                                validateStatus={
+                                  showSettingsError('supportLink') ? 'error' : undefined
+                                }
+                                help={
+                                  showSettingsError('supportLink') ??
+                                  t('pages.shop.supportLinkHint')
+                                }
+                              >
+                                <Input
+                                  id="shop-support-link"
+                                  aria-invalid={Boolean(showSettingsError('supportLink'))}
+                                  placeholder="https://t.me/â€¦"
+                                  value={settings.supportLink}
+                                  onChange={(event) =>
+                                    patchSettings({ supportLink: event.target.value })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24}>
+                              <Form.Item
+                                label={t('pages.shop.inbound')}
+                                htmlFor="shop-inbound"
+                                validateStatus={
+                                  showSettingsError('inboundIds') ? 'error' : undefined
+                                }
+                                help={
+                                  showSettingsError('inboundIds') ?? t('pages.shop.inboundHint')
+                                }
+                              >
+                                <Select
+                                  id="shop-inbound"
+                                  mode="multiple"
+                                  showSearch
+                                  aria-label={t('pages.shop.inbound')}
+                                  aria-invalid={Boolean(showSettingsError('inboundIds'))}
+                                  optionFilterProp="label"
+                                  tagRender={selectTagRender}
+                                  value={settings.inboundIds}
+                                  options={inboundOptions}
+                                  onChange={(value: number[]) =>
+                                    patchSettings({ inboundIds: value })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24}>
+                              <Divider titlePlacement="start" plain>
+                                {t('pages.shop.wallet')}
+                              </Divider>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.walletEnable')}
+                                htmlFor="shop-wallet-enable"
+                                help={t('pages.shop.walletHint')}
+                              >
+                                <Switch
+                                  id="shop-wallet-enable"
+                                  checked={settings.walletEnable}
+                                  onChange={(checked) => patchSettings({ walletEnable: checked })}
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.walletAutoDeliver')}
+                                htmlFor="shop-wallet-auto-deliver"
+                                help={t('pages.shop.walletAutoDeliverHint')}
+                              >
+                                <Switch
+                                  id="shop-wallet-auto-deliver"
+                                  checked={settings.walletAutoDeliver}
+                                  onChange={(checked) =>
+                                    patchSettings({ walletAutoDeliver: checked })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item label={t('pages.shop.minTopup')} htmlFor="shop-min-topup">
+                                <InputNumber
+                                  id="shop-min-topup"
+                                  min={0}
+                                  step={10000}
+                                  style={{ width: '100%' }}
+                                  addonAfter={t('pages.shop.currency')}
+                                  value={settings.minTopup}
+                                  onChange={(value) =>
+                                    patchSettings({ minTopup: Number(value ?? 0) })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.cashback')}
+                                htmlFor="shop-cashback"
+                                help={t('pages.shop.cashbackHint')}
+                              >
+                                <InputNumber
+                                  id="shop-cashback"
+                                  min={0}
+                                  max={100}
+                                  style={{ width: '100%' }}
+                                  addonAfter="%"
+                                  value={settings.cashbackPercent}
+                                  onChange={(value) =>
+                                    patchSettings({ cashbackPercent: Number(value ?? 0) })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} md={12}>
+                              <Form.Item
+                                label={t('pages.shop.topupPresets')}
+                                htmlFor="shop-topup-presets"
+                                validateStatus={
+                                  showSettingsError('topupPresets') ? 'error' : undefined
+                                }
+                                help={
+                                  showSettingsError('topupPresets') ??
+                                  t('pages.shop.topupPresetsHint')
+                                }
+                              >
+                                <Select
+                                  id="shop-topup-presets"
+                                  mode="tags"
+                                  allowClear
+                                  tagRender={selectTagRender}
+                                  tokenSeparators={[',', ' ']}
+                                  value={settings.topupPresets.map(String)}
+                                  onChange={(values: string[]) =>
+                                    patchSettings({
+                                      topupPresets: values
+                                        .map((value) => Number(value.trim()))
+                                        .filter((value) => Number.isInteger(value) && value > 0),
+                                    })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            {settings.walletEnable && (
+                              <>
+                                <Col xs={24}>
+                                  <Divider titlePlacement="start" plain>
+                                    {t('pages.shop.topupBonus')}
+                                  </Divider>
+                                </Col>
+                                <Col xs={24} sm={8} md={6}>
                                   <Form.Item
-                                    label={t('pages.shop.referralPercent')}
-                                    htmlFor="shop-referral-percent"
+                                    label={t('pages.shop.topupBonusPercent')}
+                                    htmlFor="shop-topup-bonus-percent"
+                                    help={
+                                      showSettingsError('topupBonus') ??
+                                      t('pages.shop.topupBonusPercentHint')
+                                    }
                                     validateStatus={
-                                      showSettingsError('referral') ? 'error' : undefined
+                                      showSettingsError('topupBonus') ? 'error' : undefined
                                     }
                                   >
                                     <InputNumber
-                                      id="shop-referral-percent"
-                                      min={1}
+                                      id="shop-topup-bonus-percent"
+                                      min={0}
                                       max={100}
                                       precision={0}
                                       style={{ width: '100%' }}
                                       addonAfter="%"
-                                      value={settings.referralPercent}
+                                      value={settings.topupBonusPercent}
                                       onChange={(value) =>
-                                        patchSettings({ referralPercent: Number(value ?? 0) })
+                                        patchSettings({ topupBonusPercent: Number(value ?? 0) })
                                       }
                                     />
                                   </Form.Item>
-                                ) : (
+                                </Col>
+                                {settings.topupBonusPercent > 0 && (
+                                  <>
+                                    <Col xs={24} sm={8} md={6}>
+                                      <Form.Item
+                                        label={t('pages.shop.topupBonusMin')}
+                                        htmlFor="shop-topup-bonus-min"
+                                        help={
+                                          showSettingsError('topupBonus') ??
+                                          t('pages.shop.topupBonusMinHint')
+                                        }
+                                        validateStatus={
+                                          showSettingsError('topupBonus') ? 'error' : undefined
+                                        }
+                                      >
+                                        <InputNumber
+                                          id="shop-topup-bonus-min"
+                                          min={0}
+                                          step={10000}
+                                          precision={0}
+                                          style={{ width: '100%' }}
+                                          addonAfter={t('pages.shop.currency')}
+                                          value={settings.topupBonusMin}
+                                          onChange={(value) =>
+                                            patchSettings({ topupBonusMin: Number(value ?? 0) })
+                                          }
+                                        />
+                                      </Form.Item>
+                                    </Col>
+                                    <Col xs={24} sm={8} md={6}>
+                                      <Form.Item
+                                        label={t('pages.shop.topupBonusMax')}
+                                        htmlFor="shop-topup-bonus-max"
+                                        help={
+                                          showSettingsError('topupBonus') ??
+                                          t('pages.shop.topupBonusMaxHint')
+                                        }
+                                        validateStatus={
+                                          showSettingsError('topupBonus') ? 'error' : undefined
+                                        }
+                                      >
+                                        <InputNumber
+                                          id="shop-topup-bonus-max"
+                                          min={0}
+                                          step={10000}
+                                          precision={0}
+                                          style={{ width: '100%' }}
+                                          addonAfter={t('pages.shop.currency')}
+                                          value={settings.topupBonusMax}
+                                          onChange={(value) =>
+                                            patchSettings({ topupBonusMax: Number(value ?? 0) })
+                                          }
+                                        />
+                                      </Form.Item>
+                                    </Col>
+                                  </>
+                                )}
+                              </>
+                            )}
+                            <Col xs={24}>
+                              <Divider titlePlacement="start" plain>
+                                {t('pages.shop.promotions')}
+                              </Divider>
+                            </Col>
+                            <Col xs={24}>
+                              <Form.Item
+                                label={t('pages.shop.trialEnable')}
+                                htmlFor="shop-trial-enable"
+                                help={showSettingsError('trial') ?? t('pages.shop.trialEnableHint')}
+                                validateStatus={showSettingsError('trial') ? 'error' : undefined}
+                              >
+                                <Switch
+                                  id="shop-trial-enable"
+                                  checked={settings.trialEnable}
+                                  onChange={(checked) => patchSettings({ trialEnable: checked })}
+                                />
+                              </Form.Item>
+                            </Col>
+                            {settings.trialEnable && (
+                              <>
+                                <Col xs={24} sm={8} md={6}>
                                   <Form.Item
-                                    label={t('pages.shop.referralFixed')}
-                                    htmlFor="shop-referral-fixed"
+                                    label={t('pages.shop.trialTraffic')}
+                                    htmlFor="shop-trial-traffic"
                                     validateStatus={
-                                      showSettingsError('referral') ? 'error' : undefined
+                                      showSettingsError('trial') ? 'error' : undefined
                                     }
                                   >
                                     <InputNumber
-                                      id="shop-referral-fixed"
+                                      id="shop-trial-traffic"
                                       min={1}
+                                      max={10000}
+                                      precision={0}
                                       style={{ width: '100%' }}
-                                      addonAfter={t('pages.shop.currency')}
-                                      value={settings.referralFixed}
+                                      addonAfter="GB"
+                                      value={settings.trialTrafficGb}
                                       onChange={(value) =>
-                                        patchSettings({ referralFixed: Number(value ?? 0) })
+                                        patchSettings({ trialTrafficGb: Number(value ?? 0) })
                                       }
                                     />
                                   </Form.Item>
-                                )}
-                              </Col>
-                              <Col xs={24} sm={8} md={6}>
-                                <Form.Item
-                                  label={t('pages.shop.referralNewUserCredit')}
-                                  htmlFor="shop-referral-new-user"
-                                  help={t('pages.shop.referralNewUserCreditHint')}
-                                >
-                                  <InputNumber
-                                    id="shop-referral-new-user"
-                                    min={0}
-                                    style={{ width: '100%' }}
-                                    addonAfter={t('pages.shop.currency')}
-                                    value={settings.referralNewUserCredit}
-                                    onChange={(value) =>
-                                      patchSettings({
-                                        referralNewUserCredit: Number(value ?? 0),
-                                      })
+                                </Col>
+                                <Col xs={24} sm={8} md={6}>
+                                  <Form.Item
+                                    label={t('pages.shop.trialDays')}
+                                    htmlFor="shop-trial-days"
+                                    validateStatus={
+                                      showSettingsError('trial') ? 'error' : undefined
                                     }
-                                  />
-                                </Form.Item>
-                              </Col>
-                            </>
-                          )}
-                          <Col xs={24}>
-                            <Divider titlePlacement="start" plain>
-                              {t('pages.shop.reminders')}
-                            </Divider>
-                          </Col>
-                          <Col xs={24} sm={8} md={6}>
-                            <Form.Item
-                              label={t('pages.shop.reminderEnable')}
-                              htmlFor="shop-reminder-enable"
-                              help={
-                                showSettingsError('reminder') ?? t('pages.shop.reminderEnableHint')
-                              }
-                              validateStatus={showSettingsError('reminder') ? 'error' : undefined}
-                            >
-                              <Switch
-                                id="shop-reminder-enable"
-                                checked={settings.reminderEnable}
-                                onChange={(checked) => patchSettings({ reminderEnable: checked })}
-                              />
-                            </Form.Item>
-                          </Col>
-                          {settings.reminderEnable && (
-                            <>
-                              <Col xs={24} sm={8} md={6}>
-                                <Form.Item
-                                  label={t('pages.shop.reminderTrafficPercent')}
-                                  htmlFor="shop-reminder-traffic"
-                                  help={t('pages.shop.reminderTrafficPercentHint')}
-                                  validateStatus={
-                                    showSettingsError('reminder') ? 'error' : undefined
-                                  }
-                                >
-                                  <InputNumber
-                                    id="shop-reminder-traffic"
-                                    min={0}
-                                    max={99}
-                                    precision={0}
-                                    style={{ width: '100%' }}
-                                    addonAfter="%"
-                                    value={settings.reminderTrafficPercent}
-                                    onChange={(value) =>
-                                      patchSettings({
-                                        reminderTrafficPercent: Number(value ?? 0),
-                                      })
-                                    }
-                                  />
-                                </Form.Item>
-                              </Col>
-                              <Col xs={24} sm={8} md={6}>
-                                <Form.Item
-                                  label={t('pages.shop.reminderExpiryDays')}
-                                  htmlFor="shop-reminder-expiry"
-                                  help={t('pages.shop.reminderExpiryDaysHint')}
-                                  validateStatus={
-                                    showSettingsError('reminder') ? 'error' : undefined
-                                  }
-                                >
-                                  <InputNumber
-                                    id="shop-reminder-expiry"
-                                    min={0}
-                                    max={60}
-                                    precision={0}
-                                    style={{ width: '100%' }}
-                                    value={settings.reminderExpiryDays}
-                                    onChange={(value) =>
-                                      patchSettings({ reminderExpiryDays: Number(value ?? 0) })
-                                    }
-                                  />
-                                </Form.Item>
-                              </Col>
-                            </>
-                          )}
-                          <Col xs={24}>
-                            <Divider titlePlacement="start" plain>
-                              {t('pages.shop.dailyReport')}
-                            </Divider>
-                          </Col>
-                          <Col xs={24} sm={8} md={6}>
-                            <Form.Item
-                              label={t('pages.shop.reportEnable')}
-                              htmlFor="shop-report-enable"
-                              help={showSettingsError('report') ?? t('pages.shop.reportEnableHint')}
-                              validateStatus={showSettingsError('report') ? 'error' : undefined}
-                            >
-                              <Switch
-                                id="shop-report-enable"
-                                checked={settings.reportEnable}
-                                onChange={(checked) => patchSettings({ reportEnable: checked })}
-                              />
-                            </Form.Item>
-                          </Col>
-                          {settings.reportEnable && (
+                                  >
+                                    <InputNumber
+                                      id="shop-trial-days"
+                                      min={1}
+                                      max={3650}
+                                      precision={0}
+                                      style={{ width: '100%' }}
+                                      value={settings.trialDays}
+                                      onChange={(value) =>
+                                        patchSettings({ trialDays: Number(value ?? 0) })
+                                      }
+                                    />
+                                  </Form.Item>
+                                </Col>
+                              </>
+                            )}
                             <Col xs={24} sm={8} md={6}>
                               <Form.Item
-                                label={t('pages.shop.reportHour')}
-                                htmlFor="shop-report-hour"
-                                help={showSettingsError('report') ?? t('pages.shop.reportHourHint')}
+                                label={t('pages.shop.renewEnable')}
+                                htmlFor="shop-renew-enable"
+                                help={t('pages.shop.renewEnableHint')}
+                              >
+                                <Switch
+                                  id="shop-renew-enable"
+                                  checked={settings.renewEnable}
+                                  onChange={(checked) => patchSettings({ renewEnable: checked })}
+                                />
+                              </Form.Item>
+                            </Col>
+                            {settings.renewEnable && (
+                              <Col xs={24} sm={8} md={6}>
+                                <Form.Item
+                                  label={t('pages.shop.renewMode')}
+                                  htmlFor="shop-renew-mode"
+                                  help={t('pages.shop.renewModeHint')}
+                                >
+                                  <Select
+                                    id="shop-renew-mode"
+                                    value={settings.renewMode}
+                                    onChange={(value: ShopSettings['renewMode']) =>
+                                      patchSettings({ renewMode: value })
+                                    }
+                                    options={[
+                                      { value: 'add', label: t('pages.shop.renewModeAdd') },
+                                      { value: 'reset', label: t('pages.shop.renewModeReset') },
+                                    ]}
+                                  />
+                                </Form.Item>
+                              </Col>
+                            )}
+                            <Col xs={24}>
+                              <Divider titlePlacement="start" plain>
+                                {t('pages.shop.referral')}
+                              </Divider>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.referralEnable')}
+                                htmlFor="shop-referral-enable"
+                                help={
+                                  showSettingsError('referral') ??
+                                  t('pages.shop.referralEnableHint')
+                                }
+                                validateStatus={showSettingsError('referral') ? 'error' : undefined}
+                              >
+                                <Switch
+                                  id="shop-referral-enable"
+                                  checked={settings.referralEnable}
+                                  onChange={(checked) => patchSettings({ referralEnable: checked })}
+                                />
+                              </Form.Item>
+                            </Col>
+                            {settings.referralEnable && (
+                              <>
+                                <Col xs={24} sm={8} md={6}>
+                                  <Form.Item
+                                    label={t('pages.shop.referralMode')}
+                                    htmlFor="shop-referral-mode"
+                                  >
+                                    <Select
+                                      id="shop-referral-mode"
+                                      value={settings.referralMode}
+                                      onChange={(value: ShopSettings['referralMode']) =>
+                                        patchSettings({ referralMode: value })
+                                      }
+                                      options={[
+                                        {
+                                          value: 'percent',
+                                          label: t('pages.shop.referralModePercent'),
+                                        },
+                                        {
+                                          value: 'fixed',
+                                          label: t('pages.shop.referralModeFixed'),
+                                        },
+                                      ]}
+                                    />
+                                  </Form.Item>
+                                </Col>
+                                <Col xs={24} sm={8} md={6}>
+                                  {settings.referralMode === 'percent' ? (
+                                    <Form.Item
+                                      label={t('pages.shop.referralPercent')}
+                                      htmlFor="shop-referral-percent"
+                                      validateStatus={
+                                        showSettingsError('referral') ? 'error' : undefined
+                                      }
+                                    >
+                                      <InputNumber
+                                        id="shop-referral-percent"
+                                        min={1}
+                                        max={100}
+                                        precision={0}
+                                        style={{ width: '100%' }}
+                                        addonAfter="%"
+                                        value={settings.referralPercent}
+                                        onChange={(value) =>
+                                          patchSettings({ referralPercent: Number(value ?? 0) })
+                                        }
+                                      />
+                                    </Form.Item>
+                                  ) : (
+                                    <Form.Item
+                                      label={t('pages.shop.referralFixed')}
+                                      htmlFor="shop-referral-fixed"
+                                      validateStatus={
+                                        showSettingsError('referral') ? 'error' : undefined
+                                      }
+                                    >
+                                      <InputNumber
+                                        id="shop-referral-fixed"
+                                        min={1}
+                                        style={{ width: '100%' }}
+                                        addonAfter={t('pages.shop.currency')}
+                                        value={settings.referralFixed}
+                                        onChange={(value) =>
+                                          patchSettings({ referralFixed: Number(value ?? 0) })
+                                        }
+                                      />
+                                    </Form.Item>
+                                  )}
+                                </Col>
+                                <Col xs={24} sm={8} md={6}>
+                                  <Form.Item
+                                    label={t('pages.shop.referralNewUserCredit')}
+                                    htmlFor="shop-referral-new-user"
+                                    help={t('pages.shop.referralNewUserCreditHint')}
+                                  >
+                                    <InputNumber
+                                      id="shop-referral-new-user"
+                                      min={0}
+                                      style={{ width: '100%' }}
+                                      addonAfter={t('pages.shop.currency')}
+                                      value={settings.referralNewUserCredit}
+                                      onChange={(value) =>
+                                        patchSettings({
+                                          referralNewUserCredit: Number(value ?? 0),
+                                        })
+                                      }
+                                    />
+                                  </Form.Item>
+                                </Col>
+                              </>
+                            )}
+                            <Col xs={24}>
+                              <Divider titlePlacement="start" plain>
+                                {t('pages.shop.reminders')}
+                              </Divider>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.reminderEnable')}
+                                htmlFor="shop-reminder-enable"
+                                help={
+                                  showSettingsError('reminder') ??
+                                  t('pages.shop.reminderEnableHint')
+                                }
+                                validateStatus={showSettingsError('reminder') ? 'error' : undefined}
+                              >
+                                <Switch
+                                  id="shop-reminder-enable"
+                                  checked={settings.reminderEnable}
+                                  onChange={(checked) => patchSettings({ reminderEnable: checked })}
+                                />
+                              </Form.Item>
+                            </Col>
+                            {settings.reminderEnable && (
+                              <>
+                                <Col xs={24} sm={8} md={6}>
+                                  <Form.Item
+                                    label={t('pages.shop.reminderTrafficPercent')}
+                                    htmlFor="shop-reminder-traffic"
+                                    help={t('pages.shop.reminderTrafficPercentHint')}
+                                    validateStatus={
+                                      showSettingsError('reminder') ? 'error' : undefined
+                                    }
+                                  >
+                                    <InputNumber
+                                      id="shop-reminder-traffic"
+                                      min={0}
+                                      max={99}
+                                      precision={0}
+                                      style={{ width: '100%' }}
+                                      addonAfter="%"
+                                      value={settings.reminderTrafficPercent}
+                                      onChange={(value) =>
+                                        patchSettings({
+                                          reminderTrafficPercent: Number(value ?? 0),
+                                        })
+                                      }
+                                    />
+                                  </Form.Item>
+                                </Col>
+                                <Col xs={24} sm={8} md={6}>
+                                  <Form.Item
+                                    label={t('pages.shop.reminderExpiryDays')}
+                                    htmlFor="shop-reminder-expiry"
+                                    help={t('pages.shop.reminderExpiryDaysHint')}
+                                    validateStatus={
+                                      showSettingsError('reminder') ? 'error' : undefined
+                                    }
+                                  >
+                                    <InputNumber
+                                      id="shop-reminder-expiry"
+                                      min={0}
+                                      max={60}
+                                      precision={0}
+                                      style={{ width: '100%' }}
+                                      value={settings.reminderExpiryDays}
+                                      onChange={(value) =>
+                                        patchSettings({ reminderExpiryDays: Number(value ?? 0) })
+                                      }
+                                    />
+                                  </Form.Item>
+                                </Col>
+                              </>
+                            )}
+                            <Col xs={24}>
+                              <Divider titlePlacement="start" plain>
+                                {t('pages.shop.dailyReport')}
+                              </Divider>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.reportEnable')}
+                                htmlFor="shop-report-enable"
+                                help={
+                                  showSettingsError('report') ?? t('pages.shop.reportEnableHint')
+                                }
                                 validateStatus={showSettingsError('report') ? 'error' : undefined}
                               >
-                                <InputNumber
-                                  id="shop-report-hour"
-                                  min={0}
-                                  max={23}
-                                  precision={0}
-                                  style={{ width: '100%' }}
-                                  value={settings.reportHour}
-                                  onChange={(value) =>
-                                    patchSettings({ reportHour: Number(value ?? 0) })
+                                <Switch
+                                  id="shop-report-enable"
+                                  checked={settings.reportEnable}
+                                  onChange={(checked) => patchSettings({ reportEnable: checked })}
+                                />
+                              </Form.Item>
+                            </Col>
+                            {settings.reportEnable && (
+                              <Col xs={24} sm={8} md={6}>
+                                <Form.Item
+                                  label={t('pages.shop.reportHour')}
+                                  htmlFor="shop-report-hour"
+                                  help={
+                                    showSettingsError('report') ?? t('pages.shop.reportHourHint')
+                                  }
+                                  validateStatus={showSettingsError('report') ? 'error' : undefined}
+                                >
+                                  <InputNumber
+                                    id="shop-report-hour"
+                                    min={0}
+                                    max={23}
+                                    precision={0}
+                                    style={{ width: '100%' }}
+                                    value={settings.reportHour}
+                                    onChange={(value) =>
+                                      patchSettings({ reportHour: Number(value ?? 0) })
+                                    }
+                                  />
+                                </Form.Item>
+                              </Col>
+                            )}
+                            <Col xs={24}>
+                              <Divider titlePlacement="start" plain>
+                                {t('pages.shop.loyalty')}
+                              </Divider>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.loyaltyEnable')}
+                                htmlFor="shop-loyalty-enable"
+                                help={
+                                  showSettingsError('loyalty') ?? t('pages.shop.loyaltyEnableHint')
+                                }
+                                validateStatus={showSettingsError('loyalty') ? 'error' : undefined}
+                              >
+                                <Switch
+                                  id="shop-loyalty-enable"
+                                  checked={settings.loyaltyEnable}
+                                  onChange={(checked) => patchSettings({ loyaltyEnable: checked })}
+                                />
+                              </Form.Item>
+                            </Col>
+                            {settings.loyaltyEnable && (
+                              <>
+                                <Col xs={24} sm={8} md={6}>
+                                  <Form.Item
+                                    label={t('pages.shop.loyaltyOrders')}
+                                    htmlFor="shop-loyalty-orders"
+                                    help={t('pages.shop.loyaltyOrdersHint')}
+                                    validateStatus={
+                                      showSettingsError('loyalty') ? 'error' : undefined
+                                    }
+                                  >
+                                    <InputNumber
+                                      id="shop-loyalty-orders"
+                                      min={1}
+                                      max={1000}
+                                      precision={0}
+                                      style={{ width: '100%' }}
+                                      value={settings.loyaltyOrders}
+                                      onChange={(value) =>
+                                        patchSettings({ loyaltyOrders: Number(value ?? 0) })
+                                      }
+                                    />
+                                  </Form.Item>
+                                </Col>
+                                <Col xs={24} sm={8} md={6}>
+                                  <Form.Item
+                                    label={t('pages.shop.loyaltyPercent')}
+                                    htmlFor="shop-loyalty-percent"
+                                    help={t('pages.shop.loyaltyPercentHint')}
+                                    validateStatus={
+                                      showSettingsError('loyalty') ? 'error' : undefined
+                                    }
+                                  >
+                                    <InputNumber
+                                      id="shop-loyalty-percent"
+                                      min={1}
+                                      max={90}
+                                      precision={0}
+                                      style={{ width: '100%' }}
+                                      addonAfter="%"
+                                      value={settings.loyaltyPercent}
+                                      onChange={(value) =>
+                                        patchSettings({ loyaltyPercent: Number(value ?? 0) })
+                                      }
+                                    />
+                                  </Form.Item>
+                                </Col>
+                              </>
+                            )}
+                            <Col xs={24}>
+                              <Divider titlePlacement="start" plain>
+                                {t('pages.shop.sale')}
+                              </Divider>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.saleEnable')}
+                                htmlFor="shop-sale-enable"
+                                help={showSettingsError('sale') ?? t('pages.shop.saleEnableHint')}
+                                validateStatus={showSettingsError('sale') ? 'error' : undefined}
+                              >
+                                <Switch
+                                  id="shop-sale-enable"
+                                  checked={settings.saleEnable}
+                                  onChange={(checked) => patchSettings({ saleEnable: checked })}
+                                />
+                              </Form.Item>
+                            </Col>
+                            {settings.saleEnable && (
+                              <>
+                                <Col xs={24} sm={8} md={6}>
+                                  <Form.Item
+                                    label={t('pages.shop.salePercent')}
+                                    htmlFor="shop-sale-percent"
+                                    help={
+                                      showSettingsError('sale') ?? t('pages.shop.salePercentHint')
+                                    }
+                                    validateStatus={showSettingsError('sale') ? 'error' : undefined}
+                                  >
+                                    <InputNumber
+                                      id="shop-sale-percent"
+                                      min={1}
+                                      max={90}
+                                      precision={0}
+                                      style={{ width: '100%' }}
+                                      addonAfter="%"
+                                      value={settings.salePercent}
+                                      onChange={(value) =>
+                                        patchSettings({ salePercent: Number(value ?? 0) })
+                                      }
+                                    />
+                                  </Form.Item>
+                                </Col>
+                                <Col xs={24} sm={12} md={6}>
+                                  <Form.Item
+                                    label={t('pages.shop.saleStartsAt')}
+                                    htmlFor="shop-sale-starts-at"
+                                    help={
+                                      showSettingsError('sale') ?? t('pages.shop.saleStartsAtHint')
+                                    }
+                                    validateStatus={showSettingsError('sale') ? 'error' : undefined}
+                                  >
+                                    <DateTimePicker
+                                      id="shop-sale-starts-at"
+                                      value={
+                                        settings.saleStartsAt ? dayjs(settings.saleStartsAt) : null
+                                      }
+                                      onChange={(next) =>
+                                        patchSettings({ saleStartsAt: next ? next.valueOf() : 0 })
+                                      }
+                                    />
+                                  </Form.Item>
+                                </Col>
+                                <Col xs={24} sm={12} md={6}>
+                                  <Form.Item
+                                    label={t('pages.shop.saleEndsAt')}
+                                    htmlFor="shop-sale-ends-at"
+                                    help={
+                                      showSettingsError('sale') ?? t('pages.shop.saleEndsAtHint')
+                                    }
+                                    validateStatus={showSettingsError('sale') ? 'error' : undefined}
+                                  >
+                                    <DateTimePicker
+                                      id="shop-sale-ends-at"
+                                      value={
+                                        settings.saleEndsAt ? dayjs(settings.saleEndsAt) : null
+                                      }
+                                      onChange={(next) =>
+                                        patchSettings({ saleEndsAt: next ? next.valueOf() : 0 })
+                                      }
+                                    />
+                                  </Form.Item>
+                                </Col>
+                              </>
+                            )}
+                            <Col xs={24}>
+                              <Divider titlePlacement="start" plain>
+                                {t('pages.shop.channelGate')}
+                              </Divider>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.channelGateEnable')}
+                                htmlFor="shop-channel-gate-enable"
+                                help={
+                                  showSettingsError('channelGate') ??
+                                  t('pages.shop.channelGateEnableHint')
+                                }
+                                validateStatus={
+                                  showSettingsError('channelGate') ? 'error' : undefined
+                                }
+                              >
+                                <Switch
+                                  id="shop-channel-gate-enable"
+                                  checked={settings.channelGateEnable}
+                                  onChange={(checked) =>
+                                    patchSettings({ channelGateEnable: checked })
                                   }
                                 />
                               </Form.Item>
                             </Col>
+                            {settings.channelGateEnable && (
+                              <>
+                                <Col xs={24} sm={8} md={6}>
+                                  <Form.Item
+                                    label={t('pages.shop.channelGateId')}
+                                    htmlFor="shop-channel-gate-id"
+                                    help={
+                                      showSettingsError('channelGate') ??
+                                      t('pages.shop.channelGateIdHint')
+                                    }
+                                    validateStatus={
+                                      showSettingsError('channelGate') ? 'error' : undefined
+                                    }
+                                  >
+                                    <Input
+                                      id="shop-channel-gate-id"
+                                      placeholder="@mychannel"
+                                      value={settings.channelGateId}
+                                      onChange={(event) =>
+                                        patchSettings({ channelGateId: event.target.value })
+                                      }
+                                    />
+                                  </Form.Item>
+                                </Col>
+                                <Col xs={24} sm={8} md={6}>
+                                  <Form.Item
+                                    label={t('pages.shop.channelGateLink')}
+                                    htmlFor="shop-channel-gate-link"
+                                    help={
+                                      showSettingsError('channelGate') ??
+                                      t('pages.shop.channelGateLinkHint')
+                                    }
+                                    validateStatus={
+                                      showSettingsError('channelGate') ? 'error' : undefined
+                                    }
+                                  >
+                                    <Input
+                                      id="shop-channel-gate-link"
+                                      placeholder="https://t.me/+invite"
+                                      value={settings.channelGateLink}
+                                      onChange={(event) =>
+                                        patchSettings({ channelGateLink: event.target.value })
+                                      }
+                                    />
+                                  </Form.Item>
+                                </Col>
+                              </>
+                            )}
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.lowStock')}
+                                htmlFor="shop-low-stock"
+                                help={t('pages.shop.lowStockHint')}
+                              >
+                                <InputNumber
+                                  id="shop-low-stock"
+                                  min={0}
+                                  precision={0}
+                                  style={{ width: '100%' }}
+                                  value={settings.lowStockThreshold}
+                                  onChange={(value) =>
+                                    patchSettings({ lowStockThreshold: Number(value ?? 0) })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.unpaidHours')}
+                                htmlFor="shop-unpaid-hours"
+                                help={
+                                  showSettingsError('unpaidHours') ??
+                                  t('pages.shop.unpaidHoursHint')
+                                }
+                                validateStatus={
+                                  showSettingsError('unpaidHours') ? 'error' : undefined
+                                }
+                              >
+                                <InputNumber
+                                  id="shop-unpaid-hours"
+                                  min={0}
+                                  max={720}
+                                  precision={0}
+                                  style={{ width: '100%' }}
+                                  value={settings.unpaidHours}
+                                  onChange={(value) =>
+                                    patchSettings({ unpaidHours: Number(value ?? 0) })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.receiptNudgeMinutes')}
+                                htmlFor="shop-receipt-nudge"
+                                help={
+                                  showSettingsError('receiptNudge') ??
+                                  t('pages.shop.receiptNudgeMinutesHint')
+                                }
+                                validateStatus={
+                                  showSettingsError('receiptNudge') ? 'error' : undefined
+                                }
+                              >
+                                <InputNumber
+                                  id="shop-receipt-nudge"
+                                  min={0}
+                                  max={1440}
+                                  precision={0}
+                                  style={{ width: '100%' }}
+                                  addonAfter={t('pages.shop.receiptNudge')}
+                                  value={settings.receiptNudgeMinutes}
+                                  onChange={(value) =>
+                                    patchSettings({ receiptNudgeMinutes: Number(value ?? 0) })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} md={18}>
+                              <Form.Item
+                                label={t('pages.shop.blockedBuyers')}
+                                htmlFor="shop-blocked-buyers"
+                                help={t('pages.shop.blockedHint')}
+                              >
+                                <Select
+                                  id="shop-blocked-buyers"
+                                  mode="tags"
+                                  allowClear
+                                  tagRender={selectTagRender}
+                                  tokenSeparators={[',', ' ']}
+                                  value={settings.blockedBuyers.map(String)}
+                                  onChange={(values: string[]) =>
+                                    patchSettings({
+                                      blockedBuyers: values
+                                        .map((value) => Number(value.trim()))
+                                        .filter((value) => Number.isFinite(value) && value > 0),
+                                    })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} md={18}>
+                              <Form.Item
+                                label={t('pages.shop.rejectReasons')}
+                                htmlFor="shop-reject-reasons"
+                                validateStatus={
+                                  showSettingsError('rejectReasons') ? 'error' : undefined
+                                }
+                                help={
+                                  showSettingsError('rejectReasons') ??
+                                  t('pages.shop.rejectReasonsHint')
+                                }
+                              >
+                                <Select
+                                  id="shop-reject-reasons"
+                                  mode="tags"
+                                  allowClear
+                                  tagRender={selectTagRender}
+                                  value={settings.rejectReasons}
+                                  onChange={(values: string[]) =>
+                                    patchSettings({
+                                      rejectReasons: values.map((value) => value.trim()),
+                                    })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} md={18}>
+                              <Form.Item
+                                label={t('pages.shop.deliverNotes')}
+                                htmlFor="shop-deliver-notes"
+                                validateStatus={
+                                  showSettingsError('deliverNotes') ? 'error' : undefined
+                                }
+                                help={
+                                  showSettingsError('deliverNotes') ??
+                                  t('pages.shop.deliverNotesHint')
+                                }
+                              >
+                                <Select
+                                  id="shop-deliver-notes"
+                                  mode="tags"
+                                  allowClear
+                                  tagRender={selectTagRender}
+                                  value={settings.deliverNotes}
+                                  onChange={(values: string[]) =>
+                                    patchSettings({
+                                      deliverNotes: values.map((value) => value.trim()),
+                                    })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24}>
+                              <Divider titlePlacement="start" plain>
+                                {t('pages.shop.feedback')}
+                              </Divider>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.feedbackEnable')}
+                                htmlFor="shop-feedback-enable"
+                                help={t('pages.shop.feedbackEnableHint')}
+                              >
+                                <Switch
+                                  id="shop-feedback-enable"
+                                  checked={settings.feedbackEnable}
+                                  onChange={(checked) => patchSettings({ feedbackEnable: checked })}
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.feedbackDelay')}
+                                htmlFor="shop-feedback-delay"
+                                validateStatus={showSettingsError('feedback') ? 'error' : undefined}
+                                help={
+                                  showSettingsError('feedback') ?? t('pages.shop.feedbackDelayHint')
+                                }
+                              >
+                                <InputNumber
+                                  id="shop-feedback-delay"
+                                  min={1}
+                                  max={720}
+                                  precision={0}
+                                  style={{ width: '100%' }}
+                                  disabled={!settings.feedbackEnable}
+                                  value={settings.feedbackDelayHours}
+                                  onChange={(value) =>
+                                    patchSettings({ feedbackDelayHours: Number(value ?? 0) })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                          </Row>
+                          {showSettingsError('plans') && (
+                            <Typography.Text type="danger" role="alert">
+                              {showSettingsError('plans')}
+                            </Typography.Text>
                           )}
-                          <Col xs={24}>
-                            <Divider titlePlacement="start" plain>
-                              {t('pages.shop.loyalty')}
-                            </Divider>
-                          </Col>
-                          <Col xs={24} sm={8} md={6}>
-                            <Form.Item
-                              label={t('pages.shop.loyaltyEnable')}
-                              htmlFor="shop-loyalty-enable"
-                              help={
-                                showSettingsError('loyalty') ?? t('pages.shop.loyaltyEnableHint')
-                              }
-                              validateStatus={showSettingsError('loyalty') ? 'error' : undefined}
-                            >
-                              <Switch
-                                id="shop-loyalty-enable"
-                                checked={settings.loyaltyEnable}
-                                onChange={(checked) => patchSettings({ loyaltyEnable: checked })}
-                              />
-                            </Form.Item>
-                          </Col>
-                          {settings.loyaltyEnable && (
-                            <>
-                              <Col xs={24} sm={8} md={6}>
-                                <Form.Item
-                                  label={t('pages.shop.loyaltyOrders')}
-                                  htmlFor="shop-loyalty-orders"
-                                  help={t('pages.shop.loyaltyOrdersHint')}
-                                  validateStatus={
-                                    showSettingsError('loyalty') ? 'error' : undefined
-                                  }
-                                >
-                                  <InputNumber
-                                    id="shop-loyalty-orders"
-                                    min={1}
-                                    max={1000}
-                                    precision={0}
-                                    style={{ width: '100%' }}
-                                    value={settings.loyaltyOrders}
-                                    onChange={(value) =>
-                                      patchSettings({ loyaltyOrders: Number(value ?? 0) })
-                                    }
-                                  />
-                                </Form.Item>
-                              </Col>
-                              <Col xs={24} sm={8} md={6}>
-                                <Form.Item
-                                  label={t('pages.shop.loyaltyPercent')}
-                                  htmlFor="shop-loyalty-percent"
-                                  help={t('pages.shop.loyaltyPercentHint')}
-                                  validateStatus={
-                                    showSettingsError('loyalty') ? 'error' : undefined
-                                  }
-                                >
-                                  <InputNumber
-                                    id="shop-loyalty-percent"
-                                    min={1}
-                                    max={90}
-                                    precision={0}
-                                    style={{ width: '100%' }}
-                                    addonAfter="%"
-                                    value={settings.loyaltyPercent}
-                                    onChange={(value) =>
-                                      patchSettings({ loyaltyPercent: Number(value ?? 0) })
-                                    }
-                                  />
-                                </Form.Item>
-                              </Col>
-                            </>
-                          )}
-                          <Col xs={24}>
-                            <Divider titlePlacement="start" plain>
-                              {t('pages.shop.sale')}
-                            </Divider>
-                          </Col>
-                          <Col xs={24} sm={8} md={6}>
-                            <Form.Item
-                              label={t('pages.shop.saleEnable')}
-                              htmlFor="shop-sale-enable"
-                              help={showSettingsError('sale') ?? t('pages.shop.saleEnableHint')}
-                              validateStatus={showSettingsError('sale') ? 'error' : undefined}
-                            >
-                              <Switch
-                                id="shop-sale-enable"
-                                checked={settings.saleEnable}
-                                onChange={(checked) => patchSettings({ saleEnable: checked })}
-                              />
-                            </Form.Item>
-                          </Col>
-                          {settings.saleEnable && (
-                            <>
-                              <Col xs={24} sm={8} md={6}>
-                                <Form.Item
-                                  label={t('pages.shop.salePercent')}
-                                  htmlFor="shop-sale-percent"
-                                  help={
-                                    showSettingsError('sale') ?? t('pages.shop.salePercentHint')
-                                  }
-                                  validateStatus={showSettingsError('sale') ? 'error' : undefined}
-                                >
-                                  <InputNumber
-                                    id="shop-sale-percent"
-                                    min={1}
-                                    max={90}
-                                    precision={0}
-                                    style={{ width: '100%' }}
-                                    addonAfter="%"
-                                    value={settings.salePercent}
-                                    onChange={(value) =>
-                                      patchSettings({ salePercent: Number(value ?? 0) })
-                                    }
-                                  />
-                                </Form.Item>
-                              </Col>
-                              <Col xs={24} sm={12} md={6}>
-                                <Form.Item
-                                  label={t('pages.shop.saleStartsAt')}
-                                  htmlFor="shop-sale-starts-at"
-                                  help={
-                                    showSettingsError('sale') ?? t('pages.shop.saleStartsAtHint')
-                                  }
-                                  validateStatus={showSettingsError('sale') ? 'error' : undefined}
-                                >
-                                  <DateTimePicker
-                                    id="shop-sale-starts-at"
-                                    value={
-                                      settings.saleStartsAt ? dayjs(settings.saleStartsAt) : null
-                                    }
-                                    onChange={(next) =>
-                                      patchSettings({ saleStartsAt: next ? next.valueOf() : 0 })
-                                    }
-                                  />
-                                </Form.Item>
-                              </Col>
-                              <Col xs={24} sm={12} md={6}>
-                                <Form.Item
-                                  label={t('pages.shop.saleEndsAt')}
-                                  htmlFor="shop-sale-ends-at"
-                                  help={showSettingsError('sale') ?? t('pages.shop.saleEndsAtHint')}
-                                  validateStatus={showSettingsError('sale') ? 'error' : undefined}
-                                >
-                                  <DateTimePicker
-                                    id="shop-sale-ends-at"
-                                    value={settings.saleEndsAt ? dayjs(settings.saleEndsAt) : null}
-                                    onChange={(next) =>
-                                      patchSettings({ saleEndsAt: next ? next.valueOf() : 0 })
-                                    }
-                                  />
-                                </Form.Item>
-                              </Col>
-                            </>
-                          )}
-                          <Col xs={24}>
-                            <Divider titlePlacement="start" plain>
-                              {t('pages.shop.channelGate')}
-                            </Divider>
-                          </Col>
-                          <Col xs={24} sm={8} md={6}>
-                            <Form.Item
-                              label={t('pages.shop.channelGateEnable')}
-                              htmlFor="shop-channel-gate-enable"
-                              help={
-                                showSettingsError('channelGate') ??
-                                t('pages.shop.channelGateEnableHint')
-                              }
-                              validateStatus={
-                                showSettingsError('channelGate') ? 'error' : undefined
-                              }
-                            >
-                              <Switch
-                                id="shop-channel-gate-enable"
-                                checked={settings.channelGateEnable}
-                                onChange={(checked) =>
-                                  patchSettings({ channelGateEnable: checked })
-                                }
-                              />
-                            </Form.Item>
-                          </Col>
-                          {settings.channelGateEnable && (
-                            <>
-                              <Col xs={24} sm={8} md={6}>
-                                <Form.Item
-                                  label={t('pages.shop.channelGateId')}
-                                  htmlFor="shop-channel-gate-id"
-                                  help={
-                                    showSettingsError('channelGate') ??
-                                    t('pages.shop.channelGateIdHint')
-                                  }
-                                  validateStatus={
-                                    showSettingsError('channelGate') ? 'error' : undefined
-                                  }
-                                >
-                                  <Input
-                                    id="shop-channel-gate-id"
-                                    placeholder="@mychannel"
-                                    value={settings.channelGateId}
-                                    onChange={(event) =>
-                                      patchSettings({ channelGateId: event.target.value })
-                                    }
-                                  />
-                                </Form.Item>
-                              </Col>
-                              <Col xs={24} sm={8} md={6}>
-                                <Form.Item
-                                  label={t('pages.shop.channelGateLink')}
-                                  htmlFor="shop-channel-gate-link"
-                                  help={
-                                    showSettingsError('channelGate') ??
-                                    t('pages.shop.channelGateLinkHint')
-                                  }
-                                  validateStatus={
-                                    showSettingsError('channelGate') ? 'error' : undefined
-                                  }
-                                >
-                                  <Input
-                                    id="shop-channel-gate-link"
-                                    placeholder="https://t.me/+invite"
-                                    value={settings.channelGateLink}
-                                    onChange={(event) =>
-                                      patchSettings({ channelGateLink: event.target.value })
-                                    }
-                                  />
-                                </Form.Item>
-                              </Col>
-                            </>
-                          )}
-                          <Col xs={24} sm={8} md={6}>
-                            <Form.Item
-                              label={t('pages.shop.lowStock')}
-                              htmlFor="shop-low-stock"
-                              help={t('pages.shop.lowStockHint')}
-                            >
-                              <InputNumber
-                                id="shop-low-stock"
-                                min={0}
-                                precision={0}
-                                style={{ width: '100%' }}
-                                value={settings.lowStockThreshold}
-                                onChange={(value) =>
-                                  patchSettings({ lowStockThreshold: Number(value ?? 0) })
-                                }
-                              />
-                            </Form.Item>
-                          </Col>
-                          <Col xs={24} sm={8} md={6}>
-                            <Form.Item
-                              label={t('pages.shop.unpaidHours')}
-                              htmlFor="shop-unpaid-hours"
-                              help={
-                                showSettingsError('unpaidHours') ?? t('pages.shop.unpaidHoursHint')
-                              }
-                              validateStatus={
-                                showSettingsError('unpaidHours') ? 'error' : undefined
-                              }
-                            >
-                              <InputNumber
-                                id="shop-unpaid-hours"
-                                min={0}
-                                max={720}
-                                precision={0}
-                                style={{ width: '100%' }}
-                                value={settings.unpaidHours}
-                                onChange={(value) =>
-                                  patchSettings({ unpaidHours: Number(value ?? 0) })
-                                }
-                              />
-                            </Form.Item>
-                          </Col>
-                          <Col xs={24} sm={8} md={6}>
-                            <Form.Item
-                              label={t('pages.shop.receiptNudgeMinutes')}
-                              htmlFor="shop-receipt-nudge"
-                              help={
-                                showSettingsError('receiptNudge') ??
-                                t('pages.shop.receiptNudgeMinutesHint')
-                              }
-                              validateStatus={
-                                showSettingsError('receiptNudge') ? 'error' : undefined
-                              }
-                            >
-                              <InputNumber
-                                id="shop-receipt-nudge"
-                                min={0}
-                                max={1440}
-                                precision={0}
-                                style={{ width: '100%' }}
-                                addonAfter={t('pages.shop.receiptNudge')}
-                                value={settings.receiptNudgeMinutes}
-                                onChange={(value) =>
-                                  patchSettings({ receiptNudgeMinutes: Number(value ?? 0) })
-                                }
-                              />
-                            </Form.Item>
-                          </Col>
-                          <Col xs={24} md={18}>
-                            <Form.Item
-                              label={t('pages.shop.blockedBuyers')}
-                              htmlFor="shop-blocked-buyers"
-                              help={t('pages.shop.blockedHint')}
-                            >
-                              <Select
-                                id="shop-blocked-buyers"
-                                mode="tags"
-                                allowClear
-                                tagRender={selectTagRender}
-                                tokenSeparators={[',', ' ']}
-                                value={settings.blockedBuyers.map(String)}
-                                onChange={(values: string[]) =>
-                                  patchSettings({
-                                    blockedBuyers: values
-                                      .map((value) => Number(value.trim()))
-                                      .filter((value) => Number.isFinite(value) && value > 0),
-                                  })
-                                }
-                              />
-                            </Form.Item>
-                          </Col>
-                          <Col xs={24} md={18}>
-                            <Form.Item
-                              label={t('pages.shop.rejectReasons')}
-                              htmlFor="shop-reject-reasons"
-                              validateStatus={
-                                showSettingsError('rejectReasons') ? 'error' : undefined
-                              }
-                              help={
-                                showSettingsError('rejectReasons') ??
-                                t('pages.shop.rejectReasonsHint')
-                              }
-                            >
-                              <Select
-                                id="shop-reject-reasons"
-                                mode="tags"
-                                allowClear
-                                tagRender={selectTagRender}
-                                value={settings.rejectReasons}
-                                onChange={(values: string[]) =>
-                                  patchSettings({
-                                    rejectReasons: values.map((value) => value.trim()),
-                                  })
-                                }
-                              />
-                            </Form.Item>
-                          </Col>
-                          <Col xs={24} md={18}>
-                            <Form.Item
-                              label={t('pages.shop.deliverNotes')}
-                              htmlFor="shop-deliver-notes"
-                              validateStatus={
-                                showSettingsError('deliverNotes') ? 'error' : undefined
-                              }
-                              help={
-                                showSettingsError('deliverNotes') ??
-                                t('pages.shop.deliverNotesHint')
-                              }
-                            >
-                              <Select
-                                id="shop-deliver-notes"
-                                mode="tags"
-                                allowClear
-                                tagRender={selectTagRender}
-                                value={settings.deliverNotes}
-                                onChange={(values: string[]) =>
-                                  patchSettings({
-                                    deliverNotes: values.map((value) => value.trim()),
-                                  })
-                                }
-                              />
-                            </Form.Item>
-                          </Col>
-                          <Col xs={24}>
-                            <Divider titlePlacement="start" plain>
-                              {t('pages.shop.feedback')}
-                            </Divider>
-                          </Col>
-                          <Col xs={24} sm={8} md={6}>
-                            <Form.Item
-                              label={t('pages.shop.feedbackEnable')}
-                              htmlFor="shop-feedback-enable"
-                              help={t('pages.shop.feedbackEnableHint')}
-                            >
-                              <Switch
-                                id="shop-feedback-enable"
-                                checked={settings.feedbackEnable}
-                                onChange={(checked) => patchSettings({ feedbackEnable: checked })}
-                              />
-                            </Form.Item>
-                          </Col>
-                          <Col xs={24} sm={8} md={6}>
-                            <Form.Item
-                              label={t('pages.shop.feedbackDelay')}
-                              htmlFor="shop-feedback-delay"
-                              validateStatus={showSettingsError('feedback') ? 'error' : undefined}
-                              help={
-                                showSettingsError('feedback') ?? t('pages.shop.feedbackDelayHint')
-                              }
-                            >
-                              <InputNumber
-                                id="shop-feedback-delay"
-                                min={1}
-                                max={720}
-                                precision={0}
-                                style={{ width: '100%' }}
-                                disabled={!settings.feedbackEnable}
-                                value={settings.feedbackDelayHours}
-                                onChange={(value) =>
-                                  patchSettings({ feedbackDelayHours: Number(value ?? 0) })
-                                }
-                              />
-                            </Form.Item>
-                          </Col>
-                        </Row>
-                        {showSettingsError('plans') && (
-                          <Typography.Text type="danger" role="alert">
-                            {showSettingsError('plans')}
-                          </Typography.Text>
-                        )}
-                      </Form>
-                    </Card>
-                  </Col>
+                        </Form>
+                      </Card>
+                    </Col>
+                  )}
 
-                  {settings.walletEnable && (
+                  {tab === 'wallet' && settings.walletEnable && (
                     <Col span={24}>
                       <ShopTopups />
                     </Col>
                   )}
 
-                  <Col span={24}>
-                    <Card
-                      size="small"
-                      hoverable
-                      title={
-                        <div className="card-toolbar">
-                          <Button
-                            type="primary"
-                            icon={<PlusOutlined aria-hidden />}
-                            onClick={() => openPlanModal()}
-                          >
-                            {!isMobile && t('pages.shop.addPlan')}
-                          </Button>
-                        </div>
-                      }
-                      extra={
-                        <Typography.Text type="secondary">
-                          {t('pages.shop.plansHint')}
-                          <br />
-                          {t('pages.shop.planOrderHint')}
-                        </Typography.Text>
-                      }
-                    >
-                      {plansQuery.isError && (
-                        <Alert
-                          type="error"
-                          showIcon
-                          style={{ marginBottom: 12 }}
-                          title={
-                            plansQuery.error instanceof Error
-                              ? plansQuery.error.message
-                              : t('somethingWentWrong')
-                          }
-                          action={
-                            <Button size="small" onClick={() => void plansQuery.refetch()}>
-                              {t('refresh')}
-                            </Button>
-                          }
-                        />
-                      )}
-                      <Table<ShopPlan>
-                        rowKey="id"
-                        columns={planColumns}
-                        dataSource={plans}
-                        loading={plansQuery.isFetching}
-                        pagination={false}
+                  {tab === 'plans' && (
+                    <Col span={24}>
+                      <Card
                         size="small"
-                        scroll={{ x: 900 }}
-                        locale={{
-                          emptyText: (
-                            <div className="card-empty">
-                              <TagsOutlined aria-hidden style={{ fontSize: 28, marginBottom: 8 }} />
-                              <div>{t('pages.shop.noPlans')}</div>
-                            </div>
-                          ),
-                        }}
-                      />
-                    </Card>
-                  </Col>
-
-                  <Col span={24}>
-                    <ShopDiscounts plans={plans} />
-                  </Col>
-
-                  <Col span={24}>
-                    <Card
-                      size="small"
-                      hoverable
-                      title={
-                        <Space size={12} wrap>
-                          <span>{t('pages.shop.orders')}</span>
-                          <Tag color="gold" style={{ margin: 0 }}>
-                            {pendingOrders} {t('pages.shop.statusPending')}
-                          </Tag>
-                        </Space>
-                      }
-                      extra={
-                        <div className="card-toolbar">
-                          <Segmented
-                            size="small"
-                            value={statusFilter}
-                            onChange={(value) => setStatusFilter(value as typeof statusFilter)}
-                            options={[
-                              { value: 'all', label: t('all') },
-                              {
-                                value: 'awaiting_receipt',
-                                label: t('pages.shop.statusAwaitingReceipt'),
-                              },
-                              { value: 'pending', label: t('pages.shop.statusPending') },
-                              { value: 'approved', label: t('pages.shop.statusApproved') },
-                              { value: 'rejected', label: t('pages.shop.statusRejected') },
-                              { value: 'canceled', label: t('pages.shop.statusCanceled') },
-                            ]}
-                          />
-                          <Button
-                            icon={<ReloadOutlined aria-hidden />}
-                            loading={ordersQuery.isFetching || statsQuery.isFetching}
-                            onClick={() => {
-                              void queryClient.invalidateQueries({ queryKey: shopKeys.orders });
-                              void queryClient.invalidateQueries({ queryKey: shopKeys.stats });
-                            }}
-                          >
-                            {!isMobile && t('pages.shop.refresh')}
-                          </Button>
-                        </div>
-                      }
-                    >
-                      {ordersQuery.isError ? (
-                        <Alert
-                          type="error"
-                          showIcon
-                          title={
-                            ordersQuery.error instanceof Error
-                              ? ordersQuery.error.message
-                              : t('somethingWentWrong')
-                          }
-                          action={
-                            <Button size="small" onClick={() => void ordersQuery.refetch()}>
-                              {t('refresh')}
+                        hoverable
+                        title={
+                          <div className="card-toolbar">
+                            <Button
+                              type="primary"
+                              icon={<PlusOutlined aria-hidden />}
+                              onClick={() => openPlanModal()}
+                            >
+                              {!isMobile && t('pages.shop.addPlan')}
                             </Button>
-                          }
-                        />
-                      ) : (
-                        <Table<ShopOrder>
+                          </div>
+                        }
+                        extra={
+                          <Typography.Text type="secondary">
+                            {t('pages.shop.plansHint')}
+                            <br />
+                            {t('pages.shop.planOrderHint')}
+                          </Typography.Text>
+                        }
+                      >
+                        {plansQuery.isError && (
+                          <Alert
+                            type="error"
+                            showIcon
+                            style={{ marginBottom: 12 }}
+                            title={
+                              plansQuery.error instanceof Error
+                                ? plansQuery.error.message
+                                : t('somethingWentWrong')
+                            }
+                            action={
+                              <Button size="small" onClick={() => void plansQuery.refetch()}>
+                                {t('refresh')}
+                              </Button>
+                            }
+                          />
+                        )}
+                        <Table<ShopPlan>
                           rowKey="id"
-                          columns={orderColumns}
-                          dataSource={filteredOrders}
-                          loading={ordersQuery.isFetching}
+                          columns={planColumns}
+                          dataSource={plans}
+                          loading={plansQuery.isFetching}
+                          pagination={false}
                           size="small"
-                          scroll={{ x: 1080 }}
-                          pagination={{
-                            pageSize: 10,
-                            hideOnSinglePage: true,
-                            showSizeChanger: false,
-                          }}
+                          scroll={{ x: 900 }}
                           locale={{
                             emptyText: (
                               <div className="card-empty">
-                                <CheckCircleOutlined
+                                <TagsOutlined
                                   aria-hidden
                                   style={{ fontSize: 28, marginBottom: 8 }}
                                 />
-                                <div>{t('pages.shop.noOrders')}</div>
+                                <div>{t('pages.shop.noPlans')}</div>
                               </div>
                             ),
                           }}
                         />
-                      )}
-                      <Typography.Text type="secondary" style={{ display: 'block', marginTop: 12 }}>
-                        <UnorderedListOutlined aria-hidden />{' '}
-                        {t('pages.shop.orderCount', { count: displayOrders })}
-                      </Typography.Text>
-                    </Card>
-                  </Col>
+                      </Card>
+                    </Col>
+                  )}
+
+                  {tab === 'coupons' && (
+                    <Col span={24}>
+                      <ShopDiscounts plans={plans} />
+                    </Col>
+                  )}
+
+                  {tab === 'orders' && (
+                    <Col span={24}>
+                      <Card
+                        size="small"
+                        hoverable
+                        title={
+                          <Space size={12} wrap>
+                            <span>{t('pages.shop.orders')}</span>
+                            <Tag color="gold" style={{ margin: 0 }}>
+                              {pendingOrders} {t('pages.shop.statusPending')}
+                            </Tag>
+                          </Space>
+                        }
+                        extra={
+                          <div className="card-toolbar">
+                            <Segmented
+                              size="small"
+                              value={statusFilter}
+                              onChange={(value) => setStatusFilter(value as typeof statusFilter)}
+                              options={[
+                                { value: 'all', label: t('all') },
+                                {
+                                  value: 'awaiting_receipt',
+                                  label: t('pages.shop.statusAwaitingReceipt'),
+                                },
+                                { value: 'pending', label: t('pages.shop.statusPending') },
+                                { value: 'approved', label: t('pages.shop.statusApproved') },
+                                { value: 'rejected', label: t('pages.shop.statusRejected') },
+                                { value: 'canceled', label: t('pages.shop.statusCanceled') },
+                              ]}
+                            />
+                            <Button
+                              icon={<ReloadOutlined aria-hidden />}
+                              loading={ordersQuery.isFetching || statsQuery.isFetching}
+                              onClick={() => {
+                                void queryClient.invalidateQueries({ queryKey: shopKeys.orders });
+                                void queryClient.invalidateQueries({ queryKey: shopKeys.stats });
+                              }}
+                            >
+                              {!isMobile && t('pages.shop.refresh')}
+                            </Button>
+                          </div>
+                        }
+                      >
+                        {ordersQuery.isError ? (
+                          <Alert
+                            type="error"
+                            showIcon
+                            title={
+                              ordersQuery.error instanceof Error
+                                ? ordersQuery.error.message
+                                : t('somethingWentWrong')
+                            }
+                            action={
+                              <Button size="small" onClick={() => void ordersQuery.refetch()}>
+                                {t('refresh')}
+                              </Button>
+                            }
+                          />
+                        ) : (
+                          <Table<ShopOrder>
+                            rowKey="id"
+                            columns={orderColumns}
+                            dataSource={filteredOrders}
+                            loading={ordersQuery.isFetching}
+                            size="small"
+                            scroll={{ x: 1080 }}
+                            pagination={{
+                              pageSize: 10,
+                              hideOnSinglePage: true,
+                              showSizeChanger: false,
+                            }}
+                            locale={{
+                              emptyText: (
+                                <div className="card-empty">
+                                  <CheckCircleOutlined
+                                    aria-hidden
+                                    style={{ fontSize: 28, marginBottom: 8 }}
+                                  />
+                                  <div>{t('pages.shop.noOrders')}</div>
+                                </div>
+                              ),
+                            }}
+                          />
+                        )}
+                        <Typography.Text
+                          type="secondary"
+                          style={{ display: 'block', marginTop: 12 }}
+                        >
+                          <UnorderedListOutlined aria-hidden />{' '}
+                          {t('pages.shop.orderCount', { count: displayOrders })}
+                        </Typography.Text>
+                      </Card>
+                    </Col>
+                  )}
                 </Row>
               )}
             </Spin>
