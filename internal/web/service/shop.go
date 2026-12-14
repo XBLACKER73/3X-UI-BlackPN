@@ -119,6 +119,9 @@ type ShopSettings struct {
 	// UnpaidHours cancels an order whose receipt never arrived, so a forgotten
 	// checkout cannot block the buyer's next purchase forever; 0 never expires.
 	UnpaidHours int `json:"unpaidHours"`
+	// ReceiptNudgeMinutes reminds a buyer who opened a checkout but has not sent
+	// the receipt yet. It runs once per order; 0 turns the reminder off.
+	ReceiptNudgeMinutes int `json:"receiptNudgeMinutes"`
 	// ChannelGateEnable makes joining ChannelGateID a condition of ordering, so
 	// one-time offers cannot be farmed by throwaway accounts. A check Telegram
 	// cannot answer lets the buyer through: a bot without the channel's admin
@@ -252,6 +255,9 @@ var (
 	ErrShopTopupBonusAmount = errors.New("the top-up bonus minimum and cap must be 0 or a whole number up to 1000000000")
 	// ErrShopUnpaidHours bounds how long an unpaid order may stay open.
 	ErrShopUnpaidHours = errors.New("the unpaid order timeout must be 0 or a whole number of hours up to 720")
+	// ErrShopReceiptNudge bounds how long the shop waits before reminding a buyer
+	// to send the receipt.
+	ErrShopReceiptNudge = errors.New("the receipt reminder must be 0 or a whole number of minutes up to 1440")
 	// ErrShopChannelGate refuses a gate without a channel to join, or a channel
 	// or link the bot could not use.
 	ErrShopChannelGate = errors.New("the channel gate needs an @username or numeric chat id and a link of at most 256 characters")
@@ -330,6 +336,7 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	cfg.TopupBonusMin = row.TopupBonusMin
 	cfg.TopupBonusMax = row.TopupBonusMax
 	cfg.UnpaidHours = row.UnpaidHours
+	cfg.ReceiptNudgeMinutes = row.ReceiptNudgeMinutes
 	cfg.ChannelGateEnable = row.ChannelGateEnable
 	cfg.ChannelGateID = row.ChannelGateID
 	cfg.ChannelGateLink = row.ChannelGateLink
@@ -450,6 +457,9 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 	if settings.UnpaidHours < 0 || settings.UnpaidHours > 720 {
 		return ErrShopUnpaidHours
 	}
+	if settings.ReceiptNudgeMinutes < 0 || settings.ReceiptNudgeMinutes > 1440 {
+		return ErrShopReceiptNudge
+	}
 	channel, ok := normalizeShopChannelID(settings.ChannelGateID)
 	if !ok {
 		return ErrShopChannelGate
@@ -510,6 +520,7 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 			"topup_bonus_min":          settings.TopupBonusMin,
 			"topup_bonus_max":          settings.TopupBonusMax,
 			"unpaid_hours":             settings.UnpaidHours,
+			"receipt_nudge_minutes":    settings.ReceiptNudgeMinutes,
 			"channel_gate_enable":      settings.ChannelGateEnable,
 			"channel_gate_id":          settings.ChannelGateID,
 			"channel_gate_link":        settings.ChannelGateLink,
@@ -914,6 +925,44 @@ func (s *ShopService) ExpireUnpaidOrders(now time.Time) ([]model.ShopOrder, erro
 		}
 	}
 	return canceled, nil
+}
+
+// NudgeUnpaidOrders claims the checkouts that have waited past the configured
+// reminder window without a receipt. The claim is a conditional update, so a
+// second panel process or a second tick cannot remind the same order twice, and
+// the claimed rows are returned for the caller to send.
+func (s *ShopService) NudgeUnpaidOrders(now time.Time) ([]model.ShopOrder, error) {
+	cfg, err := s.GetConfig()
+	if err != nil {
+		return nil, err
+	}
+	if cfg.ReceiptNudgeMinutes <= 0 {
+		return nil, nil
+	}
+	db := database.GetDB()
+	if db == nil {
+		return nil, errors.New("database is not ready")
+	}
+	cutoff := now.Add(-time.Duration(cfg.ReceiptNudgeMinutes) * time.Minute).UnixMilli()
+	stalled := make([]model.ShopOrder, 0)
+	if err := db.Where("status = ? AND nudged_at = 0 AND created_at < ?",
+		model.ShopOrderAwaitingReceipt, cutoff).
+		Order("id ASC").Find(&stalled).Error; err != nil {
+		return nil, err
+	}
+	claimed := make([]model.ShopOrder, 0, len(stalled))
+	for _, order := range stalled {
+		res := db.Model(&model.ShopOrder{}).
+			Where("id = ? AND status = ? AND nudged_at = 0", order.Id, model.ShopOrderAwaitingReceipt).
+			Update("nudged_at", now.UnixMilli())
+		if res.Error != nil {
+			return claimed, res.Error
+		}
+		if res.RowsAffected == 1 {
+			claimed = append(claimed, order)
+		}
+	}
+	return claimed, nil
 }
 
 // GetOrder reads one order; a missing row is an error, not an empty order.

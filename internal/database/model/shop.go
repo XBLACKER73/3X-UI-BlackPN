@@ -72,6 +72,9 @@ type ShopConfig struct {
 	// UnpaidHours cancels an order that waited this long for its receipt, so an
 	// abandoned checkout cannot block the next purchase; 0 never expires.
 	UnpaidHours int `json:"unpaidHours" gorm:"column:unpaid_hours;default:0"`
+	// ReceiptNudgeMinutes reminds a buyer who has not sent the receipt yet; 0
+	// turns the reminder off.
+	ReceiptNudgeMinutes int `json:"receiptNudgeMinutes" gorm:"column:receipt_nudge_minutes;default:0"`
 	// The channel gate asks a buyer to join a channel before ordering.
 	ChannelGateEnable bool   `json:"channelGateEnable" gorm:"column:channel_gate_enable;default:false"`
 	ChannelGateID     string `json:"channelGateId" gorm:"column:channel_gate_id;type:text"`
@@ -122,8 +125,11 @@ type ShopOrder struct {
 	// DiscountCode is the coupon this order redeemed, empty when none.
 	DiscountCode   string `json:"discountCode" gorm:"column:discount_code;index"`
 	DiscountAmount int64  `json:"discountAmount" gorm:"column:discount_amount;default:0"`
-	CreatedAt      int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
-	UpdatedAt      int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+	// NudgedAt is when the buyer was reminded to send the receipt; 0 means the
+	// reminder has not been sent, so one order earns at most one nudge.
+	NudgedAt  int64 `json:"nudgedAt" gorm:"column:nudged_at;default:0"`
+	CreatedAt int64 `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt int64 `json:"updatedAt" gorm:"autoUpdateTime:milli"`
 }
 
 func (ShopOrder) TableName() string { return "shop_orders" }
