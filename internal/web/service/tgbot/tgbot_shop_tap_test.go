@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 )
@@ -109,5 +110,33 @@ func TestStaleRejectReasonSaysItIsGone(t *testing.T) {
 	}
 	if stored.Status != model.ShopOrderPending {
 		t.Fatalf("status = %s, want the stale button to change nothing", stored.Status)
+	}
+}
+
+// The read and the claim are two steps: when another surface handles the order
+// between them, the failure names the state the order now has.
+func TestApproveRaceNamesTheStoredState(t *testing.T) {
+	localizeWithRealBundle(t)
+	seedWalletShop(t)
+	setTestAdmins(t, 1)
+	order := seedShopOrder(t, 4242, model.ShopOrderPending, time.Now().UnixMilli())
+
+	// The copy the tap read still says pending; the stored row was approved by
+	// the panel in the meantime.
+	stale := *order
+	if err := database.GetDB().Model(&model.ShopOrder{}).Where("id = ?", order.Id).
+		Update("status", model.ShopOrderApproved).Error; err != nil {
+		t.Fatalf("approve in the panel: %v", err)
+	}
+
+	tb, calls := newScreenTgbot(t, false)
+	tb.shopActionFailure(&stale, service.ErrShopOrderNotPending, "cb-race")
+
+	answer := callbackAnswerText(calls())
+	if !strings.Contains(answer, "approved") {
+		t.Fatalf("answer = %q, want the status the order really has", answer)
+	}
+	if strings.Contains(answer, "pending now") {
+		t.Fatalf("answer = %q, want the stale copy ignored", answer)
 	}
 }

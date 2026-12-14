@@ -917,7 +917,13 @@ func (t *Tgbot) shopActionFailure(order *model.ShopOrder, err error, callbackID 
 	case errors.Is(err, service.ErrShopNoInbound):
 		notice = t.I18nBot("tgbot.messages.shopActionNoInbound")
 	case errors.Is(err, service.ErrShopOrderNotPending):
-		notice = t.shopTapNotice(order, nil)
+		// Another tap, the panel or the wallet got there first, so the stored
+		// state is what the admin needs to read, not the copy from before.
+		stored := order
+		if fresh, readErr := t.shopService.GetOrder(order.Id); readErr == nil {
+			stored = fresh
+		}
+		notice = t.shopTapNotice(stored, nil)
 	case errors.Is(err, service.ErrShopPlanNotFound):
 		notice = t.I18nBot("tgbot.messages.shopPlanNotFound")
 	}
