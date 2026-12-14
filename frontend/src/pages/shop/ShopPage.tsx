@@ -109,6 +109,8 @@ const emptySettings: ShopSettings = {
   supportLink: '',
   topupPresets: [],
   rejectReasons: [],
+  feedbackEnable: false,
+  feedbackDelayHours: 24,
   reportEnable: false,
   reportHour: 9,
 };
@@ -305,6 +307,13 @@ export default function ShopPage() {
       settings.rejectReasons.some((reason) => reason.trim().length === 0 || reason.length > 60)
     ) {
       errors.rejectReasons = t('pages.shop.errRejectReasons');
+    }
+    // The question needs a real wait, so it never goes out on delivery itself.
+    if (
+      (settings.feedbackEnable || settings.feedbackDelayHours !== 0) &&
+      (settings.feedbackDelayHours < 1 || settings.feedbackDelayHours > 720)
+    ) {
+      errors.feedback = t('pages.shop.errFeedbackDelay');
     }
     if (!settings.enable) return errors;
     if (!settings.cardNumber.trim()) errors.cardNumber = t('pages.shop.errCardNumber');
@@ -755,9 +764,34 @@ export default function ShopPage() {
         title: t('pages.shop.orderStatus'),
         dataIndex: 'status',
         width: 130,
-        render: (value: string) => {
+        render: (value: string, record) => {
           const meta = statusTag(value);
-          return meta.key ? <Tag color={meta.color}>{t(meta.key)}</Tag> : <Tag>{value}</Tag>;
+          const tag = meta.key ? <Tag color={meta.color}>{t(meta.key)}</Tag> : <Tag>{value}</Tag>;
+          // A refusal carries its note, so the owner can see why without opening
+          // the buyer's chat.
+          if (value === 'rejected' && record.rejectReason) {
+            return (
+              <Space size={4} wrap>
+                {tag}
+                <Tooltip title={record.rejectReason}>
+                  <Typography.Text type="secondary" aria-label={t('pages.shop.rejectReasonLabel')}>
+                    💬
+                  </Typography.Text>
+                </Tooltip>
+              </Space>
+            );
+          }
+          return tag;
+        },
+      },
+      {
+        title: t('pages.shop.orderFeedback'),
+        dataIndex: 'feedbackRating',
+        width: 130,
+        render: (value: string | undefined) => {
+          if (value === 'up') return <Tag color="green">{t('pages.shop.feedbackGood')}</Tag>;
+          if (value === 'down') return <Tag color="red">{t('pages.shop.feedbackBad')}</Tag>;
+          return '-';
         },
       },
       {
@@ -1870,6 +1904,47 @@ export default function ShopPage() {
                                   patchSettings({
                                     rejectReasons: values.map((value) => value.trim()),
                                   })
+                                }
+                              />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24}>
+                            <Divider titlePlacement="start" plain>
+                              {t('pages.shop.feedback')}
+                            </Divider>
+                          </Col>
+                          <Col xs={24} sm={8} md={6}>
+                            <Form.Item
+                              label={t('pages.shop.feedbackEnable')}
+                              htmlFor="shop-feedback-enable"
+                              help={t('pages.shop.feedbackEnableHint')}
+                            >
+                              <Switch
+                                id="shop-feedback-enable"
+                                checked={settings.feedbackEnable}
+                                onChange={(checked) => patchSettings({ feedbackEnable: checked })}
+                              />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} sm={8} md={6}>
+                            <Form.Item
+                              label={t('pages.shop.feedbackDelay')}
+                              htmlFor="shop-feedback-delay"
+                              validateStatus={showSettingsError('feedback') ? 'error' : undefined}
+                              help={
+                                showSettingsError('feedback') ?? t('pages.shop.feedbackDelayHint')
+                              }
+                            >
+                              <InputNumber
+                                id="shop-feedback-delay"
+                                min={1}
+                                max={720}
+                                precision={0}
+                                style={{ width: '100%' }}
+                                disabled={!settings.feedbackEnable}
+                                value={settings.feedbackDelayHours}
+                                onChange={(value) =>
+                                  patchSettings({ feedbackDelayHours: Number(value ?? 0) })
                                 }
                               />
                             </Form.Item>
