@@ -395,10 +395,21 @@ func (t *Tgbot) screenShopConfirm(chatID, userID int64, planID string) {
 		"Currency=="+currency,
 		"Card=="+html.EscapeString(cfg.CardNumber),
 		"Holder=="+html.EscapeString(cfg.CardHolder))
-	if quote.Amount > 0 {
-		body += t.I18nBot("tgbot.messages.shopConfirmDiscount",
+	// The loyalty share comes off first, so the coupon line starts from what the
+	// buyer would already pay. A buyer with a code and no loyalty sees just the
+	// coupon, exactly as before.
+	base := quote.Original - quote.Auto
+	if quote.Auto > 0 {
+		body += t.I18nBot("tgbot.messages.shopConfirmLoyalty",
 			"Original=="+formatShopPrice(quote.Original),
-			"Discount=="+formatShopPrice(quote.Amount),
+			"Discount=="+formatShopPrice(quote.Auto),
+			"Price=="+formatShopPrice(base),
+			"Currency=="+currency)
+	}
+	if quote.Code != "" {
+		body += t.I18nBot("tgbot.messages.shopConfirmDiscount",
+			"Original=="+formatShopPrice(base),
+			"Discount=="+formatShopPrice(quote.Amount-quote.Auto),
 			"Price=="+formatShopPrice(quote.Final),
 			"Code=="+html.EscapeString(quote.Code),
 			"Currency=="+currency)
@@ -407,7 +418,7 @@ func (t *Tgbot) screenShopConfirm(chatID, userID int64, planID string) {
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopPay", t.encodeQuery("shop_pay "+plan.Id))),
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopDiscount", t.encodeQuery(cbShopDiscount+" "+plan.Id))),
 	}
-	if quote.Amount > 0 {
+	if quote.Code != "" {
 		rows = append(rows, tu.InlineKeyboardRow(
 			t.btn("tgbot.buttons.shopDiscountClear", t.encodeQuery(shopCallbackDiscountClear+" "+plan.Id))))
 	}
@@ -454,8 +465,8 @@ func (t *Tgbot) saveShopDiscountCode(message *telego.Message, actor chatUser, pl
 	shopDiscountCodeSet(actor.userID, quote.Code)
 	t.deleteIncoming(message)
 	t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.shopDiscountApplied",
-		"Original=="+formatShopPrice(quote.Original),
-		"Discount=="+formatShopPrice(quote.Amount),
+		"Original=="+formatShopPrice(quote.Original-quote.Auto),
+		"Discount=="+formatShopPrice(quote.Amount-quote.Auto),
 		"Price=="+formatShopPrice(quote.Final),
 		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency")))
 	t.screenShopConfirm(message.Chat.ID, actor.userID, plan.Id)
