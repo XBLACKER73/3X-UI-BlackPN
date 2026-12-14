@@ -323,7 +323,15 @@
       "statusCanceled": "Canceled",
       "unpaidHours": "Unpaid order timeout (hours)",
       "unpaidHoursHint": "An order with no receipt is cancelled after this many hours so it cannot block the next purchase; 0 keeps it open.",
-      "errUnpaidHours": "The unpaid order timeout must be a whole number from 0 to 720 hours."
+      "errUnpaidHours": "The unpaid order timeout must be a whole number from 0 to 720 hours.",
+      "channelGate": "Channel membership",
+      "channelGateEnable": "Members only",
+      "channelGateEnableHint": "Only a buyer who has joined the channel may order, which stops one-time offers being farmed by throwaway accounts. The bot must be an admin of the channel to check it.",
+      "channelGateId": "Channel",
+      "channelGateIdHint": "An @username, a t.me link or the numeric chat id of the channel.",
+      "channelGateLink": "Invite link",
+      "channelGateLinkHint": "Opened by the join button buyers see; leave empty to use the public t.me address.",
+      "errChannelGate": "The channel must be an @username, a t.me link or a numeric id, and the invite link at most 256 characters."
     },
     "login": {
       "hello": "أهلا",
@@ -3240,7 +3248,9 @@
       "shopStatusCanceled": "🚫 canceled",
       "shopOrderCanceledUser": "✅ Order #{{ .Order }} was cancelled. Nothing was charged.",
       "shopOrderNotCancelable": "This order can no longer be cancelled; it is already with the admin.",
-      "shopOrderExpired": "⌛ <b>Order #{{ .Order }} expired</b>\r\n\r\nThe receipt for {{ .Title }} did not arrive in time, so the order was cancelled and nothing was charged. You can order again anytime."
+      "shopOrderExpired": "⌛ <b>Order #{{ .Order }} expired</b>\r\n\r\nThe receipt for {{ .Title }} did not arrive in time, so the order was cancelled and nothing was charged. You can order again anytime.",
+      "shopChannelGate": "🔒 <b>Join our channel first</b>\r\n\r\nThis shop is for channel members only. Join the channel, then come back and order again.",
+      "shopChannelGateAlert": "Join the channel first, then order."
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",
@@ -3347,7 +3357,8 @@
       "shopResend": "🔁 Resend config",
       "shopRenew": "🔄 Renew",
       "shopReferral": "🎁 Invite friends",
-      "shopCancelOrder": "🗑 Cancel order"
+      "shopCancelOrder": "🗑 Cancel order",
+      "shopChannelJoin": "📣 Join the channel"
     },
     "answers": {
       "shopApproved": "✅ Order #{{ .Order }} approved.",
