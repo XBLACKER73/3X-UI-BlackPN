@@ -29,6 +29,7 @@ func (a *ShopController) initRouter(g *gin.RouterGroup) {
 	g.POST("/plans", a.createPlan)
 	g.POST("/plans/:id/update", a.updatePlan)
 	g.POST("/plans/:id/delete", a.deletePlan)
+	g.POST("/plans/:id/move", a.movePlan)
 	g.GET("/orders", a.orders)
 	g.GET("/stats", a.stats)
 	g.POST("/orders/:id/approve", a.approve)
@@ -110,6 +111,21 @@ func (a *ShopController) deletePlan(c *gin.Context) {
 		return
 	}
 	jsonMsg(c, I18nWeb(c, "pages.shop.toasts.planDelete"), nil)
+}
+
+// movePlan shifts a plan one place in the saved order, which is the order the
+// bot draws its buttons in. The body names the direction: "up" or "down".
+func (a *ShopController) movePlan(c *gin.Context) {
+	var body struct {
+		Direction string `json:"direction"`
+	}
+	_ = c.ShouldBindJSON(&body)
+	up := body.Direction != "down"
+	if err := a.shopService.MovePlan(c.Param("id"), up); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.planMove"), err)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.shop.toasts.planMove"), nil)
 }
 
 func (a *ShopController) orders(c *gin.Context) {
