@@ -2967,14 +2967,14 @@ export const sections: readonly Section[] = [
         path: '/panel/api/shop/discounts',
         summary: 'List every discount code with its limits, its scope and how often it was used.',
         response:
-          '{\n  "success": true,\n  "obj": [\n    {\n      "id": 1,\n      "code": "OFF20",\n      "kind": "percent",\n      "value": 20,\n      "maxUses": 100,\n      "used": 3,\n      "perUserMax": 1,\n      "minPrice": 0,\n      "expiresAt": 0,\n      "plans": "[]",\n      "categories": "[]",\n      "enable": true\n    }\n  ]\n}',
+          '{\n  "success": true,\n  "obj": [\n    {\n      "id": 1,\n      "code": "OFF20",\n      "kind": "percent",\n      "value": 20,\n      "maxUses": 100,\n      "used": 3,\n      "perUserMax": 1,\n      "minPrice": 0,\n      "firstOrder": false,\n      "expiresAt": 0,\n      "plans": "[]",\n      "categories": "[]",\n      "enable": true\n    }\n  ]\n}',
       },
       {
         method: 'POST',
         path: '/panel/api/shop/discounts',
         summary:
-          'Create a discount code, or replace the row an edit names. A percent value is a share of the price, an amount value is shop currency. Empty plan and category lists cover the whole store; 0 uses or 0 expiry means no cap.',
-        body: '{\n  "code": "OFF20",\n  "kind": "percent",\n  "value": 20,\n  "maxUses": 100,\n  "perUserMax": 1,\n  "minPrice": 0,\n  "expiresAt": 0,\n  "plans": "[]",\n  "categories": "[]",\n  "enable": true\n}',
+          'Create a discount code, or replace the row an edit names. A percent value is a share of the price, an amount value is shop currency. Empty plan and category lists cover the whole store; 0 uses or 0 expiry means no cap. A first-order code only works for a buyer who has not bought yet.',
+        body: '{\n  "code": "OFF20",\n  "kind": "percent",\n  "value": 20,\n  "maxUses": 100,\n  "perUserMax": 1,\n  "minPrice": 0,\n  "firstOrder": false,\n  "expiresAt": 0,\n  "plans": "[]",\n  "categories": "[]",\n  "enable": true\n}',
         response:
           '{\n  "success": true,\n  "msg": "Save discount",\n  "obj": { "id": 1, "code": "OFF20", "value": 20, "used": 0 }\n}',
       },

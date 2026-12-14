@@ -42,6 +42,7 @@ type DiscountFormValues = {
   maxUses: number;
   perUserMax: number;
   minPrice: number;
+  firstOrder: boolean;
   expiresAt?: Dayjs | null;
   plans: string[];
   categories: string[];
@@ -55,6 +56,7 @@ const formDefaults: DiscountFormValues = {
   maxUses: 0,
   perUserMax: 1,
   minPrice: 0,
+  firstOrder: false,
   expiresAt: null,
   plans: [],
   categories: [],
@@ -130,6 +132,7 @@ export default function ShopDiscounts({ plans }: { plans: ShopPlan[] }) {
             maxUses: target.maxUses,
             perUserMax: target.perUserMax || 1,
             minPrice: target.minPrice,
+            firstOrder: target.firstOrder,
             expiresAt: target.expiresAt ? dayjs(target.expiresAt) : null,
             plans: decodeList(target.plans),
             categories: decodeList(target.categories),
@@ -168,6 +171,7 @@ export default function ShopDiscounts({ plans }: { plans: ShopPlan[] }) {
         maxUses: Number(values.maxUses ?? 0),
         perUserMax: Number(values.perUserMax ?? 1),
         minPrice: Number(values.minPrice ?? 0),
+        firstOrder: Boolean(values.firstOrder),
         expiresAt: values.expiresAt ? values.expiresAt.valueOf() : 0,
         plans: JSON.stringify(values.plans ?? []),
         categories: JSON.stringify(values.categories ?? []),
@@ -307,11 +311,16 @@ export default function ShopDiscounts({ plans }: { plans: ShopPlan[] }) {
         key: 'scope',
         width: 160,
         render: (_value, record) => (
-          <Typography.Text
-            type={scopeLabel(record) === t('pages.shop.discountScopeAll') ? 'secondary' : undefined}
-          >
-            {scopeLabel(record)}
-          </Typography.Text>
+          <Space size={4} wrap>
+            <Typography.Text
+              type={
+                scopeLabel(record) === t('pages.shop.discountScopeAll') ? 'secondary' : undefined
+              }
+            >
+              {scopeLabel(record)}
+            </Typography.Text>
+            {record.firstOrder && <Tag color="purple">{t('pages.shop.discountFirstOrder')}</Tag>}
+          </Space>
         ),
       },
       {
@@ -506,6 +515,16 @@ export default function ShopDiscounts({ plans }: { plans: ShopPlan[] }) {
                 extra={t('pages.shop.discountExpiresHint')}
               >
                 <DatePicker showTime allowClear style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12}>
+              <Form.Item
+                name="firstOrder"
+                label={t('pages.shop.discountFirstOrder')}
+                extra={t('pages.shop.discountFirstOrderHint')}
+                valuePropName="checked"
+              >
+                <Switch checkedChildren={t('enabled')} unCheckedChildren={t('disabled')} />
               </Form.Item>
             </Col>
             <Col xs={24} sm={12}>

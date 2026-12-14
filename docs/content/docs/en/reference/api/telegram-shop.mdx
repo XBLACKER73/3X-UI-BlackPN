@@ -62,8 +62,8 @@ _openapi:
       title: Create a discount code, or replace the row an edit names. A percent value
         is a share of the price, an amount value is shop currency. Empty plan
         and category lists cover the whole store; 0 uses or 0 expiry means no
-        cap.
-      url: '#create-a-discount-code-or-replace-the-row-an-edit-names-a-percent-value-is-a-share-of-the-price-an-amount-value-is-shop-currency-empty-plan-and-category-lists-cover-the-whole-store-0-uses-or-0-expiry-means-no-cap'
+        cap. A first-order code only works for a buyer who has not bought yet.
+      url: '#create-a-discount-code-or-replace-the-row-an-edit-names-a-percent-value-is-a-share-of-the-price-an-amount-value-is-shop-currency-empty-plan-and-category-lists-cover-the-whole-store-0-uses-or-0-expiry-means-no-cap-a-first-order-code-only-works-for-a-buyer-who-has-not-bought-yet'
     - depth: 2
       title: Switch one discount code on or off without losing its counter.
       url: '#switch-one-discount-code-on-or-off-without-losing-its-counter'
@@ -109,8 +109,9 @@ _openapi:
       - content: Create a discount code, or replace the row an edit names. A percent
           value is a share of the price, an amount value is shop currency. Empty
           plan and category lists cover the whole store; 0 uses or 0 expiry
-          means no cap.
-        id: create-a-discount-code-or-replace-the-row-an-edit-names-a-percent-value-is-a-share-of-the-price-an-amount-value-is-shop-currency-empty-plan-and-category-lists-cover-the-whole-store-0-uses-or-0-expiry-means-no-cap
+          means no cap. A first-order code only works for a buyer who has not
+          bought yet.
+        id: create-a-discount-code-or-replace-the-row-an-edit-names-a-percent-value-is-a-share-of-the-price-an-amount-value-is-shop-currency-empty-plan-and-category-lists-cover-the-whole-store-0-uses-or-0-expiry-means-no-cap-a-first-order-code-only-works-for-a-buyer-who-has-not-bought-yet
       - content: Switch one discount code on or off without losing its counter.
         id: switch-one-discount-code-on-or-off-without-losing-its-counter
       - content: Delete one discount code. Orders that used it keep their snapshot.

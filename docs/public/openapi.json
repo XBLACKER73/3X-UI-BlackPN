@@ -20110,6 +20110,7 @@
                       "used": 3,
                       "perUserMax": 1,
                       "minPrice": 0,
+                      "firstOrder": false,
                       "expiresAt": 0,
                       "plans": "[]",
                       "categories": "[]",
@@ -20126,7 +20127,7 @@
         "tags": [
           "Telegram shop"
         ],
-        "summary": "Create a discount code, or replace the row an edit names. A percent value is a share of the price, an amount value is shop currency. Empty plan and category lists cover the whole store; 0 uses or 0 expiry means no cap.",
+        "summary": "Create a discount code, or replace the row an edit names. A percent value is a share of the price, an amount value is shop currency. Empty plan and category lists cover the whole store; 0 uses or 0 expiry means no cap. A first-order code only works for a buyer who has not bought yet.",
         "operationId": "post_panel_api_shop_discounts",
         "requestBody": {
           "required": true,
@@ -20142,6 +20143,7 @@
                 "maxUses": 100,
                 "perUserMax": 1,
                 "minPrice": 0,
+                "firstOrder": false,
                 "expiresAt": 0,
                 "plans": "[]",
                 "categories": "[]",
