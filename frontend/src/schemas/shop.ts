@@ -25,6 +25,9 @@ export const ShopSettingsSchema = z.object({
   cashbackPercent: z.number(),
   lowStockThreshold: z.number().int().nonnegative(),
   blockedBuyers: z.array(z.number().int()),
+  trialEnable: z.boolean(),
+  trialTrafficGb: z.number().int().nonnegative(),
+  trialDays: z.number().int().nonnegative(),
 });
 
 export type ShopSettings = z.infer<typeof ShopSettingsSchema>;
@@ -106,6 +109,9 @@ export function parseShopSettings(raw: unknown): ShopSettings {
     cashbackPercent: Number(value.cashbackPercent ?? 0),
     lowStockThreshold: Number(value.lowStockThreshold ?? 0),
     blockedBuyers: (blocked as unknown[]).map((id) => Number(id)).filter((id) => id > 0),
+    trialEnable: Boolean(value.trialEnable),
+    trialTrafficGb: Number(value.trialTrafficGb ?? 0),
+    trialDays: Number(value.trialDays ?? 0),
   });
 }
 

@@ -19450,7 +19450,7 @@
         "tags": [
           "Telegram shop"
         ],
-        "summary": "Read the shop settings (open state, card and sale inbounds).",
+        "summary": "Read the shop settings (open state, card, sale inbounds, wallet, trial).",
         "operationId": "get_panel_api_shop_config",
         "responses": {
           "200": {
@@ -19477,7 +19477,10 @@
                     "cardHolder": "Ali",
                     "inboundIds": [
                       1
-                    ]
+                    ],
+                    "trialEnable": true,
+                    "trialTrafficGb": 2,
+                    "trialDays": 3
                   }
                 }
               }
@@ -19504,7 +19507,10 @@
                 "cardHolder": "Ali",
                 "inboundIds": [
                   1
-                ]
+                ],
+                "trialEnable": true,
+                "trialTrafficGb": 2,
+                "trialDays": 3
               }
             }
           }

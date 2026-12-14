@@ -74,6 +74,9 @@ const emptySettings: ShopSettings = {
   cashbackPercent: 0,
   lowStockThreshold: 0,
   blockedBuyers: [],
+  trialEnable: false,
+  trialTrafficGb: 0,
+  trialDays: 0,
 };
 
 const planDefaults = {
@@ -176,6 +179,10 @@ export default function ShopPage() {
 
   const settingErrors = useMemo(() => {
     const errors: Record<string, string> = {};
+    // An enabled trial needs a size; the pair is optional while it is off.
+    if (settings.trialEnable && (settings.trialTrafficGb < 1 || settings.trialDays < 1)) {
+      errors.trial = t('pages.shop.errTrial');
+    }
     if (!settings.enable) return errors;
     if (!settings.cardNumber.trim()) errors.cardNumber = t('pages.shop.errCardNumber');
     if (!settings.cardHolder.trim()) errors.cardHolder = t('pages.shop.errCardHolder');
@@ -871,6 +878,63 @@ export default function ShopPage() {
                               {t('pages.shop.promotions')}
                             </Divider>
                           </Col>
+                          <Col xs={24}>
+                            <Form.Item
+                              label={t('pages.shop.trialEnable')}
+                              htmlFor="shop-trial-enable"
+                              help={showSettingsError('trial') ?? t('pages.shop.trialEnableHint')}
+                              validateStatus={showSettingsError('trial') ? 'error' : undefined}
+                            >
+                              <Switch
+                                id="shop-trial-enable"
+                                checked={settings.trialEnable}
+                                onChange={(checked) => patchSettings({ trialEnable: checked })}
+                              />
+                            </Form.Item>
+                          </Col>
+                          {settings.trialEnable && (
+                            <>
+                              <Col xs={24} sm={8} md={6}>
+                                <Form.Item
+                                  label={t('pages.shop.trialTraffic')}
+                                  htmlFor="shop-trial-traffic"
+                                  validateStatus={showSettingsError('trial') ? 'error' : undefined}
+                                >
+                                  <InputNumber
+                                    id="shop-trial-traffic"
+                                    min={1}
+                                    max={10000}
+                                    precision={0}
+                                    style={{ width: '100%' }}
+                                    addonAfter="GB"
+                                    value={settings.trialTrafficGb}
+                                    onChange={(value) =>
+                                      patchSettings({ trialTrafficGb: Number(value ?? 0) })
+                                    }
+                                  />
+                                </Form.Item>
+                              </Col>
+                              <Col xs={24} sm={8} md={6}>
+                                <Form.Item
+                                  label={t('pages.shop.trialDays')}
+                                  htmlFor="shop-trial-days"
+                                  validateStatus={showSettingsError('trial') ? 'error' : undefined}
+                                >
+                                  <InputNumber
+                                    id="shop-trial-days"
+                                    min={1}
+                                    max={3650}
+                                    precision={0}
+                                    style={{ width: '100%' }}
+                                    value={settings.trialDays}
+                                    onChange={(value) =>
+                                      patchSettings({ trialDays: Number(value ?? 0) })
+                                    }
+                                  />
+                                </Form.Item>
+                              </Col>
+                            </>
+                          )}
                           <Col xs={24} sm={8} md={6}>
                             <Form.Item
                               label={t('pages.shop.lowStock')}
