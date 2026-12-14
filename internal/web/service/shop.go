@@ -119,6 +119,13 @@ type ShopSettings struct {
 	// UnpaidHours cancels an order whose receipt never arrived, so a forgotten
 	// checkout cannot block the buyer's next purchase forever; 0 never expires.
 	UnpaidHours int `json:"unpaidHours"`
+	// ChannelGateEnable makes joining ChannelGateID a condition of ordering, so
+	// one-time offers cannot be farmed by throwaway accounts. A check Telegram
+	// cannot answer lets the buyer through: a bot without the channel's admin
+	// rights must not close the shop.
+	ChannelGateEnable bool   `json:"channelGateEnable"`
+	ChannelGateID     string `json:"channelGateId"`
+	ChannelGateLink   string `json:"channelGateLink"`
 }
 
 // ShopConfig is the settings with the plans decoded. The bot edits this exact
@@ -172,6 +179,8 @@ const (
 	shopMaxDays        = 3650
 	shopMaxStock       = 100000
 	shopMaxPerBuyer    = 1000
+	// shopMaxChannelLinkLen bounds the invite link a buyer is shown.
+	shopMaxChannelLinkLen = 256
 )
 
 var (
@@ -243,6 +252,9 @@ var (
 	ErrShopTopupBonusAmount = errors.New("the top-up bonus minimum and cap must be 0 or a whole number up to 1000000000")
 	// ErrShopUnpaidHours bounds how long an unpaid order may stay open.
 	ErrShopUnpaidHours = errors.New("the unpaid order timeout must be 0 or a whole number of hours up to 720")
+	// ErrShopChannelGate refuses a gate without a channel to join, or a channel
+	// or link the bot could not use.
+	ErrShopChannelGate = errors.New("the channel gate needs an @username or numeric chat id and a link of at most 256 characters")
 )
 
 // shopOrderMu makes the pending check and the insert one step: two taps that
@@ -318,6 +330,9 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	cfg.TopupBonusMin = row.TopupBonusMin
 	cfg.TopupBonusMax = row.TopupBonusMax
 	cfg.UnpaidHours = row.UnpaidHours
+	cfg.ChannelGateEnable = row.ChannelGateEnable
+	cfg.ChannelGateID = row.ChannelGateID
+	cfg.ChannelGateLink = row.ChannelGateLink
 	return cfg, nil
 }
 
@@ -435,6 +450,18 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 	if settings.UnpaidHours < 0 || settings.UnpaidHours > 720 {
 		return ErrShopUnpaidHours
 	}
+	channel, ok := normalizeShopChannelID(settings.ChannelGateID)
+	if !ok {
+		return ErrShopChannelGate
+	}
+	settings.ChannelGateID = channel
+	settings.ChannelGateLink = strings.TrimSpace(settings.ChannelGateLink)
+	if settings.ChannelGateEnable && settings.ChannelGateID == "" {
+		return ErrShopChannelGate
+	}
+	if len(settings.ChannelGateLink) > shopMaxChannelLinkLen {
+		return ErrShopChannelGate
+	}
 	inboundIdsJSON, err := json.Marshal(settings.InboundIds)
 	if err != nil {
 		return err
@@ -483,6 +510,9 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 			"topup_bonus_min":          settings.TopupBonusMin,
 			"topup_bonus_max":          settings.TopupBonusMax,
 			"unpaid_hours":             settings.UnpaidHours,
+			"channel_gate_enable":      settings.ChannelGateEnable,
+			"channel_gate_id":          settings.ChannelGateID,
+			"channel_gate_link":        settings.ChannelGateLink,
 		}).Error
 }
 
@@ -1368,6 +1398,46 @@ func normalizeInboundIDs(ids []int) []int {
 		out = append(out, id)
 	}
 	return out
+}
+
+// normalizeShopChannelID accepts the forms an admin copies from Telegram: a
+// full t.me link, an @username, a bare username or a numeric chat id. It reports
+// false for anything else, so a typo is refused instead of stored.
+func normalizeShopChannelID(raw string) (string, bool) {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return "", true
+	}
+	if strings.HasPrefix(value, "https://") {
+		value = strings.TrimPrefix(value, "https://")
+	} else if strings.HasPrefix(value, "http://") {
+		value = strings.TrimPrefix(value, "http://")
+	}
+	if i := strings.Index(value, "t.me/"); i >= 0 {
+		value = value[i+len("t.me/"):]
+	}
+	if i := strings.IndexAny(value, "?#"); i >= 0 {
+		value = value[:i]
+	}
+	value = strings.TrimSuffix(value, "/")
+	value = strings.TrimPrefix(value, "@")
+	if value == "" {
+		return "", false
+	}
+	if value[0] == '-' || (value[0] >= '0' && value[0] <= '9') {
+		for _, r := range value {
+			if r != '-' && (r < '0' || r > '9') {
+				return "", false
+			}
+		}
+		return value, true
+	}
+	for _, r := range value {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '_' {
+			return "", false
+		}
+	}
+	return "@" + value, true
 }
 
 // decodeShopPlans reads the JSON plan list and repairs ids a legacy row may

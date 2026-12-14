@@ -72,6 +72,10 @@ type ShopConfig struct {
 	// UnpaidHours cancels an order that waited this long for its receipt, so an
 	// abandoned checkout cannot block the next purchase; 0 never expires.
 	UnpaidHours int `json:"unpaidHours" gorm:"column:unpaid_hours;default:0"`
+	// The channel gate asks a buyer to join a channel before ordering.
+	ChannelGateEnable bool   `json:"channelGateEnable" gorm:"column:channel_gate_enable;default:false"`
+	ChannelGateID     string `json:"channelGateId" gorm:"column:channel_gate_id;type:text"`
+	ChannelGateLink   string `json:"channelGateLink" gorm:"column:channel_gate_link;type:text"`
 }
 
 func (ShopConfig) TableName() string { return "shop_configs" }
