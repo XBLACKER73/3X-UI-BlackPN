@@ -91,13 +91,13 @@ func TestWalletPayButtonFollowsTheBalance(t *testing.T) {
 	svc := &service.ShopService{}
 	tb := &Tgbot{}
 
-	if rows := tb.walletPayRow(777, 4243, plan); len(rows) != 0 {
+	if rows := tb.walletPayRow(4243, plan, plan.Price); len(rows) != 0 {
 		t.Fatalf("an empty wallet was offered a payment button: %#v", rows)
 	}
 	if err := svc.CreditWallet(4243, plan.Price, model.ShopWalletAdjust, 0); err != nil {
 		t.Fatalf("credit: %v", err)
 	}
-	rows := tb.walletPayRow(777, 4243, plan)
+	rows := tb.walletPayRow(4243, plan, plan.Price)
 	if len(rows) != 1 || len(rows[0]) != 1 {
 		t.Fatalf("a funded wallet was not offered a payment button: %#v", rows)
 	}
