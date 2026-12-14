@@ -1166,6 +1166,8 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 		t.hideMessage(callbackQuery)
 	case cbShop:
 		t.screenShop(chatId)
+	case cbShopTrial:
+		t.startShopTrial(chatId, callbackQuery.From.ID, callbackQuery.ID)
 	case shopCallbackCancel:
 		t.cancelShopOrder(chatId, callbackQuery.From.ID, callbackQuery.ID)
 	case cbProfile:
@@ -1471,6 +1473,13 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 				t.clearShopDiscount(chatId, callbackQuery.From.ID, planID, callbackQuery.ID)
 			case shopCallbackWalletPay:
 				t.shopWalletPay(chatId, callbackQuery.From.ID, planID, callbackQuery.ID)
+			case shopCallbackResend:
+				orderID, err := strconv.Atoi(planID)
+				if err != nil {
+					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.messages.shopOrderNotFound"))
+					return
+				}
+				t.resendShopOrder(callbackQuery.From.ID, orderID, callbackQuery.ID)
 			}
 			return
 		}
@@ -1522,7 +1531,7 @@ func isClientSelfCallback(data string) bool {
 	// own (it is the message it sits on), so it is safe for anyone to reach.
 	case "home", "hide", "client_traffic", "client_commands", "client_sub_links",
 		"client_individual_links", "client_qr_links", "client_one_link", cbClientGuide,
-		cbShop, cbShopOrders, cbProfile, cbMySubs, shopCallbackCancel,
+		cbShop, cbShopOrders, cbProfile, cbMySubs, shopCallbackCancel, cbShopTrial,
 		cbShopWallet, cbShopWalletCharge, shopCallbackWalletCancel:
 		return true
 	// Paging only turns the screen already tracked for the caller's own chat.

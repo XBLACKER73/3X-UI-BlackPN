@@ -34,6 +34,10 @@ const (
 	shopCallbackReject  = "shopord_reject"
 	shopCallbackPick    = "shopcfg_pick"
 	shopCallbackCancel  = "shop_cancel"
+	// cbShopTrial grants the free package; shopCallbackResend re-sends the links
+	// of an approved order from the buyer's own history.
+	cbShopTrial        = "shop_trial"
+	shopCallbackResend = "shop_ord_resend"
 
 	shopCallbackPlanAdd     = "shopcfg_plan_add"
 	shopCallbackPlanEdit    = "shopcfg_plan_edit"
@@ -184,6 +188,21 @@ func (t *Tgbot) shopPlanButtonLabel(plan service.ShopPlan, remaining int) string
 	return label
 }
 
+// shopTrialRows offers the free trial when the admin configured one. The button
+// names its size, so a buyer knows what they are taking before they tap it.
+func (t *Tgbot) shopTrialRows(cfg *service.ShopConfig) [][]telego.InlineKeyboardButton {
+	trial, ok := t.shopService.TrialPlan(cfg)
+	if !ok {
+		return nil
+	}
+	label := t.I18nBot("tgbot.buttons.shopTrial",
+		"Traffic=="+strconv.FormatInt(trial.TrafficGB, 10),
+		"Days=="+strconv.Itoa(trial.Days))
+	return [][]telego.InlineKeyboardButton{
+		tu.InlineKeyboardRow(tu.InlineKeyboardButton(label).WithCallbackData(cbShopTrial)),
+	}
+}
+
 // screenShop is the client's plan list: the categories first, then every
 // on-sale plan that has no category. A shop with no categories keeps the flat
 // list they are used to.
@@ -196,11 +215,14 @@ func (t *Tgbot) screenShop(chatID int64) {
 	counts := t.shopPlanCounts()
 	plans := shopSellablePlans(activeShopPlans(cfg), counts)
 	if len(plans) == 0 {
-		t.renderScreen(chatID, t.newScreen("shop", t.I18nBot("tgbot.messages.shopSoldOut"),
-			tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders))))
+		// A sold-out store still has something to give: the free trial, when the
+		// admin offers one, or the buyer's own order history.
+		rows := t.shopTrialRows(cfg)
+		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders)))
+		t.renderScreen(chatID, t.newScreen("shop", t.I18nBot("tgbot.messages.shopSoldOut"), rows...))
 		return
 	}
-	rows := make([][]telego.InlineKeyboardButton, 0, len(plans)+2)
+	rows := make([][]telego.InlineKeyboardButton, 0, len(plans)+3)
 	for index, category := range service.ShopCategories(plans) {
 		rows = append(rows, tu.InlineKeyboardRow(
 			tu.InlineKeyboardButton("📁 "+category).WithCallbackData(fmt.Sprintf("shop_cat %d", index))))
@@ -210,6 +232,7 @@ func (t *Tgbot) screenShop(chatID int64) {
 			tu.InlineKeyboardButton("📦 "+t.shopPlanButtonLabel(plan, counts.RemainingOf(plan))).
 				WithCallbackData(t.encodeQuery("shop_plan "+plan.Id))))
 	}
+	rows = append(rows, t.shopTrialRows(cfg)...)
 	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders)))
 	t.renderScreen(chatID, t.newScreen("shop", t.I18nBot("tgbot.messages.shopChoosePlan"), rows...))
 }
@@ -462,6 +485,49 @@ func (t *Tgbot) cancelShopOrder(chatID, userID int64, callbackID string) {
 	t.screenShop(chatID)
 }
 
+// startShopTrial grants the free package and delivers it in the same tap. The
+// service owns every guard: one trial per buyer, no trial while an order is
+// open, and nothing at all when the shop or the offer is switched off.
+func (t *Tgbot) startShopTrial(chatID, userID int64, callbackID string) {
+	order, err := t.shopService.CreateTrialOrder(userID)
+	switch {
+	case errors.Is(err, service.ErrShopTrialUsed):
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopTrialUsed"))
+		return
+	case errors.Is(err, service.ErrShopTrialOff), errors.Is(err, service.ErrShopClosed):
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopTrialOff"))
+		return
+	case errors.Is(err, service.ErrShopBuyerBlocked):
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopBuyerBlocked"))
+		return
+	case errors.Is(err, service.ErrShopOrderPending):
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopTrialPending"))
+		return
+	case errors.Is(err, service.ErrShopNoInbound):
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopDisabled"))
+		return
+	case err != nil:
+		logger.Warning("tgbot: cannot grant a shop trial:", err)
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+		return
+	}
+	t.deliverShopOrder(order)
+	t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopTrialGranted"))
+}
+
+// resendShopOrder sends an approved order's links again. It reads the order
+// first and refuses one that belongs to somebody else, so the order id in a
+// button is not a way into another buyer's config.
+func (t *Tgbot) resendShopOrder(userID int64, orderID int, callbackID string) {
+	order, err := t.shopService.GetOrder(orderID)
+	if err != nil || order.TgUserID != userID || order.Status != model.ShopOrderApproved || order.Email == "" {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopOrderNotFound"))
+		return
+	}
+	t.deliverShopOrder(order)
+	t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopResent"))
+}
+
 // handleShopReceipt stores a buyer's payment photo and hands the order to the
 // admins for approval. It reports false when the message is not such a photo.
 func (t *Tgbot) handleShopReceipt(message *telego.Message, actor chatUser) bool {
@@ -627,6 +693,16 @@ func (t *Tgbot) screenMyOrders(chatID, userID int64) {
 			"Status=="+t.shopStatusLabel(order.Status)))
 	}
 	var orderRows [][]telego.InlineKeyboardButton
+	// An approved order keeps its delivered client, so the buyer can ask for the
+	// links again months later without troubling an admin.
+	for _, order := range orders {
+		if order.Status != model.ShopOrderApproved || order.Email == "" {
+			continue
+		}
+		orderRows = append(orderRows, tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.shopResend")+" #"+strconv.Itoa(order.Id)).
+				WithCallbackData(shopCallbackResend+" "+strconv.Itoa(order.Id))))
+	}
 	if t.shopEnabled() {
 		orderRows = append(orderRows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
 	}
@@ -1200,9 +1276,10 @@ func (t *Tgbot) saveShopPlanInput(message *telego.Message, actor chatUser, editI
 }
 
 // splitShopCallback splits "shop_plan <id>", "shop_pay <id>",
-// "shop_discount <id>", "shop_discount_clear <id>" and "shop_wallet_pay <id>".
+// "shop_discount <id>", "shop_discount_clear <id>", "shop_wallet_pay <id>" and
+// "shop_ord_resend <id>".
 func splitShopCallback(data string) (action, value string, ok bool) {
-	for _, candidate := range []string{"shop_plan", "shop_pay", cbShopDiscount, shopCallbackDiscountClear, shopCallbackWalletPay} {
+	for _, candidate := range []string{"shop_plan", "shop_pay", cbShopDiscount, shopCallbackDiscountClear, shopCallbackWalletPay, shopCallbackResend} {
 		if rest, found := strings.CutPrefix(data, candidate+" "); found && rest != "" {
 			return candidate, rest, true
 		}

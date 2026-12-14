@@ -88,7 +88,7 @@ func (t *Tgbot) gateCallback(query *telego.CallbackQuery) (isAdmin bool, ok bool
 func strangerCallbackAllowed(data string) bool {
 	switch data {
 	case cbProfile, cbMySubs, cbShop, cbShopOrders, cbShopWallet, cbShopWalletCharge,
-		shopCallbackWalletCancel, cbClientGuide, "home", "hide",
+		cbShopTrial, shopCallbackWalletCancel, cbClientGuide, "home", "hide",
 		cbPageNext, cbPagePrev, cbPageNone:
 		return true
 	}
