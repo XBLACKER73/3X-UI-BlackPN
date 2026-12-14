@@ -37,8 +37,11 @@ const (
 	// shopCallbackRejectReason picks one of the saved notes for a refusal; the
 	// payload is the order id and the note's index.
 	shopCallbackRejectReason = "shopord_reject_reason"
-	shopCallbackPick         = "shopcfg_pick"
-	shopCallbackCancel       = "shop_cancel"
+	// shopCallbackDeliverNote picks a saved note for the delivery message; the
+	// payload is the order id and the note's index, or -1 for a plain delivery.
+	shopCallbackDeliverNote = "shopord_deliver_note"
+	shopCallbackPick        = "shopcfg_pick"
+	shopCallbackCancel      = "shop_cancel"
 	// cbShopTrial grants the free package; shopCallbackResend re-sends the links
 	// of an approved order from the buyer's own history.
 	cbShopTrial        = "shop_trial"
@@ -820,15 +823,70 @@ func (t *Tgbot) notifyAdminsShopOrder(order *model.ShopOrder) {
 	t.SendMsgToTgbotAdmins(body, markup)
 }
 
-// approveShopOrder delivers through ShopService.ApproveOrder, the same path the
-// panel's approve button uses, so only one place creates the client.
+// approveShopOrder delivers an order. When the owner saved delivery notes, the
+// admin picks one first, so the buyer reads a welcome line or a usage rule next
+// to the links; a shop without notes approves in one tap, as it always did.
 func (t *Tgbot) approveShopOrder(chatID int64, orderID int, callbackID string) {
+	if t.screenShopDeliverNotes(chatID, orderID, callbackID) {
+		return
+	}
+	t.approveShopOrderWithNote(chatID, orderID, "", callbackID)
+}
+
+// screenShopDeliverNotes draws the saved note buttons and reports whether it
+// took the approval over. The order is re-read, so a stale button answers an
+// error instead of opening a picker for an order somebody already handled.
+func (t *Tgbot) screenShopDeliverNotes(chatID int64, orderID int, callbackID string) bool {
+	cfg, err := t.shopService.GetConfig()
+	if err != nil || len(cfg.DeliverNotes) == 0 {
+		return false
+	}
+	order, err := t.shopService.GetOrder(orderID)
+	if err != nil || order.Status != model.ShopOrderPending {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+		return true
+	}
+	id := strconv.Itoa(orderID)
+	rows := make([][]telego.InlineKeyboardButton, 0, len(cfg.DeliverNotes)+2)
+	for index, note := range cfg.DeliverNotes {
+		rows = append(rows, tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton(note).WithCallbackData(
+				shopCallbackDeliverNote+" "+id+" "+strconv.Itoa(index))))
+	}
+	rows = append(rows,
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopDeliverNoNote", shopCallbackDeliverNote+" "+id+" -1")),
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopOrders", cbShopOrders)))
+	t.answerSilent(callbackID)
+	t.renderScreen(chatID, t.newScreen("shopOrders",
+		t.I18nBot("tgbot.messages.shopDeliverPick", "Order=="+id), rows...))
+	return true
+}
+
+// approveShopOrderByPreset delivers with the tapped note. The index is checked
+// against the saved list, so an old button cannot invent a note or reach past
+// the end of it; -1 is the plain delivery.
+func (t *Tgbot) approveShopOrderByPreset(chatID int64, orderID, index int, callbackID string) {
+	if index < 0 {
+		t.approveShopOrderWithNote(chatID, orderID, "", callbackID)
+		return
+	}
+	cfg, err := t.shopService.GetConfig()
+	if err != nil || index >= len(cfg.DeliverNotes) {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+		return
+	}
+	t.approveShopOrderWithNote(chatID, orderID, cfg.DeliverNotes[index], callbackID)
+}
+
+// approveShopOrderWithNote delivers through ShopService, the same path the
+// panel's approve button uses, so only one place creates the client.
+func (t *Tgbot) approveShopOrderWithNote(chatID int64, orderID int, note, callbackID string) {
 	order, err := t.shopService.GetOrder(orderID)
 	if err != nil || order.Status != model.ShopOrderPending {
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
 		return
 	}
-	approved, err := t.shopService.ApproveOrder(orderID)
+	approved, err := t.shopService.ApproveOrderWithNote(orderID, note)
 	if err != nil {
 		reason := err.Error()
 		if errors.Is(err, service.ErrShopOrderNotPending) {
@@ -945,13 +1003,15 @@ func NotifyShopOrderRejected(order *model.ShopOrder) {
 func (t *Tgbot) deliverShopOrder(order *model.ShopOrder) {
 	subURL, _, err := t.buildSubscriptionURLs(order.Email)
 	if err != nil || subURL == "" {
-		t.SendMsgToTgbot(order.TgUserID, t.I18nBot("tgbot.messages.shopOrderApprovedUser",
-			"Order=="+strconv.Itoa(order.Id), "Email=="+order.Email, "URL=="+t.I18nBot("tgbot.noValue")))
+		body := t.I18nBot("tgbot.messages.shopOrderApprovedUser",
+			"Order=="+strconv.Itoa(order.Id), "Email=="+order.Email, "URL=="+t.I18nBot("tgbot.noValue"))
+		t.SendMsgToTgbot(order.TgUserID, t.shopOrderDeliverNote(order, body))
 		return
 	}
 	caption := t.I18nBot("tgbot.messages.shopDelivery",
 		"Order=="+strconv.Itoa(order.Id),
 		"URL=="+subURL)
+	caption = t.shopOrderDeliverNote(order, caption)
 	if picture := qrSheetPicture([]subscriptionQRCode{{content: subURL, kind: "sub"}}); picture != nil {
 		if t.SendPhotoFileToTgbot(order.TgUserID, *picture, caption) != 0 {
 			return
@@ -959,6 +1019,15 @@ func (t *Tgbot) deliverShopOrder(order *model.ShopOrder) {
 	}
 	// The QR could not be drawn or uploaded: the link alone still delivers.
 	t.SendMsgToTgbot(order.TgUserID, caption)
+}
+
+// shopOrderDeliverNote appends the admin's delivery note, so the welcome line or
+// usage rule rides with the links instead of in a second message.
+func (t *Tgbot) shopOrderDeliverNote(order *model.ShopOrder, body string) string {
+	if order == nil || order.DeliverNote == "" {
+		return body
+	}
+	return body + t.I18nBot("tgbot.messages.shopOrderDeliverNote", "Note=="+order.DeliverNote)
 }
 
 // screenMyOrders is the buyer's own order history.
@@ -986,6 +1055,11 @@ func (t *Tgbot) screenMyOrders(chatID, userID int64) {
 		if order.Status == model.ShopOrderRejected && order.RejectReason != "" {
 			body.WriteString(t.I18nBot("tgbot.messages.shopOrderRejectReason",
 				"Reason=="+order.RejectReason))
+		}
+		// A delivery keeps its note too, so the usage rule is there months later.
+		if order.Status == model.ShopOrderApproved && order.DeliverNote != "" {
+			body.WriteString(t.I18nBot("tgbot.messages.shopOrderDeliverNote",
+				"Note=="+order.DeliverNote))
 		}
 	}
 	renewEnabled := false
