@@ -348,6 +348,9 @@ func (t *Tgbot) shopWalletPay(chatID, userID int64, planID, callbackID string) {
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopSoldOut"))
 		t.screenShop(chatID)
 		return
+	case errors.Is(err, service.ErrShopPerBuyerLimit):
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopPerBuyerLimit"))
+		return
 	case err != nil:
 		if reason, discountErr := t.shopDiscountFailure(err); discountErr {
 			shopDiscountCodeClear(userID)
@@ -359,6 +362,10 @@ func (t *Tgbot) shopWalletPay(chatID, userID int64, planID, callbackID string) {
 		return
 	}
 	shopDiscountCodeClear(userID)
+	if t.autoDeliverWalletOrder(order) {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.successfulOperation"))
+		return
+	}
 	t.notifyAdminsWalletOrder(order)
 	t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.successfulOperation"))
 	t.renderScreen(chatID, t.newScreen("shop", t.I18nBot("tgbot.messages.walletOrderPaid",
@@ -367,6 +374,31 @@ func (t *Tgbot) shopWalletPay(chatID, userID int64, planID, callbackID string) {
 		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency")),
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders)),
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.wallet", cbShopWallet))))
+}
+
+// autoDeliverWalletOrder delivers a balance-paid order when the admin asked for
+// it, because the money is already in. It reports whether it handled the screen;
+// a delivery problem leaves the order in the admin queue instead of losing it.
+func (t *Tgbot) autoDeliverWalletOrder(order *model.ShopOrder) bool {
+	cfg, err := t.shopService.GetConfig()
+	if err != nil || !cfg.WalletAutoDeliver {
+		return false
+	}
+	approved, err := t.shopService.ApproveOrder(order.Id)
+	if err != nil {
+		logger.Warning("tgbot: automatic delivery of wallet order", order.Id, "failed:", err)
+		return false
+	}
+	NotifyShopLowStock(approved.PlanId)
+	t.deliverShopOrder(approved)
+	t.renderScreen(approved.TgUserID, t.newScreen("shop",
+		t.I18nBot("tgbot.messages.walletOrderDelivered",
+			"Order=="+strconv.Itoa(approved.Id),
+			"Price=="+formatShopPrice(approved.Price),
+			"Currency=="+t.I18nBot("tgbot.messages.shopCurrency")),
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders)),
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.wallet", cbShopWallet))))
+	return true
 }
 
 // notifyAdminsWalletOrder posts a paid order; there is no receipt to approve, so

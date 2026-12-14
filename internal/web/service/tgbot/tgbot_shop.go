@@ -421,6 +421,10 @@ func (t *Tgbot) shopBuy(chatID, userID int64, planID, callbackID string) {
 		t.screenShop(chatID)
 		return
 	}
+	if errors.Is(err, service.ErrShopPerBuyerLimit) {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopPerBuyerLimit"))
+		return
+	}
 	if err != nil {
 		if key, discountErr := t.shopDiscountFailure(err); discountErr {
 			shopDiscountCodeClear(userID)
@@ -804,6 +808,8 @@ func (t *Tgbot) shopRenewErrorKey(err error) string {
 		return t.I18nBot("tgbot.messages.shopOrderExists")
 	case errors.Is(err, service.ErrShopOutOfStock):
 		return t.I18nBot("tgbot.messages.shopSoldOut")
+	case errors.Is(err, service.ErrShopPerBuyerLimit):
+		return t.I18nBot("tgbot.messages.shopPerBuyerLimit")
 	default:
 		return t.I18nBot("tgbot.messages.shopOrderNotFound")
 	}
@@ -848,6 +854,10 @@ func (t *Tgbot) shopRenewFromWallet(chatID, userID int64, orderID int, callbackI
 	}
 	if err != nil {
 		t.sendCallbackAnswerTgBot(callbackID, t.shopRenewErrorKey(err))
+		return
+	}
+	if t.autoDeliverWalletOrder(order) {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.successfulOperation"))
 		return
 	}
 	t.notifyAdminsWalletOrder(order)
