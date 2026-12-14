@@ -72,6 +72,7 @@ const emptySettings: ShopSettings = {
   walletEnable: false,
   minTopup: 0,
   cashbackPercent: 0,
+  walletAutoDeliver: false,
   lowStockThreshold: 0,
   blockedBuyers: [],
   trialEnable: false,
@@ -87,6 +88,7 @@ const planDefaults = {
   days: 30,
   price: 100000,
   stock: 0,
+  perBuyer: 0,
   enabled: true,
 };
 
@@ -246,6 +248,7 @@ export default function ShopPage() {
             days: planTarget.days,
             price: planTarget.price,
             stock: planTarget.stock,
+            perBuyer: planTarget.perBuyer,
             enabled: !planTarget.disabled,
           }
         : planDefaults,
@@ -291,6 +294,7 @@ export default function ShopPage() {
         days: values.days,
         price: values.price,
         stock: values.stock,
+        perBuyer: values.perBuyer,
         disabled: !values.enabled,
       };
       const url = planTarget
@@ -331,6 +335,7 @@ export default function ShopPage() {
             days: plan.days,
             price: plan.price,
             stock: plan.stock,
+            perBuyer: plan.perBuyer,
             disabled: !enabled,
           },
           { silent: true, headers: { 'Content-Type': 'application/json' } },
@@ -495,6 +500,17 @@ export default function ShopPage() {
       {
         title: t('pages.shop.planStock'),
         dataIndex: 'stock',
+        width: 120,
+        render: (value: number) =>
+          value > 0 ? (
+            `${value}`
+          ) : (
+            <Typography.Text type="secondary">{t('pages.shop.discountUnlimited')}</Typography.Text>
+          ),
+      },
+      {
+        title: t('pages.shop.planPerBuyer'),
+        dataIndex: 'perBuyer',
         width: 120,
         render: (value: number) =>
           value > 0 ? (
@@ -838,6 +854,21 @@ export default function ShopPage() {
                                 id="shop-wallet-enable"
                                 checked={settings.walletEnable}
                                 onChange={(checked) => patchSettings({ walletEnable: checked })}
+                              />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} sm={8} md={6}>
+                            <Form.Item
+                              label={t('pages.shop.walletAutoDeliver')}
+                              htmlFor="shop-wallet-auto-deliver"
+                              help={t('pages.shop.walletAutoDeliverHint')}
+                            >
+                              <Switch
+                                id="shop-wallet-auto-deliver"
+                                checked={settings.walletAutoDeliver}
+                                onChange={(checked) =>
+                                  patchSettings({ walletAutoDeliver: checked })
+                                }
                               />
                             </Form.Item>
                           </Col>
@@ -1260,6 +1291,18 @@ export default function ShopPage() {
                     style={{ width: '100%' }}
                     addonAfter={t('pages.shop.currency')}
                   />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={6}>
+                <Form.Item
+                  name="perBuyer"
+                  label={t('pages.shop.planPerBuyer')}
+                  rules={[
+                    { type: 'number', min: 0, max: 1000, message: t('pages.shop.errPerBuyer') },
+                  ]}
+                  extra={t('pages.shop.planPerBuyerHint')}
+                >
+                  <InputNumber min={0} max={1000} precision={0} style={{ width: '100%' }} />
                 </Form.Item>
               </Col>
               <Col xs={24} sm={6}>

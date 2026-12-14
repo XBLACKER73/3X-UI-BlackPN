@@ -10,6 +10,8 @@ export const ShopPlanSchema = z.object({
   disabled: z.boolean(),
   // Stock caps how many copies may be sold; 0 is unlimited.
   stock: z.number().int().nonnegative(),
+  // PerBuyer caps how many copies one buyer may hold; 0 is unlimited.
+  perBuyer: z.number().int().nonnegative(),
 });
 
 export type ShopPlan = z.infer<typeof ShopPlanSchema>;
@@ -23,6 +25,7 @@ export const ShopSettingsSchema = z.object({
   walletEnable: z.boolean(),
   minTopup: z.number(),
   cashbackPercent: z.number(),
+  walletAutoDeliver: z.boolean(),
   lowStockThreshold: z.number().int().nonnegative(),
   blockedBuyers: z.array(z.number().int()),
   trialEnable: z.boolean(),
@@ -109,6 +112,7 @@ export function parseShopSettings(raw: unknown): ShopSettings {
     walletEnable: Boolean(value.walletEnable),
     minTopup: Number(value.minTopup ?? 0),
     cashbackPercent: Number(value.cashbackPercent ?? 0),
+    walletAutoDeliver: Boolean(value.walletAutoDeliver),
     lowStockThreshold: Number(value.lowStockThreshold ?? 0),
     blockedBuyers: (blocked as unknown[]).map((id) => Number(id)).filter((id) => id > 0),
     trialEnable: Boolean(value.trialEnable),
@@ -154,6 +158,7 @@ export function parseShopPlans(raw: unknown): ShopPlan[] {
         price: Number(value.price ?? 0),
         disabled: Boolean(value.disabled),
         stock: Number(value.stock ?? 0),
+        perBuyer: Number(value.perBuyer ?? 0),
       }),
     ];
   });

@@ -19478,6 +19478,7 @@
                     "inboundIds": [
                       1
                     ],
+                    "walletAutoDeliver": false,
                     "trialEnable": true,
                     "trialTrafficGb": 2,
                     "trialDays": 3,
@@ -19510,6 +19511,7 @@
                 "inboundIds": [
                   1
                 ],
+                "walletAutoDeliver": false,
                 "trialEnable": true,
                 "trialTrafficGb": 2,
                 "trialDays": 3,
@@ -19579,7 +19581,9 @@
                       "category": "Monthly",
                       "trafficGb": 30,
                       "days": 30,
-                      "price": 120000
+                      "price": 120000,
+                      "stock": 0,
+                      "perBuyer": 0
                     }
                   ]
                 }
@@ -19606,6 +19610,8 @@
                 "trafficGb": 30,
                 "days": 30,
                 "price": 120000,
+                "stock": 0,
+                "perBuyer": 0,
                 "disabled": false
               }
             }
@@ -19636,7 +19642,9 @@
                     "category": "Monthly",
                     "trafficGb": 30,
                     "days": 30,
-                    "price": 120000
+                    "price": 120000,
+                    "stock": 0,
+                    "perBuyer": 0
                   }
                 }
               }
@@ -19675,6 +19683,8 @@
                 "trafficGb": 60,
                 "days": 30,
                 "price": 200000,
+                "stock": 0,
+                "perBuyer": 0,
                 "disabled": false
               }
             }

@@ -2880,13 +2880,13 @@ export const sections: readonly Section[] = [
         path: '/panel/api/shop/config',
         summary: 'Read the shop settings (open state, card, sale inbounds, wallet, trial).',
         response:
-          '{\n  "success": true,\n  "obj": {\n    "enable": true,\n    "cardNumber": "6037-0000-0000-0000",\n    "cardHolder": "Ali",\n    "inboundIds": [1],\n    "trialEnable": true,\n    "trialTrafficGb": 2,\n    "trialDays": 3,\n    "renewEnable": true,\n    "renewMode": "add"\n  }\n}',
+          '{\n  "success": true,\n  "obj": {\n    "enable": true,\n    "cardNumber": "6037-0000-0000-0000",\n    "cardHolder": "Ali",\n    "inboundIds": [1],\n    "walletAutoDeliver": false,\n    "trialEnable": true,\n    "trialTrafficGb": 2,\n    "trialDays": 3,\n    "renewEnable": true,\n    "renewMode": "add"\n  }\n}',
       },
       {
         method: 'POST',
         path: '/panel/api/shop/config',
         summary: 'Save the shop settings without touching the plans.',
-        body: '{\n  "enable": true,\n  "cardNumber": "6037-0000-0000-0000",\n  "cardHolder": "Ali",\n  "inboundIds": [1],\n  "trialEnable": true,\n  "trialTrafficGb": 2,\n  "trialDays": 3,\n  "renewEnable": true,\n  "renewMode": "add"\n}',
+        body: '{\n  "enable": true,\n  "cardNumber": "6037-0000-0000-0000",\n  "cardHolder": "Ali",\n  "inboundIds": [1],\n  "walletAutoDeliver": false,\n  "trialEnable": true,\n  "trialTrafficGb": 2,\n  "trialDays": 3,\n  "renewEnable": true,\n  "renewMode": "add"\n}',
         response: '{\n  "success": true,\n  "msg": "Save shop settings",\n  "obj": {}\n}',
       },
       {
@@ -2894,22 +2894,22 @@ export const sections: readonly Section[] = [
         path: '/panel/api/shop/plans',
         summary: 'List every plan, paused ones included.',
         response:
-          '{\n  "success": true,\n  "obj": [\n    { "id": "monthly-30gb-30d", "category": "Monthly", "trafficGb": 30, "days": 30, "price": 120000 }\n  ]\n}',
+          '{\n  "success": true,\n  "obj": [\n    { "id": "monthly-30gb-30d", "category": "Monthly", "trafficGb": 30, "days": 30, "price": 120000, "stock": 0, "perBuyer": 0 }\n  ]\n}',
       },
       {
         method: 'POST',
         path: '/panel/api/shop/plans',
         summary: 'Add one plan. The server mints a stable id from the category, traffic and days.',
-        body: '{\n  "category": "Monthly",\n  "trafficGb": 30,\n  "days": 30,\n  "price": 120000,\n  "disabled": false\n}',
+        body: '{\n  "category": "Monthly",\n  "trafficGb": 30,\n  "days": 30,\n  "price": 120000,\n  "stock": 0,\n  "perBuyer": 0,\n  "disabled": false\n}',
         response:
-          '{\n  "success": true,\n  "msg": "Add plan",\n  "obj": { "id": "monthly-30gb-30d", "category": "Monthly", "trafficGb": 30, "days": 30, "price": 120000 }\n}',
+          '{\n  "success": true,\n  "msg": "Add plan",\n  "obj": { "id": "monthly-30gb-30d", "category": "Monthly", "trafficGb": 30, "days": 30, "price": 120000, "stock": 0, "perBuyer": 0 }\n}',
       },
       {
         method: 'POST',
         path: '/panel/api/shop/plans/:id/update',
         summary: 'Replace one plan; the id stays the same so delivered buttons keep working.',
         params: [{ name: 'id', in: 'path', type: 'string', desc: 'Plan ID.' }],
-        body: '{\n  "category": "Monthly",\n  "trafficGb": 60,\n  "days": 30,\n  "price": 200000,\n  "disabled": false\n}',
+        body: '{\n  "category": "Monthly",\n  "trafficGb": 60,\n  "days": 30,\n  "price": 200000,\n  "stock": 0,\n  "perBuyer": 0,\n  "disabled": false\n}',
       },
       {
         method: 'POST',
