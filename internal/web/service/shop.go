@@ -40,6 +40,10 @@ type ShopPlan struct {
 	// PerBuyer caps how many copies one buyer may buy; 0 means no cap. It is
 	// counted from their orders, so cancelling one frees the slot again.
 	PerBuyer int `json:"perBuyer,omitempty"`
+	// SellFrom and SellUntil schedule the plan on the shelf. A zero boundary is an
+	// open side, so the owner sets only the one they need; both zero sells always.
+	SellFrom  int64 `json:"sellFrom,omitempty"`
+	SellUntil int64 `json:"sellUntil,omitempty"`
 }
 
 // Limited reports whether the plan has a stock cap at all.
@@ -60,6 +64,45 @@ func (p ShopPlan) Remaining(sold, open int) int {
 
 // Active reports whether buyers may order this plan.
 func (p ShopPlan) Active() bool { return !p.Disabled }
+
+// OnSale reports whether the plan is both enabled and inside its sell window at
+// the given moment. A zero boundary is open, so a plan with no window is always
+// on sale.
+func (p ShopPlan) OnSale(now int64) bool {
+	if p.Disabled {
+		return false
+	}
+	if p.SellFrom > 0 && now < p.SellFrom {
+		return false
+	}
+	if p.SellUntil > 0 && now >= p.SellUntil {
+		return false
+	}
+	return true
+}
+
+// StartsLater reports whether the plan is only waiting for its window to open,
+// so the bot can say so instead of pretending the plan does not exist.
+func (p ShopPlan) StartsLater(now int64) bool {
+	return !p.Disabled && p.SellFrom > 0 && now < p.SellFrom
+}
+
+// Ended reports whether the plan's window has closed, so the owner's list can
+// say why an enabled package stopped selling.
+func (p ShopPlan) Ended(now int64) bool {
+	return !p.Disabled && p.SellUntil > 0 && now >= p.SellUntil
+}
+
+// ActivePlans keeps the plans on sale at this moment, in their stored order.
+func ActivePlans(plans []ShopPlan, now int64) []ShopPlan {
+	out := make([]ShopPlan, 0, len(plans))
+	for _, plan := range plans {
+		if plan.OnSale(now) {
+			out = append(out, plan)
+		}
+	}
+	return out
+}
 
 // Title is the short human label used on order snapshots and bot buttons.
 func (p ShopPlan) Title() string { return fmt.Sprintf("%dGB/%dd", p.TrafficGB, p.Days) }
@@ -254,6 +297,12 @@ var (
 	ErrShopPlanStock   = errors.New("stock must be 0 for unlimited, or a whole number of copies up to 100000")
 	// ErrShopPlanPerBuyer bounds how many copies one buyer may hold.
 	ErrShopPlanPerBuyer = errors.New("the per-buyer limit must be 0 for unlimited, or a whole number up to 1000")
+	// ErrShopPlanWindow refuses a sell window that ends before it starts, or a
+	// boundary that is not a real timestamp.
+	ErrShopPlanWindow = errors.New("the sell window must end after it starts, or stay open")
+	// ErrShopPlanOffSale refuses an order for a plan outside its sell window, so a
+	// keyboard sent before the window closed cannot still buy.
+	ErrShopPlanOffSale = errors.New("this plan is not on sale right now")
 	// ErrShopPerBuyerLimit refuses an order past the plan's per-buyer cap.
 	ErrShopPerBuyerLimit = errors.New("this buyer already reached the limit for this plan")
 	// ErrShopTrialOff refuses a trial the admin has not configured yet.
@@ -876,6 +925,11 @@ func (s *ShopService) createOrder(tgUserID int64, plan ShopPlan, inboundIds []in
 	}
 	if err := s.checkStock(plan); err != nil {
 		return nil, err
+	}
+	// The window is checked at the moment of the order, not when the keyboard
+	// was drawn, so a checkout that sat past the deadline cannot still buy.
+	if !plan.OnSale(time.Now().UnixMilli()) {
+		return nil, ErrShopPlanOffSale
 	}
 	if err := s.checkBuyerLimit(tgUserID, plan); err != nil {
 		return nil, err
@@ -1697,6 +1751,14 @@ func normalizeShopPlan(plan ShopPlan) (ShopPlan, error) {
 	// PerBuyer caps how many copies one buyer may hold; 0 is unlimited.
 	if plan.PerBuyer < 0 || plan.PerBuyer > shopMaxPerBuyer {
 		return ShopPlan{}, ErrShopPlanPerBuyer
+	}
+	// A sell window is either side of "now" or open; both boundaries are optional
+	// but a closed window that ends before it starts sells nothing forever.
+	if plan.SellFrom < 0 || plan.SellUntil < 0 {
+		return ShopPlan{}, ErrShopPlanWindow
+	}
+	if plan.SellFrom > 0 && plan.SellUntil > 0 && plan.SellUntil <= plan.SellFrom {
+		return ShopPlan{}, ErrShopPlanWindow
 	}
 	return plan, nil
 }

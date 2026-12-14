@@ -136,6 +136,11 @@ func (s *ShopService) RenewalPlan(order *model.ShopOrder) (ShopPlan, error) {
 	if !ok || !plan.Active() {
 		return ShopPlan{}, ErrShopPlanNotFound
 	}
+	// A plan scheduled off the shelf is not sold again, renewal included, so the
+	// window means what the owner set it to.
+	if !plan.OnSale(time.Now().UnixMilli()) {
+		return ShopPlan{}, ErrShopPlanOffSale
+	}
 	return plan, nil
 }
 
