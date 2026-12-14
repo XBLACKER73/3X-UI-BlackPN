@@ -69,6 +69,9 @@ type ShopConfig struct {
 	TopupBonusPercent int   `json:"topupBonusPercent" gorm:"column:topup_bonus_percent;default:0"`
 	TopupBonusMin     int64 `json:"topupBonusMin" gorm:"column:topup_bonus_min;default:0"`
 	TopupBonusMax     int64 `json:"topupBonusMax" gorm:"column:topup_bonus_max;default:0"`
+	// UnpaidHours cancels an order that waited this long for its receipt, so an
+	// abandoned checkout cannot block the next purchase; 0 never expires.
+	UnpaidHours int `json:"unpaidHours" gorm:"column:unpaid_hours;default:0"`
 }
 
 func (ShopConfig) TableName() string { return "shop_configs" }
@@ -80,6 +83,9 @@ const (
 	ShopOrderPending         = "pending"
 	ShopOrderApproved        = "approved"
 	ShopOrderRejected        = "rejected"
+	// ShopOrderCanceled is an unpaid order the buyer dropped or the shop expired,
+	// which is not a rejection: nobody decided against the buyer.
+	ShopOrderCanceled = "canceled"
 )
 
 // ShopOrder is one customer's purchase; an admin claims it before delivery.

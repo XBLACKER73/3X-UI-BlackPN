@@ -116,6 +116,9 @@ type ShopSettings struct {
 	TopupBonusPercent int   `json:"topupBonusPercent"`
 	TopupBonusMin     int64 `json:"topupBonusMin"`
 	TopupBonusMax     int64 `json:"topupBonusMax"`
+	// UnpaidHours cancels an order whose receipt never arrived, so a forgotten
+	// checkout cannot block the buyer's next purchase forever; 0 never expires.
+	UnpaidHours int `json:"unpaidHours"`
 }
 
 // ShopConfig is the settings with the plans decoded. The bot edits this exact
@@ -238,6 +241,8 @@ var (
 	ErrShopTopupBonusPercent = errors.New("the top-up bonus percent must be a whole number from 0 to 100")
 	// ErrShopTopupBonusAmount bounds the deposit threshold and the bonus cap.
 	ErrShopTopupBonusAmount = errors.New("the top-up bonus minimum and cap must be 0 or a whole number up to 1000000000")
+	// ErrShopUnpaidHours bounds how long an unpaid order may stay open.
+	ErrShopUnpaidHours = errors.New("the unpaid order timeout must be 0 or a whole number of hours up to 720")
 )
 
 // shopOrderMu makes the pending check and the insert one step: two taps that
@@ -312,6 +317,7 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	cfg.TopupBonusPercent = row.TopupBonusPercent
 	cfg.TopupBonusMin = row.TopupBonusMin
 	cfg.TopupBonusMax = row.TopupBonusMax
+	cfg.UnpaidHours = row.UnpaidHours
 	return cfg, nil
 }
 
@@ -426,6 +432,9 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 	if settings.TopupBonusMax < 0 || settings.TopupBonusMax > shopMaxReward {
 		return ErrShopTopupBonusAmount
 	}
+	if settings.UnpaidHours < 0 || settings.UnpaidHours > 720 {
+		return ErrShopUnpaidHours
+	}
 	inboundIdsJSON, err := json.Marshal(settings.InboundIds)
 	if err != nil {
 		return err
@@ -473,6 +482,7 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 			"topup_bonus_percent":      settings.TopupBonusPercent,
 			"topup_bonus_min":          settings.TopupBonusMin,
 			"topup_bonus_max":          settings.TopupBonusMax,
+			"unpaid_hours":             settings.UnpaidHours,
 		}).Error
 }
 
@@ -737,8 +747,8 @@ func (s *ShopService) checkBuyerLimit(tgUserID int64, plan ShopPlan) error {
 	}
 	var count int64
 	err := db.Model(&model.ShopOrder{}).
-		Where("tg_user_id = ? AND plan_id = ? AND status <> ?",
-			tgUserID, plan.Id, model.ShopOrderRejected).
+		Where("tg_user_id = ? AND plan_id = ? AND status NOT IN ?",
+			tgUserID, plan.Id, []string{model.ShopOrderRejected, model.ShopOrderCanceled}).
 		Count(&count).Error
 	if err != nil {
 		return err
@@ -810,7 +820,7 @@ func (s *ShopService) CancelAwaitingOrder(id int) (bool, error) {
 		res := tx.Model(&model.ShopOrder{}).
 			Where("id = ? AND status = ?", id, model.ShopOrderAwaitingReceipt).
 			Updates(map[string]any{
-				"status":     model.ShopOrderRejected,
+				"status":     model.ShopOrderCanceled,
 				"updated_at": time.Now().UnixMilli(),
 			})
 		if res.Error != nil {
@@ -823,6 +833,57 @@ func (s *ShopService) CancelAwaitingOrder(id int) (bool, error) {
 		return releaseDiscountTx(tx, order.DiscountCode)
 	})
 	return canceled, err
+}
+
+// CancelOrderForBuyer drops one of the buyer's own unpaid orders, so a changed
+// mind does not need an admin. Any other order is refused as not found rather
+// than as forbidden, so a stale button cannot probe someone else's rows.
+func (s *ShopService) CancelOrderForBuyer(tgUserID int64, id int) (bool, error) {
+	order, err := s.GetOrder(id)
+	if err != nil {
+		return false, err
+	}
+	if order.TgUserID != tgUserID {
+		return false, ErrShopOrderNotFound
+	}
+	if order.Status != model.ShopOrderAwaitingReceipt {
+		return false, nil
+	}
+	return s.CancelAwaitingOrder(id)
+}
+
+// ExpireUnpaidOrders cancels the checkouts that waited past the configured
+// timeout for a receipt. They return so the caller can tell each buyer, and a
+// disabled timeout cancels nothing.
+func (s *ShopService) ExpireUnpaidOrders(now time.Time) ([]model.ShopOrder, error) {
+	cfg, err := s.GetConfig()
+	if err != nil {
+		return nil, err
+	}
+	if cfg.UnpaidHours <= 0 {
+		return nil, nil
+	}
+	db := database.GetDB()
+	if db == nil {
+		return nil, errors.New("database is not ready")
+	}
+	cutoff := now.Add(-time.Duration(cfg.UnpaidHours) * time.Hour).UnixMilli()
+	stale := make([]model.ShopOrder, 0)
+	if err := db.Where("status = ? AND created_at < ?", model.ShopOrderAwaitingReceipt, cutoff).
+		Order("id ASC").Find(&stale).Error; err != nil {
+		return nil, err
+	}
+	canceled := make([]model.ShopOrder, 0, len(stale))
+	for _, order := range stale {
+		ok, err := s.CancelAwaitingOrder(order.Id)
+		if err != nil {
+			return canceled, err
+		}
+		if ok {
+			canceled = append(canceled, order)
+		}
+	}
+	return canceled, nil
 }
 
 // GetOrder reads one order; a missing row is an error, not an empty order.
@@ -1035,8 +1096,8 @@ func (s *ShopService) CreateTrialOrder(tgUserID int64) (*model.ShopOrder, error)
 	// delivery leaves a rejected row, and the buyer may try again.
 	var used int64
 	if err := db.Model(&model.ShopOrder{}).
-		Where("tg_user_id = ? AND plan_id = ? AND status <> ?",
-			tgUserID, ShopTrialPlanID, model.ShopOrderRejected).
+		Where("tg_user_id = ? AND plan_id = ? AND status NOT IN ?",
+			tgUserID, ShopTrialPlanID, []string{model.ShopOrderRejected, model.ShopOrderCanceled}).
 		Count(&used).Error; err != nil {
 		return nil, err
 	}
