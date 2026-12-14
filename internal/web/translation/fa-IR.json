@@ -291,7 +291,15 @@
       "referralNewUserCredit": "پاداش خریدار دعوت‌شده",
       "referralNewUserCreditHint": "اعتبار خوش‌آمدگویی برای خریدار دعوت‌شده همراه با اولین سفارش تحویل‌شده؛ ۰ آن را خاموش می‌کند.",
       "errReferralWallet": "پیش از ارائهٔ پاداش معرفی، کیف پول را روشن کنید.",
-      "errReferralReward": "پاداش معرفی به یک درصد یا مبلغ ثابت نیاز دارد."
+      "errReferralReward": "پاداش معرفی به یک درصد یا مبلغ ثابت نیاز دارد.",
+      "reminders": "یادآوری کانفیگ",
+      "reminderEnable": "هشدار خودکار به خریدار",
+      "reminderEnableHint": "پیش از تمام شدن ترافیک یا زمان کانفیگ، به خریدار اطلاع بده و راهی یک‌کلیکی به سفارش‌هایش نشان بده.",
+      "reminderTrafficPercent": "هشدار در مصرف",
+      "reminderTrafficPercentHint": "وقتی این درصد از ترافیک مصرف شد هشدار بده؛ ۰ این هشدار را خاموش می‌کند.",
+      "reminderExpiryDays": "هشدار پیش از انقضا",
+      "reminderExpiryDaysHint": "چند روز پیش از انقضا به خریدار هشدار داده شود؛ ۰ این هشدار را خاموش می‌کند.",
+      "errReminder": "یادآوری به یک درصد مصرف یا بازهٔ انقضا نیاز دارد."
     },
     "login": {
       "hello": "سلام",
@@ -3194,7 +3202,9 @@
       "shopReferralRewardFixed": "{{ .Amount }} {{ .Currency }} برای اولین سفارششان",
       "shopReferralBonus": "\n\nخریدار دعوت‌شده هم {{ .Amount }} {{ .Currency }} اعتبار اولیه در کیف پول می‌گیرد.",
       "shopReferralPaid": "🎉 دعوت شما نتیجه داد: {{ .Reward }} {{ .Currency }} به کیف پولتان اضافه شد.",
-      "shopReferralWelcome": "🎁 پاداش خوش‌آمدگویی: {{ .Amount }} {{ .Currency }} به کیف پولتان اضافه شد."
+      "shopReferralWelcome": "🎁 پاداش خوش‌آمدگویی: {{ .Amount }} {{ .Currency }} به کیف پولتان اضافه شد.",
+      "shopReminderTraffic": "⚠️ <b>{{ .Email }}</b> فقط {{ .Remaining }} باقی دارد ({{ .Percent }}٪ مصرف شده). پیش از تمام شدنش تمدید کنید.",
+      "shopReminderExpiry": "⏳ <b>{{ .Email }}</b> در {{ .Date }} منقضی می‌شود. برای ادامه، تمدیدش کنید."
     },
     "buttons": {
       "shopSetPlans": "📦 پلن‌ها و قیمت‌ها",

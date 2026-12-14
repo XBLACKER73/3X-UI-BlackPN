@@ -291,7 +291,15 @@
       "referralNewUserCredit": "Invited buyer bonus",
       "referralNewUserCreditHint": "A welcome balance for the invited buyer with their first delivered order; 0 turns it off.",
       "errReferralWallet": "Turn on the wallet before offering referral rewards.",
-      "errReferralReward": "A referral reward needs a percent or a fixed amount."
+      "errReferralReward": "A referral reward needs a percent or a fixed amount.",
+      "reminders": "Config reminders",
+      "reminderEnable": "Warn buyers automatically",
+      "reminderEnableHint": "Send a buyer a notice before the traffic or the time of their config runs out, with a one-tap way to their orders.",
+      "reminderTrafficPercent": "Warn when used",
+      "reminderTrafficPercentHint": "Warn when this share of the traffic is used; 0 turns the traffic warning off.",
+      "reminderExpiryDays": "Warn before expiry",
+      "reminderExpiryDaysHint": "Days before the expiry to warn the buyer; 0 turns the expiry warning off.",
+      "errReminder": "A reminder needs a traffic percent or an expiry window."
     },
     "login": {
       "hello": "Olá",
@@ -3194,7 +3202,9 @@
       "shopReferralRewardFixed": "{{ .Amount }} {{ .Currency }} for their first order",
       "shopReferralBonus": "\n\nThe invited buyer also starts with {{ .Amount }} {{ .Currency }} in their wallet.",
       "shopReferralPaid": "🎉 Your invite paid off: {{ .Reward }} {{ .Currency }} was added to your wallet.",
-      "shopReferralWelcome": "🎁 Welcome bonus: {{ .Amount }} {{ .Currency }} was added to your wallet."
+      "shopReferralWelcome": "🎁 Welcome bonus: {{ .Amount }} {{ .Currency }} was added to your wallet.",
+      "shopReminderTraffic": "⚠️ <b>{{ .Email }}</b> has {{ .Remaining }} left ({{ .Percent }}% used). Renew it before it runs out.",
+      "shopReminderExpiry": "⏳ <b>{{ .Email }}</b> expires on {{ .Date }}. Renew it to keep it running."
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",
