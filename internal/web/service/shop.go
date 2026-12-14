@@ -44,6 +44,10 @@ type ShopPlan struct {
 	// open side, so the owner sets only the one they need; both zero sells always.
 	SellFrom  int64 `json:"sellFrom,omitempty"`
 	SellUntil int64 `json:"sellUntil,omitempty"`
+	// Note is a short selling line the buyer reads under the plan in the list and
+	// on the payment screen, for what the numbers do not say: speed, devices,
+	// support.
+	Note string `json:"note,omitempty"`
 }
 
 // Limited reports whether the plan has a stock cap at all.
@@ -284,6 +288,9 @@ const (
 	// shopMaxFeedbackDelayHours caps the wait before asking for feedback at 30
 	// days: a query about a month-old purchase is noise, not a review.
 	shopMaxFeedbackDelayHours = 720
+	// shopMaxPlanNoteLen keeps a plan's selling line to one sentence under the
+	// price, where the buyer actually reads it.
+	shopMaxPlanNoteLen = 120
 )
 
 var (
@@ -310,6 +317,9 @@ var (
 	// ErrShopPlanWindow refuses a sell window that ends before it starts, or a
 	// boundary that is not a real timestamp.
 	ErrShopPlanWindow = errors.New("the sell window must end after it starts, or stay open")
+	// ErrShopPlanNote refuses a selling line longer than the one the buyer reads
+	// under the plan.
+	ErrShopPlanNote = errors.New("the plan note must be at most 120 characters")
 	// ErrShopPlanOffSale refuses an order for a plan outside its sell window, so a
 	// keyboard sent before the window closed cannot still buy.
 	ErrShopPlanOffSale = errors.New("this plan is not on sale right now")
@@ -1817,6 +1827,12 @@ func normalizeShopPlan(plan ShopPlan) (ShopPlan, error) {
 	}
 	if plan.SellFrom > 0 && plan.SellUntil > 0 && plan.SellUntil <= plan.SellFrom {
 		return ShopPlan{}, ErrShopPlanWindow
+	}
+	// The note is a selling line, not a description page: one trimmed sentence
+	// under the price.
+	plan.Note = strings.TrimSpace(plan.Note)
+	if len([]rune(plan.Note)) > shopMaxPlanNoteLen {
+		return ShopPlan{}, ErrShopPlanNote
 	}
 	return plan, nil
 }
