@@ -27,6 +27,12 @@ type ShopConfig struct {
 	LowStockThreshold int `json:"lowStockThreshold" gorm:"column:low_stock_threshold;default:0"`
 	// BlockedBuyers holds the Telegram ids the shop refuses, as a JSON array.
 	BlockedBuyers string `json:"blockedBuyers" gorm:"column:blocked_buyers;type:text"`
+	// RenewEnable offers the renewal button on a delivered order, so a buyer can
+	// buy the same plan again without the admin creating a second client.
+	RenewEnable bool `json:"renewEnable" gorm:"column:renew_enable;default:true"`
+	// RenewMode says what a renewal does with the traffic: add keeps what is
+	// left and adds the plan on top, reset starts the plan's amount again.
+	RenewMode string `json:"renewMode" gorm:"column:renew_mode;default:add"`
 	// TrialEnable offers one free package to a buyer who never bought anything.
 	// TrialTrafficGB and TrialDays size it; the trial is offered only when both
 	// are set, so enabling the switch before filling them changes nothing.
@@ -61,6 +67,9 @@ type ShopOrder struct {
 	Status     string `json:"status" gorm:"index;default:pending"`
 	// Email is the delivered client's email, empty until an admin approves.
 	Email string `json:"email"`
+	// RenewOf is the delivered client a renewal extends, empty for a first sale.
+	// Delivery updates that client instead of creating a second one.
+	RenewOf string `json:"renewOf" gorm:"column:renew_of;index"`
 	// ReceiptFileID is the Telegram file id of the buyer's payment photo; it is
 	// set when the order leaves awaiting_receipt for pending.
 	ReceiptFileID string `json:"receiptFileId" gorm:"column:receipt_file_id"`

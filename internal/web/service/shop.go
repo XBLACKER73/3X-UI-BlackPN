@@ -82,6 +82,11 @@ type ShopSettings struct {
 	TrialEnable    bool  `json:"trialEnable"`
 	TrialTrafficGB int64 `json:"trialTrafficGb"`
 	TrialDays      int   `json:"trialDays"`
+	// RenewEnable puts a renewal button on a delivered order. RenewMode picks how
+	// the plan's traffic joins the client: ShopRenewAdd keeps the remainder,
+	// ShopRenewReset starts the plan's amount again.
+	RenewEnable bool   `json:"renewEnable"`
+	RenewMode   string `json:"renewMode"`
 }
 
 // ShopConfig is the settings with the plans decoded. The bot edits this exact
@@ -108,6 +113,13 @@ const shopConfigRowID = 1
 // ShopTrialPlanID is the plan id a free trial order carries; no real plan can
 // have it, so a trial is never confused with a purchase.
 const ShopTrialPlanID = "trial"
+
+// Renewal modes. Add carries the unused traffic into the new period, which is
+// what a buyer expects from a renewal; reset starts the plan's amount over.
+const (
+	ShopRenewAdd   = "add"
+	ShopRenewReset = "reset"
+)
 
 // Plan limits match the panel form and reject a value the bot would otherwise
 // sell as a nonsense package.
@@ -143,6 +155,12 @@ var (
 	ErrShopTrialUsed = errors.New("this buyer already took the free trial")
 	// ErrShopClosed refuses a trial while the whole shop is switched off.
 	ErrShopClosed = errors.New("the shop is closed")
+	// ErrShopRenewOff refuses a renewal the admin switched off.
+	ErrShopRenewOff = errors.New("renewal is switched off")
+	// ErrShopRenewMode rejects a renewal mode the shop does not know.
+	ErrShopRenewMode = errors.New("renew mode must be add or reset")
+	// ErrShopOrderNotFound names an order id that is gone.
+	ErrShopOrderNotFound = errors.New("shop order not found")
 )
 
 // shopOrderMu makes the pending check and the insert one step: two taps that
@@ -194,6 +212,11 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	cfg.TrialEnable = row.TrialEnable
 	cfg.TrialTrafficGB = row.TrialTrafficGB
 	cfg.TrialDays = row.TrialDays
+	cfg.RenewEnable = row.RenewEnable
+	cfg.RenewMode = row.RenewMode
+	if cfg.RenewMode == "" {
+		cfg.RenewMode = ShopRenewAdd
+	}
 	return cfg, nil
 }
 
@@ -233,6 +256,15 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 	if settings.TrialEnable && (settings.TrialTrafficGB < 1 || settings.TrialDays < 1) {
 		return ErrShopTrialOff
 	}
+	// An empty mode is what a legacy row (or a form that never sent the field)
+	// carries; it means the default, not an error.
+	settings.RenewMode = strings.TrimSpace(settings.RenewMode)
+	if settings.RenewMode == "" {
+		settings.RenewMode = ShopRenewAdd
+	}
+	if settings.RenewMode != ShopRenewAdd && settings.RenewMode != ShopRenewReset {
+		return ErrShopRenewMode
+	}
 	inboundIdsJSON, err := json.Marshal(settings.InboundIds)
 	if err != nil {
 		return err
@@ -263,6 +295,8 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 			"trial_enable":        settings.TrialEnable,
 			"trial_traffic_gb":    settings.TrialTrafficGB,
 			"trial_days":          settings.TrialDays,
+			"renew_enable":        settings.RenewEnable,
+			"renew_mode":          settings.RenewMode,
 		}).Error
 }
 
@@ -428,6 +462,12 @@ func (s *ShopService) CreateOrder(tgUserID int64, plan ShopPlan, inboundIds []in
 // typed one. The order starts in awaiting_receipt: it only reaches an admin once
 // the buyer sends a payment photo, which keeps unpaid orders out of the queue.
 func (s *ShopService) CreateOrderWithDiscount(tgUserID int64, plan ShopPlan, inboundIds []int, code string) (*model.ShopOrder, error) {
+	return s.createOrder(tgUserID, plan, inboundIds, code, "")
+}
+
+// createOrder places an order; a non-empty renewOf marks it as a renewal of that
+// delivered client, which delivery extends instead of creating a second client.
+func (s *ShopService) createOrder(tgUserID int64, plan ShopPlan, inboundIds []int, code, renewOf string) (*model.ShopOrder, error) {
 	db := database.GetDB()
 	if db == nil {
 		return nil, errors.New("database is not ready")
@@ -476,6 +516,7 @@ func (s *ShopService) CreateOrderWithDiscount(tgUserID int64, plan ShopPlan, inb
 		InboundId:      firstInbound,
 		InboundIds:     string(inboundIdsJSON),
 		Status:         model.ShopOrderAwaitingReceipt,
+		RenewOf:        renewOf,
 	}
 	if err := db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(order).Error; err != nil {
@@ -663,7 +704,10 @@ func (s *ShopService) ApproveOrder(id int) (*model.ShopOrder, error) {
 	if err != nil {
 		return nil, err
 	}
-	email := s.newOrderEmail(order.TgUserID)
+	email := order.RenewOf
+	if email == "" {
+		email = s.newOrderEmail(order.TgUserID)
+	}
 	claimed, err := s.ClaimOrder(id, email)
 	if err != nil {
 		return nil, err
@@ -671,7 +715,7 @@ func (s *ShopService) ApproveOrder(id int) (*model.ShopOrder, error) {
 	if !claimed {
 		return nil, ErrShopOrderNotPending
 	}
-	needRestart, err := s.createShopClient(order, validIDs, email)
+	needRestart, err := s.deliverShopClient(order, validIDs, email)
 	if needRestart {
 		xrayService := XrayService{}
 		xrayService.SetToNeedRestart()

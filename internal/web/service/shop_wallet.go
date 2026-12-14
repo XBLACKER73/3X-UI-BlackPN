@@ -353,6 +353,12 @@ func (s *ShopService) PayOrderFromWallet(tgUserID int64, plan ShopPlan, inboundI
 // when the buyer typed one. The debit, the ledger line, the order and the coupon
 // use share one transaction, so a failure leaves no half-paid order.
 func (s *ShopService) PayOrderFromWalletWithDiscount(tgUserID int64, plan ShopPlan, inboundIds []int, code string) (*model.ShopOrder, error) {
+	return s.payOrderFromWallet(tgUserID, plan, inboundIds, code, "")
+}
+
+// payOrderFromWallet is the shared body; a non-empty renewOf marks the order as a
+// renewal of that delivered client.
+func (s *ShopService) payOrderFromWallet(tgUserID int64, plan ShopPlan, inboundIds []int, code, renewOf string) (*model.ShopOrder, error) {
 	db := database.GetDB()
 	if db == nil {
 		return nil, errors.New("database is not ready")
@@ -419,6 +425,7 @@ func (s *ShopService) PayOrderFromWalletWithDiscount(tgUserID int64, plan ShopPl
 			InboundIds:     string(inboundIdsJSON),
 			Status:         model.ShopOrderPending,
 			PaidFromWallet: true,
+			RenewOf:        renewOf,
 		}
 		if err := tx.Create(created).Error; err != nil {
 			return err
