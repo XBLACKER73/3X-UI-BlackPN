@@ -19646,7 +19646,9 @@
                       "days": 30,
                       "price": 120000,
                       "stock": 0,
-                      "perBuyer": 0
+                      "perBuyer": 0,
+                      "sellFrom": 0,
+                      "sellUntil": 0
                     }
                   ]
                 }
@@ -19675,6 +19677,8 @@
                 "price": 120000,
                 "stock": 0,
                 "perBuyer": 0,
+                "sellFrom": 0,
+                "sellUntil": 0,
                 "disabled": false
               }
             }
@@ -19707,7 +19711,9 @@
                     "days": 30,
                     "price": 120000,
                     "stock": 0,
-                    "perBuyer": 0
+                    "perBuyer": 0,
+                    "sellFrom": 0,
+                    "sellUntil": 0
                   }
                 }
               }
@@ -19748,6 +19754,8 @@
                 "price": 200000,
                 "stock": 0,
                 "perBuyer": 0,
+                "sellFrom": 0,
+                "sellUntil": 0,
                 "disabled": false
               }
             }

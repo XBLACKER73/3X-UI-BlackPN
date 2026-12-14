@@ -12,6 +12,9 @@ export const ShopPlanSchema = z.object({
   stock: z.number().int().nonnegative(),
   // PerBuyer caps how many copies one buyer may hold; 0 is unlimited.
   perBuyer: z.number().int().nonnegative(),
+  // The sell window: 0 is an open side, so a plan with both zero sells always.
+  sellFrom: z.number().int().nonnegative().optional(),
+  sellUntil: z.number().int().nonnegative().optional(),
 });
 
 export type ShopPlan = z.infer<typeof ShopPlanSchema>;
@@ -242,6 +245,8 @@ export function parseShopPlans(raw: unknown): ShopPlan[] {
         disabled: Boolean(value.disabled),
         stock: Number(value.stock ?? 0),
         perBuyer: Number(value.perBuyer ?? 0),
+        sellFrom: Number(value.sellFrom ?? 0),
+        sellUntil: Number(value.sellUntil ?? 0),
       }),
     ];
   });

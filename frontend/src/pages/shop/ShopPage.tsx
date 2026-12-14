@@ -43,6 +43,7 @@ import {
 } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
+import type { Dayjs } from 'dayjs';
 
 import { HttpUtil } from '@/utils';
 import { setMessageInstance } from '@/utils/messageBus';
@@ -122,8 +123,25 @@ const planDefaults = {
   price: 100000,
   stock: 0,
   perBuyer: 0,
+  sellFrom: 0,
+  sellUntil: 0,
   enabled: true,
 };
+
+// Form.Item clones its child with value/onChange, while DateTimePicker asks for
+// them explicitly, so this thin bridge keeps the modal on Form.Item's
+// getValueProps/normalize pair for the epoch millis the plan API expects.
+function PlanDateTimePicker({
+  value,
+  onChange,
+  id,
+}: {
+  value?: Dayjs | null;
+  onChange?: (next: Dayjs | null) => void;
+  id?: string;
+}) {
+  return <DateTimePicker id={id} value={value ?? null} onChange={onChange ?? (() => undefined)} />;
+}
 
 const shopKeys = {
   settings: ['shop', 'settings'] as const,
@@ -377,6 +395,8 @@ export default function ShopPage() {
             price: planTarget.price,
             stock: planTarget.stock,
             perBuyer: planTarget.perBuyer,
+            sellFrom: planTarget.sellFrom ?? 0,
+            sellUntil: planTarget.sellUntil ?? 0,
             enabled: !planTarget.disabled,
           }
         : planDefaults,
@@ -414,6 +434,12 @@ export default function ShopPage() {
       messageApi.error(t('pages.shop.errPlanDuplicate'));
       return;
     }
+    // A closed window that ends before it opens sells nothing; the service
+    // refuses it too, but the panel should say so before the round trip.
+    if (values.sellFrom > 0 && values.sellUntil > 0 && values.sellUntil <= values.sellFrom) {
+      messageApi.error(t('pages.shop.errPlanWindow'));
+      return;
+    }
     setPlanSaving(true);
     try {
       const payload = {
@@ -423,6 +449,8 @@ export default function ShopPage() {
         price: values.price,
         stock: values.stock,
         perBuyer: values.perBuyer,
+        sellFrom: values.sellFrom,
+        sellUntil: values.sellUntil,
         disabled: !values.enabled,
       };
       const url = planTarget
@@ -596,7 +624,7 @@ export default function ShopPage() {
     () =>
       inbounds.map((inbound) => ({
         value: inbound.id,
-        label: `${inbound.remark || `#${inbound.id}`} · ${inbound.protocol ?? ''}:${inbound.port ?? ''}`,
+        label: `${inbound.remark || `#${inbound.id}`} Â· ${inbound.protocol ?? ''}:${inbound.port ?? ''}`,
       })),
     [inbounds],
   );
@@ -673,20 +701,41 @@ export default function ShopPage() {
         title: t('pages.shop.planStatus'),
         dataIndex: 'disabled',
         width: 190,
-        render: (_value, record) => (
-          <Space size={8}>
-            <Switch
-              size="small"
-              checked={!record.disabled}
-              loading={busyPlanId === record.id}
-              aria-label={t('pages.shop.planStatus')}
-              onChange={(checked) => void togglePlan(record, checked)}
-            />
-            <Tag color={record.disabled ? 'red' : 'green'} style={{ margin: 0 }}>
-              {t(record.disabled ? 'pages.shop.planDisabled' : 'pages.shop.planEnabled')}
-            </Tag>
-          </Space>
-        ),
+        render: (_value, record) => {
+          // The window is scheduling, not a pause: the owner still sees the
+          // plan switched on while the tag says when it opens or that it closed.
+          const now = Date.now();
+          const startsAt = record.sellFrom ?? 0;
+          const endsAt = record.sellUntil ?? 0;
+          const scheduled = !record.disabled && startsAt > now;
+          const ended = !record.disabled && endsAt > 0 && endsAt <= now;
+          return (
+            <Space size={8} wrap>
+              <Switch
+                size="small"
+                checked={!record.disabled}
+                loading={busyPlanId === record.id}
+                aria-label={t('pages.shop.planStatus')}
+                onChange={(checked) => void togglePlan(record, checked)}
+              />
+              <Tag color={record.disabled ? 'red' : 'green'} style={{ margin: 0 }}>
+                {t(record.disabled ? 'pages.shop.planDisabled' : 'pages.shop.planEnabled')}
+              </Tag>
+              {scheduled ? (
+                <Tooltip title={new Date(startsAt).toLocaleString()}>
+                  <Tag color="gold" style={{ margin: 0 }}>
+                    {t('pages.shop.planScheduled')}
+                  </Tag>
+                </Tooltip>
+              ) : null}
+              {ended ? (
+                <Tooltip title={new Date(endsAt).toLocaleString()}>
+                  <Tag style={{ margin: 0 }}>{t('pages.shop.planEnded')}</Tag>
+                </Tooltip>
+              ) : null}
+            </Space>
+          );
+        },
       },
       {
         title: t('pages.shop.orderActions'),
@@ -775,7 +824,7 @@ export default function ShopPage() {
                 {tag}
                 <Tooltip title={record.rejectReason}>
                   <Typography.Text type="secondary" aria-label={t('pages.shop.rejectReasonLabel')}>
-                    💬
+                    ðŸ’¬
                   </Typography.Text>
                 </Tooltip>
               </Space>
@@ -1031,7 +1080,7 @@ export default function ShopPage() {
                               <Input
                                 id="shop-support-link"
                                 aria-invalid={Boolean(showSettingsError('supportLink'))}
-                                placeholder="https://t.me/…"
+                                placeholder="https://t.me/â€¦"
                                 value={settings.supportLink}
                                 onChange={(event) =>
                                   patchSettings({ supportLink: event.target.value })
@@ -2222,6 +2271,30 @@ export default function ShopPage() {
                   extra={t('pages.shop.planStockHint')}
                 >
                   <InputNumber min={0} max={100000} precision={0} style={{ width: '100%' }} />
+                </Form.Item>
+              </Col>
+            </Row>
+            <Row gutter={16}>
+              <Col xs={24} sm={12}>
+                <Form.Item
+                  name="sellFrom"
+                  label={t('pages.shop.planSellFrom')}
+                  extra={t('pages.shop.planSellFromHint')}
+                  getValueProps={(value: number) => ({ value: value ? dayjs(value) : null })}
+                  normalize={(value: Dayjs | null) => (value ? value.valueOf() : 0)}
+                >
+                  <PlanDateTimePicker id="shop-plan-sell-from" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={12}>
+                <Form.Item
+                  name="sellUntil"
+                  label={t('pages.shop.planSellUntil')}
+                  extra={t('pages.shop.planSellUntilHint')}
+                  getValueProps={(value: number) => ({ value: value ? dayjs(value) : null })}
+                  normalize={(value: Dayjs | null) => (value ? value.valueOf() : 0)}
+                >
+                  <PlanDateTimePicker id="shop-plan-sell-until" />
                 </Form.Item>
               </Col>
             </Row>
