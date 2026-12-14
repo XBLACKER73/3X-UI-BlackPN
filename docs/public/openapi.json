@@ -19497,7 +19497,8 @@
                     "loyaltyPercent": 10,
                     "topupBonusPercent": 10,
                     "topupBonusMin": 100000,
-                    "topupBonusMax": 50000
+                    "topupBonusMax": 50000,
+                    "unpaidHours": 0
                   }
                 }
               }
@@ -19509,7 +19510,7 @@
         "tags": [
           "Telegram shop"
         ],
-        "summary": "Save the shop settings without touching the plans.",
+        "summary": "Save the shop settings without touching the plans. An unpaid order is cancelled after unpaidHours, so a forgotten checkout cannot block the buyer; 0 keeps it open.",
         "operationId": "post_panel_api_shop_config",
         "requestBody": {
           "required": true,
@@ -19544,7 +19545,8 @@
                 "loyaltyPercent": 10,
                 "topupBonusPercent": 10,
                 "topupBonusMin": 100000,
-                "topupBonusMax": 50000
+                "topupBonusMax": 50000,
+                "unpaidHours": 0
               }
             }
           }

@@ -22,6 +22,7 @@ const statusKey: Record<string, { key: string; color: string }> = {
   pending: { key: 'pages.shop.statusPending', color: 'gold' },
   approved: { key: 'pages.shop.statusApproved', color: 'green' },
   rejected: { key: 'pages.shop.statusRejected', color: 'red' },
+  canceled: { key: 'pages.shop.statusCanceled', color: 'default' },
 };
 
 function formatPrice(value: number): string {

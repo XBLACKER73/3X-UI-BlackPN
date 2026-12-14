@@ -94,6 +94,7 @@ const emptySettings: ShopSettings = {
   topupBonusPercent: 0,
   topupBonusMin: 0,
   topupBonusMax: 0,
+  unpaidHours: 0,
 };
 
 const planDefaults = {
@@ -150,6 +151,7 @@ const statusMeta: Record<string, { key: string; color: string }> = {
   pending: { key: 'pages.shop.statusPending', color: 'gold' },
   approved: { key: 'pages.shop.statusApproved', color: 'green' },
   rejected: { key: 'pages.shop.statusRejected', color: 'red' },
+  canceled: { key: 'pages.shop.statusCanceled', color: 'default' },
 };
 
 function statusTag(status: string) {
@@ -192,7 +194,7 @@ export default function ShopPage() {
   const [busyPlanId, setBusyPlanId] = useState<string | null>(null);
   const [busyOrderId, setBusyOrderId] = useState<number | null>(null);
   const [statusFilter, setStatusFilter] = useState<
-    'all' | 'awaiting_receipt' | 'pending' | 'approved' | 'rejected'
+    'all' | 'awaiting_receipt' | 'pending' | 'approved' | 'rejected' | 'canceled'
   >('all');
 
   const settingErrors = useMemo(() => {
@@ -232,6 +234,9 @@ export default function ShopPage() {
       } else if (settings.topupBonusPercent > 100) {
         errors.topupBonus = t('pages.shop.errTopupBonusPercent');
       }
+    }
+    if (settings.unpaidHours < 0 || settings.unpaidHours > 720) {
+      errors.unpaidHours = t('pages.shop.errUnpaidHours');
     }
     if (!settings.enable) return errors;
     if (!settings.cardNumber.trim()) errors.cardNumber = t('pages.shop.errCardNumber');
@@ -1408,6 +1413,30 @@ export default function ShopPage() {
                               />
                             </Form.Item>
                           </Col>
+                          <Col xs={24} sm={8} md={6}>
+                            <Form.Item
+                              label={t('pages.shop.unpaidHours')}
+                              htmlFor="shop-unpaid-hours"
+                              help={
+                                showSettingsError('unpaidHours') ?? t('pages.shop.unpaidHoursHint')
+                              }
+                              validateStatus={
+                                showSettingsError('unpaidHours') ? 'error' : undefined
+                              }
+                            >
+                              <InputNumber
+                                id="shop-unpaid-hours"
+                                min={0}
+                                max={720}
+                                precision={0}
+                                style={{ width: '100%' }}
+                                value={settings.unpaidHours}
+                                onChange={(value) =>
+                                  patchSettings({ unpaidHours: Number(value ?? 0) })
+                                }
+                              />
+                            </Form.Item>
+                          </Col>
                           <Col xs={24} md={18}>
                             <Form.Item
                               label={t('pages.shop.blockedBuyers')}
@@ -1536,6 +1565,7 @@ export default function ShopPage() {
                               { value: 'pending', label: t('pages.shop.statusPending') },
                               { value: 'approved', label: t('pages.shop.statusApproved') },
                               { value: 'rejected', label: t('pages.shop.statusRejected') },
+                              { value: 'canceled', label: t('pages.shop.statusCanceled') },
                             ]}
                           />
                           <Button

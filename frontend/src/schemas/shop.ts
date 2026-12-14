@@ -52,6 +52,9 @@ export const ShopSettingsSchema = z.object({
   topupBonusPercent: z.number().int().min(0).max(100),
   topupBonusMin: z.number().int().min(0),
   topupBonusMax: z.number().int().min(0),
+  // An order that never got its receipt is cancelled after this many hours; 0
+  // keeps it open forever.
+  unpaidHours: z.number().int().min(0).max(720),
 });
 
 export type ShopSettings = z.infer<typeof ShopSettingsSchema>;
@@ -158,6 +161,7 @@ export function parseShopSettings(raw: unknown): ShopSettings {
     topupBonusPercent: Number(value.topupBonusPercent ?? 0),
     topupBonusMin: Number(value.topupBonusMin ?? 0),
     topupBonusMax: Number(value.topupBonusMax ?? 0),
+    unpaidHours: Number(value.unpaidHours ?? 0),
   });
 }
 
