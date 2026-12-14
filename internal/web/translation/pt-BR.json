@@ -317,7 +317,9 @@
       "topupBonusMax": "Bonus cap",
       "topupBonusMaxHint": "Largest bonus one deposit can earn; 0 means no cap.",
       "errTopupBonusPercent": "The deposit bonus percent must be a whole number from 0 to 100.",
-      "errTopupBonusAmount": "The minimum deposit and the bonus cap must be 0 or a positive amount."
+      "errTopupBonusAmount": "The minimum deposit and the bonus cap must be 0 or a positive amount.",
+      "discountFirstOrder": "First purchase only",
+      "discountFirstOrderHint": "Only a buyer with no order yet may use it; an open order counts as a purchase."
     },
     "login": {
       "hello": "Olá",
@@ -3229,7 +3231,8 @@
       "walletBonusHintAll": "\r\n\r\n🎁 We add <b>{{ .Percent }}%</b> extra balance to every deposit.",
       "walletBonusHintCap": " (up to {{ .Max }} {{ .Currency }})",
       "walletKindTopupBonus": "deposit bonus",
-      "walletKindReferralBonus": "referral reward"
+      "walletKindReferralBonus": "referral reward",
+      "shopDiscountFirstOrder": "This code only works on a buyer’s first purchase."
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",

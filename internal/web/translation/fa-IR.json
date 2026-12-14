@@ -317,7 +317,9 @@
       "topupBonusMax": "سقف پاداش",
       "topupBonusMaxHint": "بیشترین پاداشی که یک شارژ می‌تواند بگیرد؛ ۰ یعنی بی‌سقف.",
       "errTopupBonusPercent": "درصد پاداش شارژ باید عددی صحیح از ۰ تا ۱۰۰ باشد.",
-      "errTopupBonusAmount": "کمترین شارژ و سقف پاداش باید ۰ یا مبلغی مثبت باشند."
+      "errTopupBonusAmount": "کمترین شارژ و سقف پاداش باید ۰ یا مبلغی مثبت باشند.",
+      "discountFirstOrder": "فقط اولین خرید",
+      "discountFirstOrderHint": "تنها خریداری که هنوز سفارشی ندارد می‌تواند از آن استفاده کند؛ سفارش باز هم خرید حساب می‌شود."
     },
     "login": {
       "hello": "سلام",
@@ -3229,7 +3231,8 @@
       "walletBonusHintAll": "\r\n\r\n🎁 روی هر شارژ، <b>{{ .Percent }}٪</b> موجودی بیشتر هدیه می‌گیرید.",
       "walletBonusHintCap": " (حداکثر {{ .Max }} {{ .Currency }})",
       "walletKindTopupBonus": "پاداش شارژ",
-      "walletKindReferralBonus": "پاداش معرفی"
+      "walletKindReferralBonus": "پاداش معرفی",
+      "shopDiscountFirstOrder": "این کد فقط برای اولین خرید کاربرد دارد."
     },
     "buttons": {
       "shopSetPlans": "📦 پلن‌ها و قیمت‌ها",
