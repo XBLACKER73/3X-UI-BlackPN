@@ -19494,7 +19494,10 @@
                     "reminderExpiryDays": 3,
                     "loyaltyEnable": false,
                     "loyaltyOrders": 3,
-                    "loyaltyPercent": 10
+                    "loyaltyPercent": 10,
+                    "topupBonusPercent": 10,
+                    "topupBonusMin": 100000,
+                    "topupBonusMax": 50000
                   }
                 }
               }
@@ -19538,7 +19541,10 @@
                 "reminderExpiryDays": 3,
                 "loyaltyEnable": false,
                 "loyaltyOrders": 3,
-                "loyaltyPercent": 10
+                "loyaltyPercent": 10,
+                "topupBonusPercent": 10,
+                "topupBonusMin": 100000,
+                "topupBonusMax": 50000
               }
             }
           }

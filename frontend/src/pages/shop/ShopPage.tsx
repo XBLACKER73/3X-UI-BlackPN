@@ -91,6 +91,9 @@ const emptySettings: ShopSettings = {
   loyaltyEnable: false,
   loyaltyOrders: 3,
   loyaltyPercent: 10,
+  topupBonusPercent: 0,
+  topupBonusMin: 0,
+  topupBonusMax: 0,
 };
 
 const planDefaults = {
@@ -220,6 +223,15 @@ export default function ShopPage() {
     if (settings.loyaltyEnable) {
       if (settings.loyaltyOrders < 1) errors.loyalty = t('pages.shop.errLoyaltyOrders');
       else if (settings.loyaltyPercent < 1) errors.loyalty = t('pages.shop.errLoyaltyPercent');
+    }
+    // A bonus is extra balance, so it lives in the wallet section; the amounts
+    // and the share are checked together.
+    if (settings.walletEnable && settings.topupBonusPercent > 0) {
+      if (settings.topupBonusMin < 0 || settings.topupBonusMax < 0) {
+        errors.topupBonus = t('pages.shop.errTopupBonusAmount');
+      } else if (settings.topupBonusPercent > 100) {
+        errors.topupBonus = t('pages.shop.errTopupBonusPercent');
+      }
     }
     if (!settings.enable) return errors;
     if (!settings.cardNumber.trim()) errors.cardNumber = t('pages.shop.errCardNumber');
@@ -940,6 +952,97 @@ export default function ShopPage() {
                               />
                             </Form.Item>
                           </Col>
+                          {settings.walletEnable && (
+                            <>
+                              <Col xs={24}>
+                                <Divider titlePlacement="start" plain>
+                                  {t('pages.shop.topupBonus')}
+                                </Divider>
+                              </Col>
+                              <Col xs={24} sm={8} md={6}>
+                                <Form.Item
+                                  label={t('pages.shop.topupBonusPercent')}
+                                  htmlFor="shop-topup-bonus-percent"
+                                  help={
+                                    showSettingsError('topupBonus') ??
+                                    t('pages.shop.topupBonusPercentHint')
+                                  }
+                                  validateStatus={
+                                    showSettingsError('topupBonus') ? 'error' : undefined
+                                  }
+                                >
+                                  <InputNumber
+                                    id="shop-topup-bonus-percent"
+                                    min={0}
+                                    max={100}
+                                    precision={0}
+                                    style={{ width: '100%' }}
+                                    addonAfter="%"
+                                    value={settings.topupBonusPercent}
+                                    onChange={(value) =>
+                                      patchSettings({ topupBonusPercent: Number(value ?? 0) })
+                                    }
+                                  />
+                                </Form.Item>
+                              </Col>
+                              {settings.topupBonusPercent > 0 && (
+                                <>
+                                  <Col xs={24} sm={8} md={6}>
+                                    <Form.Item
+                                      label={t('pages.shop.topupBonusMin')}
+                                      htmlFor="shop-topup-bonus-min"
+                                      help={
+                                        showSettingsError('topupBonus') ??
+                                        t('pages.shop.topupBonusMinHint')
+                                      }
+                                      validateStatus={
+                                        showSettingsError('topupBonus') ? 'error' : undefined
+                                      }
+                                    >
+                                      <InputNumber
+                                        id="shop-topup-bonus-min"
+                                        min={0}
+                                        step={10000}
+                                        precision={0}
+                                        style={{ width: '100%' }}
+                                        addonAfter={t('pages.shop.currency')}
+                                        value={settings.topupBonusMin}
+                                        onChange={(value) =>
+                                          patchSettings({ topupBonusMin: Number(value ?? 0) })
+                                        }
+                                      />
+                                    </Form.Item>
+                                  </Col>
+                                  <Col xs={24} sm={8} md={6}>
+                                    <Form.Item
+                                      label={t('pages.shop.topupBonusMax')}
+                                      htmlFor="shop-topup-bonus-max"
+                                      help={
+                                        showSettingsError('topupBonus') ??
+                                        t('pages.shop.topupBonusMaxHint')
+                                      }
+                                      validateStatus={
+                                        showSettingsError('topupBonus') ? 'error' : undefined
+                                      }
+                                    >
+                                      <InputNumber
+                                        id="shop-topup-bonus-max"
+                                        min={0}
+                                        step={10000}
+                                        precision={0}
+                                        style={{ width: '100%' }}
+                                        addonAfter={t('pages.shop.currency')}
+                                        value={settings.topupBonusMax}
+                                        onChange={(value) =>
+                                          patchSettings({ topupBonusMax: Number(value ?? 0) })
+                                        }
+                                      />
+                                    </Form.Item>
+                                  </Col>
+                                </>
+                              )}
+                            </>
+                          )}
                           <Col xs={24}>
                             <Divider titlePlacement="start" plain>
                               {t('pages.shop.promotions')}

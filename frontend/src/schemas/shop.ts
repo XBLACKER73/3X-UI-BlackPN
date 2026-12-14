@@ -47,6 +47,11 @@ export const ShopSettingsSchema = z.object({
   loyaltyEnable: z.boolean(),
   loyaltyOrders: z.number().int().min(0).max(1000),
   loyaltyPercent: z.number().int().min(0).max(90),
+  // A deposit bonus pays extra balance on an approved charge, from a minimum up
+  // to a cap.
+  topupBonusPercent: z.number().int().min(0).max(100),
+  topupBonusMin: z.number().int().min(0),
+  topupBonusMax: z.number().int().min(0),
 });
 
 export type ShopSettings = z.infer<typeof ShopSettingsSchema>;
@@ -149,6 +154,9 @@ export function parseShopSettings(raw: unknown): ShopSettings {
     loyaltyEnable: Boolean(value.loyaltyEnable),
     loyaltyOrders: Number(value.loyaltyOrders ?? 0),
     loyaltyPercent: Number(value.loyaltyPercent ?? 0),
+    topupBonusPercent: Number(value.topupBonusPercent ?? 0),
+    topupBonusMin: Number(value.topupBonusMin ?? 0),
+    topupBonusMax: Number(value.topupBonusMax ?? 0),
   });
 }
 
