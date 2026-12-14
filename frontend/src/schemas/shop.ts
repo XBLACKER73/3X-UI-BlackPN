@@ -60,6 +60,11 @@ export const ShopSettingsSchema = z.object({
   channelGateEnable: z.boolean(),
   channelGateId: z.string(),
   channelGateLink: z.string(),
+  // The storewide sale runs between two optional timestamps.
+  saleEnable: z.boolean(),
+  salePercent: z.number().int().min(0).max(90),
+  saleStartsAt: z.number().int().min(0),
+  saleEndsAt: z.number().int().min(0),
 });
 
 export type ShopSettings = z.infer<typeof ShopSettingsSchema>;
@@ -171,6 +176,10 @@ export function parseShopSettings(raw: unknown): ShopSettings {
     channelGateEnable: Boolean(value.channelGateEnable),
     channelGateId: String(value.channelGateId ?? ''),
     channelGateLink: String(value.channelGateLink ?? ''),
+    saleEnable: Boolean(value.saleEnable),
+    salePercent: Number(value.salePercent ?? 0),
+    saleStartsAt: Number(value.saleStartsAt ?? 0),
+    saleEndsAt: Number(value.saleEndsAt ?? 0),
   });
 }
 

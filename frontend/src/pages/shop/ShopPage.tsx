@@ -42,6 +42,7 @@ import {
   WalletOutlined,
 } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import dayjs from 'dayjs';
 
 import { HttpUtil } from '@/utils';
 import { setMessageInstance } from '@/utils/messageBus';
@@ -50,6 +51,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useInboundOptions } from '@/api/queries/useInboundOptions';
 import { selectTagRender } from '@/components/form/SelectTag';
+import DateTimePicker from '@/components/form/DateTimePicker';
 import {
   parseShopOrders,
   parseShopPlans,
@@ -99,6 +101,10 @@ const emptySettings: ShopSettings = {
   channelGateEnable: false,
   channelGateId: '',
   channelGateLink: '',
+  saleEnable: false,
+  salePercent: 20,
+  saleStartsAt: 0,
+  saleEndsAt: 0,
 };
 
 const planDefaults = {
@@ -251,6 +257,19 @@ export default function ShopPage() {
       errors.channelGate = t('pages.shop.errChannelGate');
     } else if (settings.channelGateLink.length > 256) {
       errors.channelGate = t('pages.shop.errChannelGate');
+    }
+    // A sale is a rate plus an optional window; both sides of the window may be
+    // empty, but an end before the start would silently never trigger.
+    if (settings.salePercent < 0 || settings.salePercent > 90) {
+      errors.sale = t('pages.shop.errSalePercent');
+    } else if (
+      settings.saleStartsAt > 0 &&
+      settings.saleEndsAt > 0 &&
+      settings.saleEndsAt <= settings.saleStartsAt
+    ) {
+      errors.sale = t('pages.shop.errSaleWindow');
+    } else if (settings.saleEnable && settings.salePercent <= 0) {
+      errors.sale = t('pages.shop.errSalePercent');
     }
     if (!settings.enable) return errors;
     if (!settings.cardNumber.trim()) errors.cardNumber = t('pages.shop.errCardNumber');
@@ -1403,6 +1422,88 @@ export default function ShopPage() {
                                     value={settings.loyaltyPercent}
                                     onChange={(value) =>
                                       patchSettings({ loyaltyPercent: Number(value ?? 0) })
+                                    }
+                                  />
+                                </Form.Item>
+                              </Col>
+                            </>
+                          )}
+                          <Col xs={24}>
+                            <Divider titlePlacement="start" plain>
+                              {t('pages.shop.sale')}
+                            </Divider>
+                          </Col>
+                          <Col xs={24} sm={8} md={6}>
+                            <Form.Item
+                              label={t('pages.shop.saleEnable')}
+                              htmlFor="shop-sale-enable"
+                              help={showSettingsError('sale') ?? t('pages.shop.saleEnableHint')}
+                              validateStatus={showSettingsError('sale') ? 'error' : undefined}
+                            >
+                              <Switch
+                                id="shop-sale-enable"
+                                checked={settings.saleEnable}
+                                onChange={(checked) => patchSettings({ saleEnable: checked })}
+                              />
+                            </Form.Item>
+                          </Col>
+                          {settings.saleEnable && (
+                            <>
+                              <Col xs={24} sm={8} md={6}>
+                                <Form.Item
+                                  label={t('pages.shop.salePercent')}
+                                  htmlFor="shop-sale-percent"
+                                  help={
+                                    showSettingsError('sale') ?? t('pages.shop.salePercentHint')
+                                  }
+                                  validateStatus={showSettingsError('sale') ? 'error' : undefined}
+                                >
+                                  <InputNumber
+                                    id="shop-sale-percent"
+                                    min={1}
+                                    max={90}
+                                    precision={0}
+                                    style={{ width: '100%' }}
+                                    addonAfter="%"
+                                    value={settings.salePercent}
+                                    onChange={(value) =>
+                                      patchSettings({ salePercent: Number(value ?? 0) })
+                                    }
+                                  />
+                                </Form.Item>
+                              </Col>
+                              <Col xs={24} sm={12} md={6}>
+                                <Form.Item
+                                  label={t('pages.shop.saleStartsAt')}
+                                  htmlFor="shop-sale-starts-at"
+                                  help={
+                                    showSettingsError('sale') ?? t('pages.shop.saleStartsAtHint')
+                                  }
+                                  validateStatus={showSettingsError('sale') ? 'error' : undefined}
+                                >
+                                  <DateTimePicker
+                                    id="shop-sale-starts-at"
+                                    value={
+                                      settings.saleStartsAt ? dayjs(settings.saleStartsAt) : null
+                                    }
+                                    onChange={(next) =>
+                                      patchSettings({ saleStartsAt: next ? next.valueOf() : 0 })
+                                    }
+                                  />
+                                </Form.Item>
+                              </Col>
+                              <Col xs={24} sm={12} md={6}>
+                                <Form.Item
+                                  label={t('pages.shop.saleEndsAt')}
+                                  htmlFor="shop-sale-ends-at"
+                                  help={showSettingsError('sale') ?? t('pages.shop.saleEndsAtHint')}
+                                  validateStatus={showSettingsError('sale') ? 'error' : undefined}
+                                >
+                                  <DateTimePicker
+                                    id="shop-sale-ends-at"
+                                    value={settings.saleEndsAt ? dayjs(settings.saleEndsAt) : null}
+                                    onChange={(next) =>
+                                      patchSettings({ saleEndsAt: next ? next.valueOf() : 0 })
                                     }
                                   />
                                 </Form.Item>

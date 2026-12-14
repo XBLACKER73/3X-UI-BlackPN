@@ -19502,7 +19502,11 @@
                     "receiptNudgeMinutes": 0,
                     "channelGateEnable": false,
                     "channelGateId": "",
-                    "channelGateLink": ""
+                    "channelGateLink": "",
+                    "saleEnable": false,
+                    "salePercent": 20,
+                    "saleStartsAt": 0,
+                    "saleEndsAt": 0
                   }
                 }
               }
@@ -19514,7 +19518,7 @@
         "tags": [
           "Telegram shop"
         ],
-        "summary": "Save the shop settings without touching the plans. An unpaid order is cancelled after unpaidHours, so a forgotten checkout cannot block the buyer; 0 keeps it open.",
+        "summary": "Save the shop settings without touching the plans. An unpaid order is cancelled after unpaidHours, so a forgotten checkout cannot block the buyer; 0 keeps it open. A sale takes salePercent off every plan between its two optional timestamps.",
         "operationId": "post_panel_api_shop_config",
         "requestBody": {
           "required": true,
@@ -19554,7 +19558,11 @@
                 "receiptNudgeMinutes": 0,
                 "channelGateEnable": false,
                 "channelGateId": "",
-                "channelGateLink": ""
+                "channelGateLink": "",
+                "saleEnable": false,
+                "salePercent": 20,
+                "saleStartsAt": 0,
+                "saleEndsAt": 0
               }
             }
           }

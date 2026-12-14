@@ -17,8 +17,9 @@ _openapi:
     - depth: 2
       title: Save the shop settings without touching the plans. An unpaid order is
         cancelled after unpaidHours, so a forgotten checkout cannot block the
-        buyer; 0 keeps it open.
-      url: '#save-the-shop-settings-without-touching-the-plans-an-unpaid-order-is-cancelled-after-unpaidhours-so-a-forgotten-checkout-cannot-block-the-buyer-0-keeps-it-open'
+        buyer; 0 keeps it open. A sale takes salePercent off every plan between
+        its two optional timestamps.
+      url: '#save-the-shop-settings-without-touching-the-plans-an-unpaid-order-is-cancelled-after-unpaidhours-so-a-forgotten-checkout-cannot-block-the-buyer-0-keeps-it-open-a-sale-takes-salepercent-off-every-plan-between-its-two-optional-timestamps'
     - depth: 2
       title: List every plan, paused ones included.
       url: '#list-every-plan-paused-ones-included'
@@ -79,8 +80,9 @@ _openapi:
         id: read-the-shop-settings-open-state-card-sale-inbounds-wallet-trial
       - content: Save the shop settings without touching the plans. An unpaid order is
           cancelled after unpaidHours, so a forgotten checkout cannot block the
-          buyer; 0 keeps it open.
-        id: save-the-shop-settings-without-touching-the-plans-an-unpaid-order-is-cancelled-after-unpaidhours-so-a-forgotten-checkout-cannot-block-the-buyer-0-keeps-it-open
+          buyer; 0 keeps it open. A sale takes salePercent off every plan
+          between its two optional timestamps.
+        id: save-the-shop-settings-without-touching-the-plans-an-unpaid-order-is-cancelled-after-unpaidhours-so-a-forgotten-checkout-cannot-block-the-buyer-0-keeps-it-open-a-sale-takes-salepercent-off-every-plan-between-its-two-optional-timestamps
       - content: List every plan, paused ones included.
         id: list-every-plan-paused-ones-included
       - content: Add one plan. The server mints a stable id from the category, traffic
