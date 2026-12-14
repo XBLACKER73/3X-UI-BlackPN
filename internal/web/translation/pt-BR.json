@@ -299,7 +299,16 @@
       "reminderTrafficPercentHint": "Warn when this share of the traffic is used; 0 turns the traffic warning off.",
       "reminderExpiryDays": "Warn before expiry",
       "reminderExpiryDaysHint": "Days before the expiry to warn the buyer; 0 turns the expiry warning off.",
-      "errReminder": "A reminder needs a traffic percent or an expiry window."
+      "errReminder": "A reminder needs a traffic percent or an expiry window.",
+      "loyalty": "Loyalty discount",
+      "loyaltyEnable": "Reward repeat buyers",
+      "loyaltyEnableHint": "A buyer who holds enough approved orders pays less on every further purchase, renewals included. The discount applies automatically and stacks with a coupon.",
+      "loyaltyOrders": "Approved orders needed",
+      "loyaltyOrdersHint": "How many delivered orders make a buyer loyal; the discount starts with the purchase after that many.",
+      "loyaltyPercent": "Loyalty percent",
+      "loyaltyPercentHint": "Share taken off the plan price before any coupon is applied.",
+      "errLoyaltyOrders": "Loyalty needs at least one approved order.",
+      "errLoyaltyPercent": "A loyalty discount needs a percent from 1 to 90."
     },
     "login": {
       "hello": "Olá",
@@ -3204,7 +3213,8 @@
       "shopReferralPaid": "🎉 Your invite paid off: {{ .Reward }} {{ .Currency }} was added to your wallet.",
       "shopReferralWelcome": "🎁 Welcome bonus: {{ .Amount }} {{ .Currency }} was added to your wallet.",
       "shopReminderTraffic": "⚠️ <b>{{ .Email }}</b> has {{ .Remaining }} left ({{ .Percent }}% used). Renew it before it runs out.",
-      "shopReminderExpiry": "⏳ <b>{{ .Email }}</b> expires on {{ .Date }}. Renew it to keep it running."
+      "shopReminderExpiry": "⏳ <b>{{ .Email }}</b> expires on {{ .Date }}. Renew it to keep it running.",
+      "shopConfirmLoyalty": "💚 Loyal buyer: {{ .Original }} → <b>{{ .Price }}</b> {{ .Currency }} ({{ .Discount }} off)"
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",
