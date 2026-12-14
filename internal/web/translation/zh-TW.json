@@ -279,7 +279,19 @@
       "planPerBuyerHint": "How many copies one buyer may hold; 0 means no limit.",
       "errPerBuyer": "Enter a whole number from 0 to 1000.",
       "walletAutoDeliver": "Deliver balance payments at once",
-      "walletAutoDeliverHint": "An order paid from the wallet is delivered immediately instead of waiting for an approval."
+      "walletAutoDeliverHint": "An order paid from the wallet is delivered immediately instead of waiting for an approval.",
+      "referral": "Referral programme",
+      "referralEnable": "Reward invites",
+      "referralEnableHint": "Every buyer gets a personal link. When a friend buys for the first time, the inviter is credited in their wallet.",
+      "referralMode": "Reward type",
+      "referralModePercent": "Percent of the order",
+      "referralModeFixed": "Fixed amount",
+      "referralPercent": "Reward percent",
+      "referralFixed": "Reward amount",
+      "referralNewUserCredit": "Invited buyer bonus",
+      "referralNewUserCreditHint": "A welcome balance for the invited buyer with their first delivered order; 0 turns it off.",
+      "errReferralWallet": "Turn on the wallet before offering referral rewards.",
+      "errReferralReward": "A referral reward needs a percent or a fixed amount."
     },
     "login": {
       "hello": "你好",
@@ -3174,7 +3186,15 @@
       "shopRenewOff": "Renewal is switched off right now.",
       "shopRenewGone": "This plan is no longer on sale, so it cannot be renewed.",
       "shopPerBuyerLimit": "You have already reached the limit for this plan.",
-      "walletOrderDelivered": "✅ Order #{{ .Order }} paid from the balance was delivered right away.\n💰 {{ .Price }} {{ .Currency }}"
+      "walletOrderDelivered": "✅ Order #{{ .Order }} paid from the balance was delivered right away.\n💰 {{ .Price }} {{ .Currency }}",
+      "shopReferralRecorded": "🎁 Your invite was recorded. Your friend earns a reward after your first purchase.",
+      "shopReferralInviterInactive": "This invite belongs to an account that has not bought anything yet, so it cannot pay a reward.",
+      "shopReferral": "🎁 <b>Invite friends</b>\n\nShare your link. When a friend buys for the first time, you earn:\n{{ .Reward }}\n\nYou have invited <b>{{ .Invited }}</b>, and <b>{{ .Credited }}</b> paid out.\n💰 Earned so far: {{ .Earned }} {{ .Currency }}\n\n🔗 <code>{{ .Link }}</code>",
+      "shopReferralRewardPercent": "{{ .Percent }}% of their first order",
+      "shopReferralRewardFixed": "{{ .Amount }} {{ .Currency }} for their first order",
+      "shopReferralBonus": "\n\nThe invited buyer also starts with {{ .Amount }} {{ .Currency }} in their wallet.",
+      "shopReferralPaid": "🎉 Your invite paid off: {{ .Reward }} {{ .Currency }} was added to your wallet.",
+      "shopReferralWelcome": "🎁 Welcome bonus: {{ .Amount }} {{ .Currency }} was added to your wallet."
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",
@@ -3279,7 +3299,8 @@
       "shopBlockAdd": "➕ Block a buyer",
       "shopTrial": "🎁 Free trial · {{ .Traffic }} GB / {{ .Days }}d",
       "shopResend": "🔁 Resend config",
-      "shopRenew": "🔄 Renew"
+      "shopRenew": "🔄 Renew",
+      "shopReferral": "🎁 Invite friends"
     },
     "answers": {
       "shopApproved": "✅ Order #{{ .Order }} approved.",

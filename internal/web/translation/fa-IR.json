@@ -279,7 +279,19 @@
       "planPerBuyerHint": "هر خریدار چند نسخه می‌تواند داشته باشد؛ ۰ یعنی بدون محدودیت.",
       "errPerBuyer": "عددی صحیح بین ۰ تا ۱۰۰۰ وارد کنید.",
       "walletAutoDeliver": "تحویل فوری پرداخت کیف پول",
-      "walletAutoDeliverHint": "سفارشی که از کیف پول پرداخت می‌شود بی‌درنگ تحویل داده می‌شود، نه در انتظار تأیید."
+      "walletAutoDeliverHint": "سفارشی که از کیف پول پرداخت می‌شود بی‌درنگ تحویل داده می‌شود، نه در انتظار تأیید.",
+      "referral": "برنامهٔ معرفی",
+      "referralEnable": "پاداش دعوت",
+      "referralEnableHint": "هر خریدار یک لینک شخصی می‌گیرد. وقتی دوستش اولین خرید را انجام دهد، پاداش به کیف پول معرف واریز می‌شود.",
+      "referralMode": "نوع پاداش",
+      "referralModePercent": "درصدی از سفارش",
+      "referralModeFixed": "مبلغ ثابت",
+      "referralPercent": "درصد پاداش",
+      "referralFixed": "مبلغ پاداش",
+      "referralNewUserCredit": "پاداش خریدار دعوت‌شده",
+      "referralNewUserCreditHint": "اعتبار خوش‌آمدگویی برای خریدار دعوت‌شده همراه با اولین سفارش تحویل‌شده؛ ۰ آن را خاموش می‌کند.",
+      "errReferralWallet": "پیش از ارائهٔ پاداش معرفی، کیف پول را روشن کنید.",
+      "errReferralReward": "پاداش معرفی به یک درصد یا مبلغ ثابت نیاز دارد."
     },
     "login": {
       "hello": "سلام",
@@ -3174,7 +3186,15 @@
       "shopRenewOff": "تمدید در حال حاضر خاموش است.",
       "shopRenewGone": "این پلن دیگر فروخته نمی‌شود و قابل تمدید نیست.",
       "shopPerBuyerLimit": "شما به سقف خرید این پلن رسیده‌اید.",
-      "walletOrderDelivered": "✅ سفارش #{{ .Order }} که از کیف پول پرداخت شد، بلافاصله تحویل داده شد.\n💰 {{ .Price }} {{ .Currency }}"
+      "walletOrderDelivered": "✅ سفارش #{{ .Order }} که از کیف پول پرداخت شد، بلافاصله تحویل داده شد.\n💰 {{ .Price }} {{ .Currency }}",
+      "shopReferralRecorded": "🎁 دعوت شما ثبت شد. پس از اولین خریدتان، دوستتان پاداش می‌گیرد.",
+      "shopReferralInviterInactive": "این دعوت به حسابی تعلق دارد که هنوز خریدی نکرده است، پس پاداشی پرداخت نمی‌شود.",
+      "shopReferral": "🎁 <b>دعوت دوستان</b>\n\nلینک خود را به اشتراک بگذارید. وقتی دوستتان اولین خرید را انجام دهد، شما این پاداش را می‌گیرید:\n{{ .Reward }}\n\nتا حالا <b>{{ .Invited }}</b> نفر را دعوت کرده‌اید و <b>{{ .Credited }}</b> نفر پاداش داده‌اند.\n💰 مجموع دریافتی: {{ .Earned }} {{ .Currency }}\n\n🔗 <code>{{ .Link }}</code>",
+      "shopReferralRewardPercent": "{{ .Percent }}٪ از اولین سفارششان",
+      "shopReferralRewardFixed": "{{ .Amount }} {{ .Currency }} برای اولین سفارششان",
+      "shopReferralBonus": "\n\nخریدار دعوت‌شده هم {{ .Amount }} {{ .Currency }} اعتبار اولیه در کیف پول می‌گیرد.",
+      "shopReferralPaid": "🎉 دعوت شما نتیجه داد: {{ .Reward }} {{ .Currency }} به کیف پولتان اضافه شد.",
+      "shopReferralWelcome": "🎁 پاداش خوش‌آمدگویی: {{ .Amount }} {{ .Currency }} به کیف پولتان اضافه شد."
     },
     "buttons": {
       "shopSetPlans": "📦 پلن‌ها و قیمت‌ها",
@@ -3279,7 +3299,8 @@
       "shopBlockAdd": "➕ مسدودکردن خریدار",
       "shopTrial": "🎁 تست رایگان · {{ .Traffic }} گیگ / {{ .Days }} روز",
       "shopResend": "🔁 ارسال دوبارهٔ کانفیگ",
-      "shopRenew": "🔄 تمدید"
+      "shopRenew": "🔄 تمدید",
+      "shopReferral": "🎁 دعوت دوستان"
     },
     "answers": {
       "shopApproved": "✅ سفارش #{{ .Order }} تأیید شد.",
