@@ -88,6 +88,9 @@ const emptySettings: ShopSettings = {
   reminderEnable: false,
   reminderTrafficPercent: 0,
   reminderExpiryDays: 0,
+  loyaltyEnable: false,
+  loyaltyOrders: 3,
+  loyaltyPercent: 10,
 };
 
 const planDefaults = {
@@ -213,6 +216,10 @@ export default function ShopPage() {
       settings.reminderExpiryDays === 0
     ) {
       errors.reminder = t('pages.shop.errReminder');
+    }
+    if (settings.loyaltyEnable) {
+      if (settings.loyaltyOrders < 1) errors.loyalty = t('pages.shop.errLoyaltyOrders');
+      else if (settings.loyaltyPercent < 1) errors.loyalty = t('pages.shop.errLoyaltyPercent');
     }
     if (!settings.enable) return errors;
     if (!settings.cardNumber.trim()) errors.cardNumber = t('pages.shop.errCardNumber');
@@ -1204,6 +1211,76 @@ export default function ShopPage() {
                                     value={settings.reminderExpiryDays}
                                     onChange={(value) =>
                                       patchSettings({ reminderExpiryDays: Number(value ?? 0) })
+                                    }
+                                  />
+                                </Form.Item>
+                              </Col>
+                            </>
+                          )}
+                          <Col xs={24}>
+                            <Divider titlePlacement="start" plain>
+                              {t('pages.shop.loyalty')}
+                            </Divider>
+                          </Col>
+                          <Col xs={24} sm={8} md={6}>
+                            <Form.Item
+                              label={t('pages.shop.loyaltyEnable')}
+                              htmlFor="shop-loyalty-enable"
+                              help={
+                                showSettingsError('loyalty') ?? t('pages.shop.loyaltyEnableHint')
+                              }
+                              validateStatus={showSettingsError('loyalty') ? 'error' : undefined}
+                            >
+                              <Switch
+                                id="shop-loyalty-enable"
+                                checked={settings.loyaltyEnable}
+                                onChange={(checked) => patchSettings({ loyaltyEnable: checked })}
+                              />
+                            </Form.Item>
+                          </Col>
+                          {settings.loyaltyEnable && (
+                            <>
+                              <Col xs={24} sm={8} md={6}>
+                                <Form.Item
+                                  label={t('pages.shop.loyaltyOrders')}
+                                  htmlFor="shop-loyalty-orders"
+                                  help={t('pages.shop.loyaltyOrdersHint')}
+                                  validateStatus={
+                                    showSettingsError('loyalty') ? 'error' : undefined
+                                  }
+                                >
+                                  <InputNumber
+                                    id="shop-loyalty-orders"
+                                    min={1}
+                                    max={1000}
+                                    precision={0}
+                                    style={{ width: '100%' }}
+                                    value={settings.loyaltyOrders}
+                                    onChange={(value) =>
+                                      patchSettings({ loyaltyOrders: Number(value ?? 0) })
+                                    }
+                                  />
+                                </Form.Item>
+                              </Col>
+                              <Col xs={24} sm={8} md={6}>
+                                <Form.Item
+                                  label={t('pages.shop.loyaltyPercent')}
+                                  htmlFor="shop-loyalty-percent"
+                                  help={t('pages.shop.loyaltyPercentHint')}
+                                  validateStatus={
+                                    showSettingsError('loyalty') ? 'error' : undefined
+                                  }
+                                >
+                                  <InputNumber
+                                    id="shop-loyalty-percent"
+                                    min={1}
+                                    max={90}
+                                    precision={0}
+                                    style={{ width: '100%' }}
+                                    addonAfter="%"
+                                    value={settings.loyaltyPercent}
+                                    onChange={(value) =>
+                                      patchSettings({ loyaltyPercent: Number(value ?? 0) })
                                     }
                                   />
                                 </Form.Item>

@@ -43,6 +43,10 @@ export const ShopSettingsSchema = z.object({
   reminderEnable: z.boolean(),
   reminderTrafficPercent: z.number().int().min(0).max(99),
   reminderExpiryDays: z.number().int().min(0).max(60),
+  // A repeat buyer pays less once they hold this many approved orders.
+  loyaltyEnable: z.boolean(),
+  loyaltyOrders: z.number().int().min(0).max(1000),
+  loyaltyPercent: z.number().int().min(0).max(90),
 });
 
 export type ShopSettings = z.infer<typeof ShopSettingsSchema>;
@@ -142,6 +146,9 @@ export function parseShopSettings(raw: unknown): ShopSettings {
     reminderEnable: Boolean(value.reminderEnable),
     reminderTrafficPercent: Number(value.reminderTrafficPercent ?? 0),
     reminderExpiryDays: Number(value.reminderExpiryDays ?? 0),
+    loyaltyEnable: Boolean(value.loyaltyEnable),
+    loyaltyOrders: Number(value.loyaltyOrders ?? 0),
+    loyaltyPercent: Number(value.loyaltyPercent ?? 0),
   });
 }
 
