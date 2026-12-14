@@ -22,6 +22,9 @@ type ShopConfig struct {
 	// CashbackPercent credits this share of an approved order back to the
 	// buyer's wallet; 0 turns cashback off.
 	CashbackPercent int `json:"cashbackPercent" gorm:"column:cashback_percent;default:0"`
+	// WalletAutoDeliver delivers an order the buyer already paid from the
+	// balance straight away; the admin keeps only the report, not a queue item.
+	WalletAutoDeliver bool `json:"walletAutoDeliver" gorm:"column:wallet_auto_deliver;default:false"`
 	// LowStockThreshold alerts the admins when an approved order leaves this
 	// many copies of a limited plan; 0 turns the alert off.
 	LowStockThreshold int `json:"lowStockThreshold" gorm:"column:low_stock_threshold;default:0"`

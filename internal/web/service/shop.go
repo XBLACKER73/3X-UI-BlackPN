@@ -37,6 +37,9 @@ type ShopPlan struct {
 	// before stock existed keep selling. The copies sold are counted from the
 	// approved orders rather than stored here, so the limit cannot drift.
 	Stock int `json:"stock,omitempty"`
+	// PerBuyer caps how many copies one buyer may buy; 0 means no cap. It is
+	// counted from their orders, so cancelling one frees the slot again.
+	PerBuyer int `json:"perBuyer,omitempty"`
 }
 
 // Limited reports whether the plan has a stock cap at all.
@@ -73,6 +76,9 @@ type ShopSettings struct {
 	WalletEnable    bool  `json:"walletEnable"`
 	MinTopup        int64 `json:"minTopup"`
 	CashbackPercent int   `json:"cashbackPercent"`
+	// WalletAutoDeliver delivers a balance-paid order without waiting for an
+	// admin, because the money has already arrived.
+	WalletAutoDeliver bool `json:"walletAutoDeliver"`
 	// LowStockThreshold alerts the admins when a limited plan is nearly sold out.
 	LowStockThreshold int `json:"lowStockThreshold"`
 	// BlockedBuyers lists the Telegram ids the shop refuses.
@@ -128,6 +134,7 @@ const (
 	shopMaxTrafficGB   = 10000
 	shopMaxDays        = 3650
 	shopMaxStock       = 100000
+	shopMaxPerBuyer    = 1000
 )
 
 var (
@@ -149,6 +156,10 @@ var (
 	ErrShopPlanDays    = errors.New("duration must be a whole number of days, 1 or more")
 	ErrShopPlanPrice   = errors.New("price must be a whole number, 0 or more")
 	ErrShopPlanStock   = errors.New("stock must be 0 for unlimited, or a whole number of copies up to 100000")
+	// ErrShopPlanPerBuyer bounds how many copies one buyer may hold.
+	ErrShopPlanPerBuyer = errors.New("the per-buyer limit must be 0 for unlimited, or a whole number up to 1000")
+	// ErrShopPerBuyerLimit refuses an order past the plan's per-buyer cap.
+	ErrShopPerBuyerLimit = errors.New("this buyer already reached the limit for this plan")
 	// ErrShopTrialOff refuses a trial the admin has not configured yet.
 	ErrShopTrialOff = errors.New("the free trial is not configured")
 	// ErrShopTrialUsed stops a buyer from taking the free trial twice.
@@ -207,6 +218,7 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	cfg.WalletEnable = row.WalletEnable
 	cfg.MinTopup = row.MinTopup
 	cfg.CashbackPercent = row.CashbackPercent
+	cfg.WalletAutoDeliver = row.WalletAutoDeliver
 	cfg.LowStockThreshold = row.LowStockThreshold
 	cfg.BlockedBuyers = decodeShopBlockedBuyers(row.BlockedBuyers)
 	cfg.TrialEnable = row.TrialEnable
@@ -290,6 +302,7 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 			"wallet_enable":       settings.WalletEnable,
 			"min_topup":           settings.MinTopup,
 			"cashback_percent":    settings.CashbackPercent,
+			"wallet_auto_deliver": settings.WalletAutoDeliver,
 			"low_stock_threshold": settings.LowStockThreshold,
 			"blocked_buyers":      string(blockedJSON),
 			"trial_enable":        settings.TrialEnable,
@@ -493,6 +506,9 @@ func (s *ShopService) createOrder(tgUserID int64, plan ShopPlan, inboundIds []in
 	if err := s.checkStock(plan); err != nil {
 		return nil, err
 	}
+	if err := s.checkBuyerLimit(tgUserID, plan); err != nil {
+		return nil, err
+	}
 	quote, err := s.QuoteDiscount(tgUserID, plan, code)
 	if err != nil {
 		return nil, err
@@ -541,6 +557,31 @@ func (s *ShopService) checkStock(plan ShopPlan) error {
 	}
 	if counts.RemainingOf(plan) <= 0 {
 		return ErrShopOutOfStock
+	}
+	return nil
+}
+
+// checkBuyerLimit refuses an order past the plan's per-buyer cap. A rejected
+// order does not count, so a buyer whose payment failed or who cancelled can try
+// again; a renewal counts, because it is another sale of the same package.
+func (s *ShopService) checkBuyerLimit(tgUserID int64, plan ShopPlan) error {
+	if plan.PerBuyer <= 0 {
+		return nil
+	}
+	db := database.GetDB()
+	if db == nil {
+		return errors.New("database is not ready")
+	}
+	var count int64
+	err := db.Model(&model.ShopOrder{}).
+		Where("tg_user_id = ? AND plan_id = ? AND status <> ?",
+			tgUserID, plan.Id, model.ShopOrderRejected).
+		Count(&count).Error
+	if err != nil {
+		return err
+	}
+	if count >= int64(plan.PerBuyer) {
+		return ErrShopPerBuyerLimit
 	}
 	return nil
 }
@@ -1142,6 +1183,10 @@ func normalizeShopPlan(plan ShopPlan) (ShopPlan, error) {
 	}
 	if plan.Stock < 0 || plan.Stock > shopMaxStock {
 		return ShopPlan{}, ErrShopPlanStock
+	}
+	// PerBuyer caps how many copies one buyer may hold; 0 is unlimited.
+	if plan.PerBuyer < 0 || plan.PerBuyer > shopMaxPerBuyer {
+		return ShopPlan{}, ErrShopPlanPerBuyer
 	}
 	return plan, nil
 }

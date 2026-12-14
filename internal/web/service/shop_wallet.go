@@ -395,6 +395,9 @@ func (s *ShopService) payOrderFromWallet(tgUserID int64, plan ShopPlan, inboundI
 	if err := s.checkStock(plan); err != nil {
 		return nil, err
 	}
+	if err := s.checkBuyerLimit(tgUserID, plan); err != nil {
+		return nil, err
+	}
 	quote, err := s.QuoteDiscount(tgUserID, plan, code)
 	if err != nil {
 		return nil, err
