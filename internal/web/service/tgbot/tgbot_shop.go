@@ -435,6 +435,11 @@ func (t *Tgbot) screenShopConfirm(chatID, userID int64, planID string) {
 		"Currency=="+currency,
 		"Card=="+html.EscapeString(cfg.CardNumber),
 		"Holder=="+html.EscapeString(cfg.CardHolder))
+	// The plan's selling line sits right under the price, before the card, so the
+	// buyer reads what the package includes before paying for it.
+	if plan.Note != "" {
+		body += t.I18nBot("tgbot.messages.shopPlanNoteLine", "Note=="+plan.Note)
+	}
 	// The note sits right under the card, where the buyer is about to transfer,
 	// so the owner can add the exact-amount rule or the bank's working hours.
 	if cfg.PaymentNote != "" {
@@ -1160,6 +1165,9 @@ func (t *Tgbot) screenShopRenewConfirm(chatID, userID int64, orderID int, callba
 		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"),
 		"Card=="+html.EscapeString(cfg.CardNumber),
 		"Holder=="+html.EscapeString(cfg.CardHolder))
+	if plan.Note != "" {
+		body += t.I18nBot("tgbot.messages.shopPlanNoteLine", "Note=="+plan.Note)
+	}
 	rows := [][]telego.InlineKeyboardButton{
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopPay", shopCallbackRenewPay+" "+id)),
 	}
