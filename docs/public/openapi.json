@@ -19650,7 +19650,8 @@
                       "stock": 0,
                       "perBuyer": 0,
                       "sellFrom": 0,
-                      "sellUntil": 0
+                      "sellUntil": 0,
+                      "note": ""
                     }
                   ]
                 }
@@ -19663,7 +19664,7 @@
         "tags": [
           "Telegram shop"
         ],
-        "summary": "Add one plan. The server mints a stable id from the category, traffic and days.",
+        "summary": "Add one plan. The server mints a stable id from the category, traffic and days; note is one short selling line the buyer reads on the payment screen.",
         "operationId": "post_panel_api_shop_plans",
         "requestBody": {
           "required": true,
@@ -19681,6 +19682,7 @@
                 "perBuyer": 0,
                 "sellFrom": 0,
                 "sellUntil": 0,
+                "note": "",
                 "disabled": false
               }
             }
@@ -19715,7 +19717,8 @@
                     "stock": 0,
                     "perBuyer": 0,
                     "sellFrom": 0,
-                    "sellUntil": 0
+                    "sellUntil": 0,
+                    "note": ""
                   }
                 }
               }
@@ -19758,6 +19761,7 @@
                 "perBuyer": 0,
                 "sellFrom": 0,
                 "sellUntil": 0,
+                "note": "",
                 "disabled": false
               }
             }

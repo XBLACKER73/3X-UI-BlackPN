@@ -126,6 +126,7 @@ const planDefaults = {
   perBuyer: 0,
   sellFrom: 0,
   sellUntil: 0,
+  note: '',
   enabled: true,
 };
 
@@ -404,6 +405,7 @@ export default function ShopPage() {
             perBuyer: planTarget.perBuyer,
             sellFrom: planTarget.sellFrom ?? 0,
             sellUntil: planTarget.sellUntil ?? 0,
+            note: planTarget.note ?? '',
             enabled: !planTarget.disabled,
           }
         : planDefaults,
@@ -458,6 +460,7 @@ export default function ShopPage() {
         perBuyer: values.perBuyer,
         sellFrom: values.sellFrom,
         sellUntil: values.sellUntil,
+        note: values.note.trim(),
         disabled: !values.enabled,
       };
       const url = planTarget
@@ -669,14 +672,24 @@ export default function ShopPage() {
         title: t('pages.shop.planCategory'),
         dataIndex: 'category',
         width: 170,
-        render: (value: string) =>
-          value ? (
-            <Tag color="geekblue" style={{ margin: 0 }}>
-              {value}
-            </Tag>
-          ) : (
-            <Typography.Text type="secondary">-</Typography.Text>
-          ),
+        render: (value: string, record) => (
+          <Space size={4} wrap>
+            {value ? (
+              <Tag color="geekblue" style={{ margin: 0 }}>
+                {value}
+              </Tag>
+            ) : (
+              <Typography.Text type="secondary">-</Typography.Text>
+            )}
+            {record.note ? (
+              <Tooltip title={record.note}>
+                <Typography.Text type="secondary" aria-label={t('pages.shop.planNote')}>
+                  📝
+                </Typography.Text>
+              </Tooltip>
+            ) : null}
+          </Space>
+        ),
       },
       {
         title: t('pages.shop.planTraffic'),
@@ -2356,6 +2369,14 @@ export default function ShopPage() {
                 </Form.Item>
               </Col>
             </Row>
+            <Form.Item
+              name="note"
+              label={t('pages.shop.planNote')}
+              extra={t('pages.shop.planNoteHint')}
+              rules={[{ max: 120, message: t('pages.shop.errPlanNote') }]}
+            >
+              <Input id="shop-plan-note" maxLength={120} showCount allowClear />
+            </Form.Item>
             <Form.Item
               name="enabled"
               label={t('pages.shop.planStatus')}

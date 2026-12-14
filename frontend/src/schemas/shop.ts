@@ -15,6 +15,8 @@ export const ShopPlanSchema = z.object({
   // The sell window: 0 is an open side, so a plan with both zero sells always.
   sellFrom: z.number().int().nonnegative().optional(),
   sellUntil: z.number().int().nonnegative().optional(),
+  // A short selling line the buyer reads under the plan.
+  note: z.string().optional(),
 });
 
 export type ShopPlan = z.infer<typeof ShopPlanSchema>;
@@ -253,6 +255,7 @@ export function parseShopPlans(raw: unknown): ShopPlan[] {
         perBuyer: Number(value.perBuyer ?? 0),
         sellFrom: Number(value.sellFrom ?? 0),
         sellUntil: Number(value.sellUntil ?? 0),
+        note: String(value.note ?? ''),
       }),
     ];
   });
