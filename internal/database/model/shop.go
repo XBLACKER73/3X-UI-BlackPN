@@ -64,6 +64,11 @@ type ShopConfig struct {
 	LoyaltyEnable  bool `json:"loyaltyEnable" gorm:"column:loyalty_enable;default:false"`
 	LoyaltyOrders  int  `json:"loyaltyOrders" gorm:"column:loyalty_orders;default:0"`
 	LoyaltyPercent int  `json:"loyaltyPercent" gorm:"column:loyalty_percent;default:0"`
+	// TopupBonusPercent adds a share to an approved deposit, from TopupBonusMin up
+	// to a TopupBonusMax bonus; 0 percent turns it off.
+	TopupBonusPercent int   `json:"topupBonusPercent" gorm:"column:topup_bonus_percent;default:0"`
+	TopupBonusMin     int64 `json:"topupBonusMin" gorm:"column:topup_bonus_min;default:0"`
+	TopupBonusMax     int64 `json:"topupBonusMax" gorm:"column:topup_bonus_max;default:0"`
 }
 
 func (ShopConfig) TableName() string { return "shop_configs" }
@@ -170,6 +175,7 @@ const (
 	ShopWalletAdjust        = "adjust"
 	ShopWalletReferral      = "referral"
 	ShopWalletReferralBonus = "referral_bonus"
+	ShopWalletTopupBonus    = "topup_bonus"
 )
 
 // ShopWalletEntry is one line of the wallet ledger. Amount is signed: a credit
@@ -192,9 +198,13 @@ type ShopTopup struct {
 	TgUserID      int64  `json:"tgUserId" gorm:"column:tg_user_id;index"`
 	Amount        int64  `json:"amount"`
 	ReceiptFileID string `json:"receiptFileId" gorm:"column:receipt_file_id"`
-	Status        string `json:"status" gorm:"index;default:awaiting_receipt"`
-	CreatedAt     int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
-	UpdatedAt     int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+	// Bonus is the extra credit the shop added with this deposit, stored so the
+	// buyer's notice and the ledger name the same figure whatever the settings do
+	// afterwards.
+	Bonus     int64  `json:"bonus" gorm:"column:bonus;default:0"`
+	Status    string `json:"status" gorm:"index;default:awaiting_receipt"`
+	CreatedAt int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
 }
 
 func (ShopTopup) TableName() string { return "shop_topups" }

@@ -256,15 +256,26 @@ func (s *ShopService) GetTopup(id int) (*model.ShopTopup, error) {
 	return &topup, nil
 }
 
-// ApproveTopup credits the wallet exactly once: the status change and the credit
-// share a transaction, so a double tap cannot double the money.
+// ApproveTopup credits the wallet exactly once: the status change, the credit
+// and any deposit bonus share a transaction, so a double tap cannot double the
+// money.
 func (s *ShopService) ApproveTopup(id int) (*model.ShopTopup, int64, error) {
 	db := database.GetDB()
 	if db == nil {
 		return nil, 0, errors.New("database is not ready")
 	}
+	// The amount is fixed by the request, so the bonus can be worked out before
+	// the transaction that pays it.
+	pending, err := s.GetTopup(id)
+	if err != nil {
+		return nil, 0, err
+	}
+	bonus := int64(0)
+	if cfg, cfgErr := s.GetConfig(); cfgErr == nil {
+		bonus = topupBonusAmount(cfg, pending.Amount)
+	}
 	var balance int64
-	err := db.Transaction(func(tx *gorm.DB) error {
+	err = db.Transaction(func(tx *gorm.DB) error {
 		topup := model.ShopTopup{}
 		if err := tx.First(&topup, "id = ?", id).Error; err != nil {
 			return err
@@ -276,6 +287,7 @@ func (s *ShopService) ApproveTopup(id int) (*model.ShopTopup, int64, error) {
 			Where("id = ? AND status = ?", id, model.ShopOrderPending).
 			Updates(map[string]any{
 				"status":     model.ShopOrderApproved,
+				"bonus":      bonus,
 				"updated_at": time.Now().UnixMilli(),
 			})
 		if res.Error != nil {
@@ -286,6 +298,13 @@ func (s *ShopService) ApproveTopup(id int) (*model.ShopTopup, int64, error) {
 		}
 		if err := creditWalletTx(tx, topup.TgUserID, topup.Amount, model.ShopWalletTopup, topup.Id); err != nil {
 			return err
+		}
+		// The bonus is a second ledger entry, so the buyer's history shows the
+		// deposit and the gift apart and a refund of one leaves the other alone.
+		if bonus > 0 {
+			if err := creditWalletTx(tx, topup.TgUserID, bonus, model.ShopWalletTopupBonus, topup.Id); err != nil {
+				return err
+			}
 		}
 		var wallet model.ShopWallet
 		if err := tx.First(&wallet, "tg_user_id = ?", topup.TgUserID).Error; err != nil {
@@ -302,6 +321,26 @@ func (s *ShopService) ApproveTopup(id int) (*model.ShopTopup, int64, error) {
 		return nil, 0, err
 	}
 	return topup, balance, nil
+}
+
+// topupBonusAmount is the extra balance an approved deposit earns: a share of
+// the amount once it reaches the minimum, capped at the configured maximum. A
+// zero percent, a deposit below the minimum or a nonsense setting pays nothing.
+func topupBonusAmount(cfg *ShopConfig, amount int64) int64 {
+	if cfg == nil || cfg.TopupBonusPercent <= 0 || amount <= 0 {
+		return 0
+	}
+	if cfg.TopupBonusMin > 0 && amount < cfg.TopupBonusMin {
+		return 0
+	}
+	bonus := amount * int64(cfg.TopupBonusPercent) / 100
+	if bonus <= 0 {
+		return 0
+	}
+	if cfg.TopupBonusMax > 0 && bonus > cfg.TopupBonusMax {
+		bonus = cfg.TopupBonusMax
+	}
+	return bonus
 }
 
 // RejectTopup refuses a request without moving money.

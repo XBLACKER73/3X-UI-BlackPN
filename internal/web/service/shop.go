@@ -111,6 +111,11 @@ type ShopSettings struct {
 	LoyaltyEnable  bool `json:"loyaltyEnable"`
 	LoyaltyOrders  int  `json:"loyaltyOrders"`
 	LoyaltyPercent int  `json:"loyaltyPercent"`
+	// TopupBonusPercent pays a share of an approved deposit as extra balance,
+	// starting at TopupBonusMin and never above TopupBonusMax when that is set.
+	TopupBonusPercent int   `json:"topupBonusPercent"`
+	TopupBonusMin     int64 `json:"topupBonusMin"`
+	TopupBonusMax     int64 `json:"topupBonusMax"`
 }
 
 // ShopConfig is the settings with the plans decoded. The bot edits this exact
@@ -229,6 +234,10 @@ var (
 	ErrShopLoyaltyOrders = errors.New("loyalty orders must be a whole number from 1 to 1000")
 	// ErrShopLoyaltyPercent bounds the repeat-buyer share.
 	ErrShopLoyaltyPercent = errors.New("loyalty percent must be a whole number from 1 to 90")
+	// ErrShopTopupBonusPercent bounds the share added to an approved deposit.
+	ErrShopTopupBonusPercent = errors.New("the top-up bonus percent must be a whole number from 0 to 100")
+	// ErrShopTopupBonusAmount bounds the deposit threshold and the bonus cap.
+	ErrShopTopupBonusAmount = errors.New("the top-up bonus minimum and cap must be 0 or a whole number up to 1000000000")
 )
 
 // shopOrderMu makes the pending check and the insert one step: two taps that
@@ -300,6 +309,9 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	cfg.LoyaltyEnable = row.LoyaltyEnable
 	cfg.LoyaltyOrders = row.LoyaltyOrders
 	cfg.LoyaltyPercent = row.LoyaltyPercent
+	cfg.TopupBonusPercent = row.TopupBonusPercent
+	cfg.TopupBonusMin = row.TopupBonusMin
+	cfg.TopupBonusMax = row.TopupBonusMax
 	return cfg, nil
 }
 
@@ -403,6 +415,17 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 	if settings.LoyaltyEnable && settings.LoyaltyOrders < 1 {
 		return ErrShopLoyaltyOrders
 	}
+	// A deposit bonus is money the shop gives away, so its share is capped at a
+	// full refund and its two amounts stay in the same range as every price.
+	if settings.TopupBonusPercent < 0 || settings.TopupBonusPercent > 100 {
+		return ErrShopTopupBonusPercent
+	}
+	if settings.TopupBonusMin < 0 || settings.TopupBonusMin > shopMaxReward {
+		return ErrShopTopupBonusAmount
+	}
+	if settings.TopupBonusMax < 0 || settings.TopupBonusMax > shopMaxReward {
+		return ErrShopTopupBonusAmount
+	}
 	inboundIdsJSON, err := json.Marshal(settings.InboundIds)
 	if err != nil {
 		return err
@@ -447,6 +470,9 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 			"loyalty_enable":           settings.LoyaltyEnable,
 			"loyalty_orders":           settings.LoyaltyOrders,
 			"loyalty_percent":          settings.LoyaltyPercent,
+			"topup_bonus_percent":      settings.TopupBonusPercent,
+			"topup_bonus_min":          settings.TopupBonusMin,
+			"topup_bonus_max":          settings.TopupBonusMax,
 		}).Error
 }
 
