@@ -361,7 +361,12 @@
       "topupPresetsHint": "حداکثر پنج مبلغ کیف پول که به‌صورت دکمه نمایش داده می‌شوند؛ هر کدام حداقل مبلغ شارژ. خالی بگذارید تا دکمه‌ای نباشد.",
       "errPaymentNote": "یادداشت پرداخت باید حداکثر ۳۰۰ نویسه باشد.",
       "errSupportLink": "لینک پشتیبانی باید با http://، https:// یا tg:// شروع شود.",
-      "errTopupPresets": "حداکثر پنج مبلغ سریع، هر کدام حداقل مبلغ شارژ و در محدودهٔ مجاز شارژ."
+      "errTopupPresets": "حداکثر پنج مبلغ سریع، هر کدام حداقل مبلغ شارژ و در محدودهٔ مجاز شارژ.",
+      "rejectReasons": "دلایل رد سفارش",
+      "rejectReasonsHint": "حداکثر شش یادداشت کوتاه که هنگام رد سفارش می‌توانید بچسبانید. ربات آن‌ها را به‌صورت دکمه نشان می‌دهد و پنل به‌عنوان پیشنهاد. موارد تکراری و خالی حذف می‌شوند.",
+      "errRejectReasons": "حداکثر شش دلیل، هر کدام حداکثر ۶۰ نویسه.",
+      "rejectReasonHint": "یک دلیل ذخیره‌شده انتخاب کنید یا دلیل خودتان را بنویسید (حداکثر ۳۰۰ نویسه).",
+      "rejectReasonLabel": "دلیل رد سفارش"
     },
     "login": {
       "hello": "سلام",
@@ -3285,7 +3290,9 @@
       "shopSaleBanner": "🔥 <b>حراج: {{ .Percent }}٪ تخفیف روی همهٔ پلن‌ها</b>\n\n",
       "shopSaleLine": "\n🔥 حراج {{ .Percent }}٪: {{ .Original }} → <b>{{ .Price }}</b> {{ .Currency }} ({{ .Discount }} تخفیف)",
       "shopDailyReport": "📊 <b>گزارش روزانهٔ فروشگاه</b>\n\n🧾 سفارش‌ها (۲۴ ساعت): <b>{{ .Orders }}</b> · تأییدشده {{ .Approved }}\n💰 درآمد: <b>{{ .Revenue }} {{ .Currency }}</b>\n⌛ منتظر رسید: {{ .Awaiting }}\n🕓 در انتظار تأیید: {{ .Pending }}\n💳 شارژهای در انتظار: {{ .Topups }}\n📦 کمبود موجودی: {{ .LowStock }}",
-      "shopPaymentNote": "\n📝 {{ .Note }}"
+      "shopPaymentNote": "\n📝 {{ .Note }}",
+      "shopOrderRejectReason": "\n\n💬 {{ .Reason }}",
+      "shopRejectPick": "✋ <b>سفارش #{{ .Order }}</b>\nدلیلی را که برای خریدار فرستاده می‌شود انتخاب کنید."
     },
     "buttons": {
       "shopSetPlans": "📦 پلن‌ها و قیمت‌ها",
@@ -3395,7 +3402,8 @@
       "shopCancelOrder": "🗑 لغو سفارش",
       "shopChannelJoin": "📣 عضویت در کانال",
       "shopOrdersOpen": "📋 سفارش‌های در انتظار",
-      "shopSupport": "🆘 پشتیبانی"
+      "shopSupport": "🆘 پشتیبانی",
+      "shopRejectNoReason": "🚫 بدون دلیل"
     },
     "answers": {
       "shopApproved": "✅ سفارش #{{ .Order }} تأیید شد.",

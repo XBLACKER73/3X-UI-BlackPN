@@ -361,7 +361,12 @@
       "topupPresetsHint": "Up to five wallet amounts shown as buttons, each at least the minimum deposit. Leave empty for none.",
       "errPaymentNote": "The payment note must be at most 300 characters.",
       "errSupportLink": "The support link must start with http://, https:// or tg://.",
-      "errTopupPresets": "Use at most five quick amounts, each at least the minimum deposit and within the charge limit."
+      "errTopupPresets": "Use at most five quick amounts, each at least the minimum deposit and within the charge limit.",
+      "rejectReasons": "Rejection reasons",
+      "rejectReasonsHint": "Up to six short notes you can attach when refusing an order. The bot shows them as buttons and the panel suggests them here. Duplicates and blanks are dropped.",
+      "errRejectReasons": "Use at most six reasons of at most 60 characters each.",
+      "rejectReasonHint": "Pick a saved reason or type your own (up to 300 characters).",
+      "rejectReasonLabel": "Rejection reason"
     },
     "login": {
       "hello": "Привет!",
@@ -3285,7 +3290,9 @@
       "shopSaleBanner": "🔥 <b>Sale: {{ .Percent }}% off every plan</b>\n\n",
       "shopSaleLine": "\n🔥 Sale {{ .Percent }}%: {{ .Original }} → <b>{{ .Price }}</b> {{ .Currency }} ({{ .Discount }} off)",
       "shopDailyReport": "📊 <b>Daily shop report</b>\n\n🧾 Orders (24h): <b>{{ .Orders }}</b> · approved {{ .Approved }}\n💰 Revenue: <b>{{ .Revenue }} {{ .Currency }}</b>\n⌛ Waiting receipt: {{ .Awaiting }}\n🕓 Pending approval: {{ .Pending }}\n💳 Pending top-ups: {{ .Topups }}\n📦 Low stock: {{ .LowStock }}",
-      "shopPaymentNote": "\n📝 {{ .Note }}"
+      "shopPaymentNote": "\n📝 {{ .Note }}",
+      "shopOrderRejectReason": "\n\n💬 {{ .Reason }}",
+      "shopRejectPick": "✋ <b>Order #{{ .Order }}</b>\nPick the reason to send the buyer."
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",
@@ -3395,7 +3402,8 @@
       "shopCancelOrder": "🗑 Cancel order",
       "shopChannelJoin": "📣 Join the channel",
       "shopOrdersOpen": "📋 Pending orders",
-      "shopSupport": "🆘 Support"
+      "shopSupport": "🆘 Support",
+      "shopRejectNoReason": "🚫 No reason"
     },
     "answers": {
       "shopApproved": "✅ Order #{{ .Order }} approved.",
