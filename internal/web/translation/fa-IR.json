@@ -308,7 +308,16 @@
       "loyaltyPercent": "درصد وفاداری",
       "loyaltyPercentHint": "درصدی که پیش از اعمال کد تخفیف از قیمت پلن کم می‌شود.",
       "errLoyaltyOrders": "وفاداری به حداقل یک سفارش تأییدشده نیاز دارد.",
-      "errLoyaltyPercent": "تخفیف وفاداری به درصدی از ۱ تا ۹۰ نیاز دارد."
+      "errLoyaltyPercent": "تخفیف وفاداری به درصدی از ۱ تا ۹۰ نیاز دارد.",
+      "topupBonus": "پاداش شارژ",
+      "topupBonusPercent": "درصد پاداش",
+      "topupBonusPercentHint": "موجودی بیشتری که با هر شارژ تأییدشده هدیه داده می‌شود؛ ۰ این پاداش را خاموش می‌کند.",
+      "topupBonusMin": "کمترین شارژ",
+      "topupBonusMinHint": "شارژهای کمتر از این مبلغ پاداش نمی‌گیرند.",
+      "topupBonusMax": "سقف پاداش",
+      "topupBonusMaxHint": "بیشترین پاداشی که یک شارژ می‌تواند بگیرد؛ ۰ یعنی بی‌سقف.",
+      "errTopupBonusPercent": "درصد پاداش شارژ باید عددی صحیح از ۰ تا ۱۰۰ باشد.",
+      "errTopupBonusAmount": "کمترین شارژ و سقف پاداش باید ۰ یا مبلغی مثبت باشند."
     },
     "login": {
       "hello": "سلام",
@@ -3214,7 +3223,13 @@
       "shopReferralWelcome": "🎁 پاداش خوش‌آمدگویی: {{ .Amount }} {{ .Currency }} به کیف پولتان اضافه شد.",
       "shopReminderTraffic": "⚠️ <b>{{ .Email }}</b> فقط {{ .Remaining }} باقی دارد ({{ .Percent }}٪ مصرف شده). پیش از تمام شدنش تمدید کنید.",
       "shopReminderExpiry": "⏳ <b>{{ .Email }}</b> در {{ .Date }} منقضی می‌شود. برای ادامه، تمدیدش کنید.",
-      "shopConfirmLoyalty": "💚 خریدار وفادار: {{ .Original }} → <b>{{ .Price }}</b> {{ .Currency }} ({{ .Discount }} تخفیف)"
+      "shopConfirmLoyalty": "💚 خریدار وفادار: {{ .Original }} → <b>{{ .Price }}</b> {{ .Currency }} ({{ .Discount }} تخفیف)",
+      "walletTopupBonus": "\r\n🎁 پاداش شارژ: +{{ .Bonus }} {{ .Currency }}",
+      "walletBonusHint": "\r\n\r\n🎁 از {{ .Min }} {{ .Currency }} به بالا، <b>{{ .Percent }}٪</b> موجودی بیشتر هدیه می‌گیرید.",
+      "walletBonusHintAll": "\r\n\r\n🎁 روی هر شارژ، <b>{{ .Percent }}٪</b> موجودی بیشتر هدیه می‌گیرید.",
+      "walletBonusHintCap": " (حداکثر {{ .Max }} {{ .Currency }})",
+      "walletKindTopupBonus": "پاداش شارژ",
+      "walletKindReferralBonus": "پاداش معرفی"
     },
     "buttons": {
       "shopSetPlans": "📦 پلن‌ها و قیمت‌ها",

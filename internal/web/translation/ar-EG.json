@@ -308,7 +308,16 @@
       "loyaltyPercent": "Loyalty percent",
       "loyaltyPercentHint": "Share taken off the plan price before any coupon is applied.",
       "errLoyaltyOrders": "Loyalty needs at least one approved order.",
-      "errLoyaltyPercent": "A loyalty discount needs a percent from 1 to 90."
+      "errLoyaltyPercent": "A loyalty discount needs a percent from 1 to 90.",
+      "topupBonus": "Deposit bonus",
+      "topupBonusPercent": "Bonus percent",
+      "topupBonusPercentHint": "Extra balance added with every approved deposit; 0 turns the bonus off.",
+      "topupBonusMin": "Minimum deposit",
+      "topupBonusMinHint": "Deposits below this amount earn no bonus.",
+      "topupBonusMax": "Bonus cap",
+      "topupBonusMaxHint": "Largest bonus one deposit can earn; 0 means no cap.",
+      "errTopupBonusPercent": "The deposit bonus percent must be a whole number from 0 to 100.",
+      "errTopupBonusAmount": "The minimum deposit and the bonus cap must be 0 or a positive amount."
     },
     "login": {
       "hello": "أهلا",
@@ -3214,7 +3223,13 @@
       "shopReferralWelcome": "🎁 Welcome bonus: {{ .Amount }} {{ .Currency }} was added to your wallet.",
       "shopReminderTraffic": "⚠️ <b>{{ .Email }}</b> has {{ .Remaining }} left ({{ .Percent }}% used). Renew it before it runs out.",
       "shopReminderExpiry": "⏳ <b>{{ .Email }}</b> expires on {{ .Date }}. Renew it to keep it running.",
-      "shopConfirmLoyalty": "💚 Loyal buyer: {{ .Original }} → <b>{{ .Price }}</b> {{ .Currency }} ({{ .Discount }} off)"
+      "shopConfirmLoyalty": "💚 Loyal buyer: {{ .Original }} → <b>{{ .Price }}</b> {{ .Currency }} ({{ .Discount }} off)",
+      "walletTopupBonus": "\r\n🎁 Deposit bonus: +{{ .Bonus }} {{ .Currency }}",
+      "walletBonusHint": "\r\n\r\n🎁 From {{ .Min }} {{ .Currency }} we add <b>{{ .Percent }}%</b> extra balance.",
+      "walletBonusHintAll": "\r\n\r\n🎁 We add <b>{{ .Percent }}%</b> extra balance to every deposit.",
+      "walletBonusHintCap": " (up to {{ .Max }} {{ .Currency }})",
+      "walletKindTopupBonus": "deposit bonus",
+      "walletKindReferralBonus": "referral reward"
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",
