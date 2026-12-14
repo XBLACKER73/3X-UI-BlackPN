@@ -1,9 +1,10 @@
 ---
 title: Telegram shop
-description: 'Settings, plans and orders of the Telegram bot shop. Settings and
-  plans are separate resources: a plan editor saves one package and the card
-  details save on their own, so the two never overwrite each other. Approving an
-  order creates the client and delivers the links; all endpoints under
+description: 'Settings, plans, orders and wallet top-ups of the Telegram bot
+  shop. Settings and plans are separate resources: a plan editor saves one
+  package and the card details save on their own, so the two never overwrite
+  each other. Approving an order creates the client and delivers the links;
+  approving a top-up credits the buyer wallet once. All endpoints under
   /panel/api/shop.'
 full: true
 _openapi:
@@ -42,6 +43,33 @@ _openapi:
     - depth: 2
       title: Reject a pending order and tell the buyer.
       url: '#reject-a-pending-order-and-tell-the-buyer'
+    - depth: 2
+      title: List the wallet charge requests, newest first, with their receipt and
+        status.
+      url: '#list-the-wallet-charge-requests-newest-first-with-their-receipt-and-status'
+    - depth: 2
+      title: Approve a charge request, credit the wallet exactly once and tell the
+        buyer.
+      url: '#approve-a-charge-request-credit-the-wallet-exactly-once-and-tell-the-buyer'
+    - depth: 2
+      title: Reject a charge request without moving money and tell the buyer.
+      url: '#reject-a-charge-request-without-moving-money-and-tell-the-buyer'
+    - depth: 2
+      title: List every discount code with its limits, its scope and how often it was
+        used.
+      url: '#list-every-discount-code-with-its-limits-its-scope-and-how-often-it-was-used'
+    - depth: 2
+      title: Create a discount code, or replace the row an edit names. A percent value
+        is a share of the price, an amount value is shop currency. Empty plan
+        and category lists cover the whole store; 0 uses or 0 expiry means no
+        cap.
+      url: '#create-a-discount-code-or-replace-the-row-an-edit-names-a-percent-value-is-a-share-of-the-price-an-amount-value-is-shop-currency-empty-plan-and-category-lists-cover-the-whole-store-0-uses-or-0-expiry-means-no-cap'
+    - depth: 2
+      title: Switch one discount code on or off without losing its counter.
+      url: '#switch-one-discount-code-on-or-off-without-losing-its-counter'
+    - depth: 2
+      title: Delete one discount code. Orders that used it keep their snapshot.
+      url: '#delete-one-discount-code-orders-that-used-it-keep-their-snapshot'
   structuredData:
     headings:
       - content: Read the shop settings (open state, card and sale inbounds).
@@ -66,6 +94,26 @@ _openapi:
         id: approve-a-pending-order-create-its-client-and-deliver-the-links
       - content: Reject a pending order and tell the buyer.
         id: reject-a-pending-order-and-tell-the-buyer
+      - content: List the wallet charge requests, newest first, with their receipt and
+          status.
+        id: list-the-wallet-charge-requests-newest-first-with-their-receipt-and-status
+      - content: Approve a charge request, credit the wallet exactly once and tell the
+          buyer.
+        id: approve-a-charge-request-credit-the-wallet-exactly-once-and-tell-the-buyer
+      - content: Reject a charge request without moving money and tell the buyer.
+        id: reject-a-charge-request-without-moving-money-and-tell-the-buyer
+      - content: List every discount code with its limits, its scope and how often it
+          was used.
+        id: list-every-discount-code-with-its-limits-its-scope-and-how-often-it-was-used
+      - content: Create a discount code, or replace the row an edit names. A percent
+          value is a share of the price, an amount value is shop currency. Empty
+          plan and category lists cover the whole store; 0 uses or 0 expiry
+          means no cap.
+        id: create-a-discount-code-or-replace-the-row-an-edit-names-a-percent-value-is-a-share-of-the-price-an-amount-value-is-shop-currency-empty-plan-and-category-lists-cover-the-whole-store-0-uses-or-0-expiry-means-no-cap
+      - content: Switch one discount code on or off without losing its counter.
+        id: switch-one-discount-code-on-or-off-without-losing-its-counter
+      - content: Delete one discount code. Orders that used it keep their snapshot.
+        id: delete-one-discount-code-orders-that-used-it-keep-their-snapshot
     contents: []
 ---
 
@@ -76,7 +124,7 @@ export default function Layout(props) {
   return (
     <>
       {props.children}
-      <OpenAPIPage document="./public/openapi.json" webhooks={[]} operations={[{"path":"/panel/api/shop/config","method":"get"},{"path":"/panel/api/shop/config","method":"post"},{"path":"/panel/api/shop/plans","method":"get"},{"path":"/panel/api/shop/plans","method":"post"},{"path":"/panel/api/shop/plans/{id}/update","method":"post"},{"path":"/panel/api/shop/plans/{id}/delete","method":"post"},{"path":"/panel/api/shop/orders","method":"get"},{"path":"/panel/api/shop/stats","method":"get"},{"path":"/panel/api/shop/orders/{id}/approve","method":"post"},{"path":"/panel/api/shop/orders/{id}/reject","method":"post"}]} showTitle />
+      <OpenAPIPage document="./public/openapi.json" webhooks={[]} operations={[{"path":"/panel/api/shop/config","method":"get"},{"path":"/panel/api/shop/config","method":"post"},{"path":"/panel/api/shop/plans","method":"get"},{"path":"/panel/api/shop/plans","method":"post"},{"path":"/panel/api/shop/plans/{id}/update","method":"post"},{"path":"/panel/api/shop/plans/{id}/delete","method":"post"},{"path":"/panel/api/shop/orders","method":"get"},{"path":"/panel/api/shop/stats","method":"get"},{"path":"/panel/api/shop/orders/{id}/approve","method":"post"},{"path":"/panel/api/shop/orders/{id}/reject","method":"post"},{"path":"/panel/api/shop/topups","method":"get"},{"path":"/panel/api/shop/topups/{id}/approve","method":"post"},{"path":"/panel/api/shop/topups/{id}/reject","method":"post"},{"path":"/panel/api/shop/discounts","method":"get"},{"path":"/panel/api/shop/discounts","method":"post"},{"path":"/panel/api/shop/discounts/{id}/toggle","method":"post"},{"path":"/panel/api/shop/discounts/{id}/delete","method":"post"}]} showTitle />
     </>
   );
 }
