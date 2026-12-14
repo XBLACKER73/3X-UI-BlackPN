@@ -335,7 +335,18 @@
       "receiptNudge": "Receipt reminder",
       "receiptNudgeMinutes": "Remind after (minutes)",
       "receiptNudgeMinutesHint": "A buyer who opened a checkout but has not sent the receipt is reminded once after this long; 0 turns the reminder off.",
-      "errReceiptNudge": "The receipt reminder must be a whole number from 0 to 1440 minutes."
+      "errReceiptNudge": "The receipt reminder must be a whole number from 0 to 1440 minutes.",
+      "sale": "Storewide sale",
+      "saleEnable": "Sale is live",
+      "saleEnableHint": "Takes the rate off every plan while the window is open; a coupon and the loyalty share then come off what is left.",
+      "salePercent": "Discount rate",
+      "salePercentHint": "A whole number from 1 to 90 percent off the plan price.",
+      "saleStartsAt": "Starts at",
+      "saleStartsAtHint": "Leave empty to start immediately.",
+      "saleEndsAt": "Ends at",
+      "saleEndsAtHint": "Leave empty to keep the sale until it is switched off.",
+      "errSalePercent": "The sale rate must be a whole number from 1 to 90 percent.",
+      "errSaleWindow": "The sale must end after it starts."
     },
     "login": {
       "hello": "Dobrý deň",
@@ -3255,7 +3266,9 @@
       "shopOrderExpired": "⌛ <b>Order #{{ .Order }} expired</b>\r\n\r\nThe receipt for {{ .Title }} did not arrive in time, so the order was cancelled and nothing was charged. You can order again anytime.",
       "shopChannelGate": "🔒 <b>Join our channel first</b>\r\n\r\nThis shop is for channel members only. Join the channel, then come back and order again.",
       "shopChannelGateAlert": "Join the channel first, then order.",
-      "shopOrderReceiptNudge": "🧾 <b>Order #{{ .Order }} is waiting for its receipt</b>\r\n\r\nTransfer {{ .Price }} {{ .Currency }} for {{ .Title }} to this card:\n💳 <code>{{ .Card }}</code>\n👤 {{ .Holder }}\r\n\r\nThen send the <b>card-to-card receipt photo</b> in this chat. If you changed your mind, you can cancel the order from your orders."
+      "shopOrderReceiptNudge": "🧾 <b>Order #{{ .Order }} is waiting for its receipt</b>\r\n\r\nTransfer {{ .Price }} {{ .Currency }} for {{ .Title }} to this card:\n💳 <code>{{ .Card }}</code>\n👤 {{ .Holder }}\r\n\r\nThen send the <b>card-to-card receipt photo</b> in this chat. If you changed your mind, you can cancel the order from your orders.",
+      "shopSaleBanner": "🔥 <b>Sale: {{ .Percent }}% off every plan</b>\n\n",
+      "shopSaleLine": "\n🔥 Sale {{ .Percent }}%: {{ .Original }} → <b>{{ .Price }}</b> {{ .Currency }} ({{ .Discount }} off)"
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",
