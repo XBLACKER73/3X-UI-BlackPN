@@ -101,6 +101,9 @@ type ShopConfig struct {
 	// RejectReasons holds the admin's canned notes for a refused order as a JSON
 	// array, so the bot can offer them as buttons and the panel as suggestions.
 	RejectReasons string `json:"rejectReasons" gorm:"column:reject_reasons;type:text"`
+	// DeliverNotes holds the admin's canned notes for a delivered order as a JSON
+	// array: a welcome line, a usage rule, the support handle.
+	DeliverNotes string `json:"deliverNotes" gorm:"column:deliver_notes;type:text"`
 	// FeedbackEnable asks a buyer how the purchase went once the order is
 	// delivered; FeedbackDelayHours is the wait before the question.
 	FeedbackEnable     bool `json:"feedbackEnable" gorm:"column:feedback_enable;default:false"`
@@ -162,6 +165,9 @@ type ShopOrder struct {
 	// RejectReason is the admin's note on a refused order, sent to the buyer so a
 	// cancellation says why instead of leaving them guessing.
 	RejectReason string `json:"rejectReason" gorm:"column:reject_reason;type:text"`
+	// DeliverNote is the admin's note on a delivered order, riding with the links
+	// so a welcome line or a usage rule arrives with the config itself.
+	DeliverNote string `json:"deliverNote" gorm:"column:deliver_note;type:text"`
 	// FeedbackAskedAt is when the buyer was asked how the purchase went; 0 means
 	// not yet, so one order earns at most one request. FeedbackRating is the
 	// buyer's one-word answer, empty until they tap.

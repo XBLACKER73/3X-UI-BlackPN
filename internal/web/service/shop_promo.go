@@ -696,37 +696,58 @@ func decodeShopBlockedBuyers(raw string) []int64 {
 	return normalizeBlockedBuyers(ids)
 }
 
-// normalizeShopRejectReasons trims the canned rejection notes and drops the
-// repeats and blanks, keeping the order the owner typed so the bot's buttons read
-// the way they were written.
-func normalizeShopRejectReasons(reasons []string) []string {
-	out := make([]string, 0, len(reasons))
+// normalizeShopNoteList trims the canned notes and drops the repeats and blanks,
+// keeping the order the owner typed so the bot's buttons read the way they were
+// written. Rejection and delivery notes share it, so both stay readable lists.
+func normalizeShopNoteList(notes []string) []string {
+	out := make([]string, 0, len(notes))
 	seen := map[string]bool{}
-	for _, reason := range reasons {
-		reason = strings.TrimSpace(reason)
-		if reason == "" {
+	for _, note := range notes {
+		note = strings.TrimSpace(note)
+		if note == "" {
 			continue
 		}
-		key := strings.ToLower(reason)
+		key := strings.ToLower(note)
 		if seen[key] {
 			continue
 		}
 		seen[key] = true
-		out = append(out, reason)
+		out = append(out, note)
 	}
 	return out
 }
 
+// normalizeShopRejectReasons keeps the canned rejection notes in owner order.
+func normalizeShopRejectReasons(reasons []string) []string {
+	return normalizeShopNoteList(reasons)
+}
+
+// normalizeShopDeliverNotes keeps the canned delivery notes in owner order.
+func normalizeShopDeliverNotes(notes []string) []string {
+	return normalizeShopNoteList(notes)
+}
+
 // decodeShopRejectReasons reads the stored JSON list of canned notes.
 func decodeShopRejectReasons(raw string) []string {
-	reasons := []string{}
+	return decodeShopNoteList(raw)
+}
+
+// decodeShopDeliverNotes reads the stored JSON list of delivery notes.
+func decodeShopDeliverNotes(raw string) []string {
+	return decodeShopNoteList(raw)
+}
+
+// decodeShopNoteList reads one stored JSON note array, answering an empty list
+// for a blank or broken column so a bad row never hides the whole shop.
+func decodeShopNoteList(raw string) []string {
+	notes := []string{}
 	if strings.TrimSpace(raw) == "" {
-		return reasons
+		return notes
 	}
-	if err := json.Unmarshal([]byte(raw), &reasons); err != nil {
+	if err := json.Unmarshal([]byte(raw), &notes); err != nil {
 		return []string{}
 	}
-	return normalizeShopRejectReasons(reasons)
+	return normalizeShopNoteList(notes)
 }
 
 // isUniqueViolation reports a duplicate-key error from either driver, so the

@@ -192,6 +192,9 @@ type ShopSettings struct {
 	// RejectReasons are the owner's canned notes for a refused order. The bot
 	// offers them as buttons, so one tap both rejects and explains.
 	RejectReasons []string `json:"rejectReasons"`
+	// DeliverNotes are the owner's canned notes for a delivered order: a welcome
+	// line, a usage rule, the support handle. The bot offers them on approval.
+	DeliverNotes []string `json:"deliverNotes"`
 	// FeedbackEnable asks the buyer how the purchase went once it is delivered,
 	// FeedbackDelayHours later. The answer is one tap, so it costs them nothing.
 	FeedbackEnable     bool `json:"feedbackEnable"`
@@ -271,6 +274,13 @@ const (
 	// shopMaxRejectReasonLen bounds a typed reason on the panel, which the buyer
 	// reads as a paragraph under the cancellation.
 	shopMaxRejectReasonLen = 300
+	// shopMaxDeliverNotes and shopMaxDeliverNoteText mirror the rejection limits:
+	// the bot turns each note into one button on the approval screen.
+	shopMaxDeliverNotes    = 6
+	shopMaxDeliverNoteText = 60
+	// shopMaxDeliverNoteLen bounds a typed delivery note, which the buyer reads
+	// under their links.
+	shopMaxDeliverNoteLen = 300
 	// shopMaxFeedbackDelayHours caps the wait before asking for feedback at 30
 	// days: a query about a month-old purchase is noise, not a review.
 	shopMaxFeedbackDelayHours = 720
@@ -375,6 +385,11 @@ var (
 	ErrShopRejectReasons = errors.New("the shop takes at most 6 rejection reasons of at most 60 characters each")
 	// ErrShopRejectReason refuses a typed rejection note past a readable paragraph.
 	ErrShopRejectReason = errors.New("the rejection reason must be at most 300 characters")
+	// ErrShopDeliverNotes refuses more delivery notes than the approval screen can
+	// show, or one long enough to break the button it becomes.
+	ErrShopDeliverNotes = errors.New("the shop takes at most 6 delivery notes of at most 60 characters each")
+	// ErrShopDeliverNote refuses a typed delivery note past a readable paragraph.
+	ErrShopDeliverNote = errors.New("the delivery note must be at most 300 characters")
 	// ErrShopFeedbackDelay refuses a wait outside an hour to thirty days, so a
 	// switched-on feedback request always has a sensible moment to go out.
 	ErrShopFeedbackDelay = errors.New("the feedback delay must be from 1 to 720 hours")
@@ -470,6 +485,7 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	cfg.SupportLink = row.SupportLink
 	cfg.TopupPresets = decodeShopTopupPresets(row.TopupPresets)
 	cfg.RejectReasons = decodeShopRejectReasons(row.RejectReasons)
+	cfg.DeliverNotes = decodeShopDeliverNotes(row.DeliverNotes)
 	cfg.FeedbackEnable = row.FeedbackEnable
 	cfg.FeedbackDelayHours = row.FeedbackDelayHours
 	return cfg, nil
@@ -659,6 +675,21 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 	if err != nil {
 		return err
 	}
+	// Delivery notes follow the same shape: normalized, bounded, and stored as a
+	// JSON list the bot can turn into buttons.
+	settings.DeliverNotes = normalizeShopDeliverNotes(settings.DeliverNotes)
+	if len(settings.DeliverNotes) > shopMaxDeliverNotes {
+		return ErrShopDeliverNotes
+	}
+	for _, note := range settings.DeliverNotes {
+		if len([]rune(note)) > shopMaxDeliverNoteText {
+			return ErrShopDeliverNotes
+		}
+	}
+	deliverNotesJSON, err := json.Marshal(settings.DeliverNotes)
+	if err != nil {
+		return err
+	}
 	// A switched-off question may keep a zero delay, but a switched-on one needs a
 	// real wait, so the bot never asks on delivery itself.
 	if settings.FeedbackEnable || settings.FeedbackDelayHours != 0 {
@@ -728,6 +759,7 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 			"support_link":             settings.SupportLink,
 			"topup_presets":            string(topupPresetsJSON),
 			"reject_reasons":           string(rejectReasonsJSON),
+			"deliver_notes":            string(deliverNotesJSON),
 			"feedback_enable":          settings.FeedbackEnable,
 			"feedback_delay_hours":     settings.FeedbackDelayHours,
 		}).Error
@@ -1229,25 +1261,49 @@ func (s *ShopService) OrdersOfUser(tgUserID int64, limit int) ([]model.ShopOrder
 }
 
 // ClaimOrder moves a pending order to approved in one statement, so two admins
-// tapping approve cannot create the client twice.
+// tapping approve cannot create the client twice. The panel and the bot both go
+// through it, and it is the note-free entry for every caller that has no note.
 func (s *ShopService) ClaimOrder(id int, email string) (bool, error) {
+	return s.claimOrder(id, email, "")
+}
+
+// claimOrder also stores the admin's note in the same update that claims the
+// order, so the delivery message cannot miss it and a failed delivery clears it
+// with the rest of the claim.
+func (s *ShopService) claimOrder(id int, email, note string) (bool, error) {
 	db := database.GetDB()
 	if db == nil {
 		return false, errors.New("database is not ready")
 	}
+	note = strings.TrimSpace(note)
+	updates := map[string]any{
+		"status":     model.ShopOrderApproved,
+		"email":      email,
+		"updated_at": time.Now().UnixMilli(),
+	}
+	if note != "" {
+		updates["deliver_note"] = note
+	}
 	res := db.Model(&model.ShopOrder{}).
 		Where("id = ? AND status = ?", id, model.ShopOrderPending).
-		Updates(map[string]any{
-			"status":     model.ShopOrderApproved,
-			"email":      email,
-			"updated_at": time.Now().UnixMilli(),
-		})
+		Updates(updates)
 	return res.RowsAffected == 1, res.Error
 }
 
 // ApproveOrder claims a pending order and creates its client, so the panel and
 // the bot deliver through one path.
 func (s *ShopService) ApproveOrder(id int) (*model.ShopOrder, error) {
+	return s.ApproveOrderWithNote(id, "")
+}
+
+// ApproveOrderWithNote delivers an order with the admin's note on it. The note
+// is bounded here rather than only in the panel, because the bot's approval
+// picker and any future caller reach the same service.
+func (s *ShopService) ApproveOrderWithNote(id int, note string) (*model.ShopOrder, error) {
+	note = strings.TrimSpace(note)
+	if len([]rune(note)) > shopMaxDeliverNoteLen {
+		return nil, ErrShopDeliverNote
+	}
 	order, err := s.GetOrder(id)
 	if err != nil {
 		return nil, err
@@ -1263,7 +1319,7 @@ func (s *ShopService) ApproveOrder(id int) (*model.ShopOrder, error) {
 	if email == "" {
 		email = s.newOrderEmail(order.TgUserID)
 	}
-	claimed, err := s.ClaimOrder(id, email)
+	claimed, err := s.claimOrder(id, email, note)
 	if err != nil {
 		return nil, err
 	}
@@ -1283,6 +1339,7 @@ func (s *ShopService) ApproveOrder(id int) (*model.ShopOrder, error) {
 	}
 	order.Email = email
 	order.Status = model.ShopOrderApproved
+	order.DeliverNote = note
 	// A delivered order earns its cashback once; a payment problem must not undo
 	// a client Telegram already told the buyer about.
 	if cfg, cfgErr := s.GetConfig(); cfgErr == nil && cfg.CashbackPercent > 0 && order.Price > 0 {
@@ -1527,9 +1584,10 @@ func (s *ShopService) ReopenOrder(id int) error {
 	return db.Model(&model.ShopOrder{}).
 		Where("id = ? AND status = ?", id, model.ShopOrderApproved).
 		Updates(map[string]any{
-			"status":     model.ShopOrderPending,
-			"email":      "",
-			"updated_at": time.Now().UnixMilli(),
+			"status":       model.ShopOrderPending,
+			"email":        "",
+			"deliver_note": "",
+			"updated_at":   time.Now().UnixMilli(),
 		}).Error
 }
 
