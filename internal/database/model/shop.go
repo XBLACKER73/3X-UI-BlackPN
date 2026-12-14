@@ -90,6 +90,14 @@ type ShopConfig struct {
 	ReportEnable bool  `json:"reportEnable" gorm:"column:report_enable;default:false"`
 	ReportHour   int   `json:"reportHour" gorm:"column:report_hour;default:9"`
 	ReportLastAt int64 `json:"reportLastAt" gorm:"column:report_last_at;default:0"`
+	// PaymentNote rides along with the card on the payment screens, for the
+	// exact-amount rule or a bank's working hours.
+	PaymentNote string `json:"paymentNote" gorm:"column:payment_note;type:text"`
+	// SupportLink puts a help button on the shop screens; empty hides it.
+	SupportLink string `json:"supportLink" gorm:"column:support_link;type:text"`
+	// TopupPresets holds the quick wallet amounts as a JSON array, so a buyer can
+	// tap a rounded sum instead of typing it.
+	TopupPresets string `json:"topupPresets" gorm:"column:topup_presets;type:text"`
 }
 
 func (ShopConfig) TableName() string { return "shop_configs" }

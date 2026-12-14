@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -35,6 +36,49 @@ var (
 
 // shopMaxTopup caps one charge request, matching the panel form.
 const shopMaxTopup = 10_000_000_000
+
+// normalizeShopTopupPresets drops non-positive and repeated quick amounts,
+// keeping the order the admin typed so the buttons read as entered.
+func normalizeShopTopupPresets(amounts []int64) []int64 {
+	out := make([]int64, 0, len(amounts))
+	seen := map[int64]bool{}
+	for _, amount := range amounts {
+		if amount <= 0 || seen[amount] {
+			continue
+		}
+		seen[amount] = true
+		out = append(out, amount)
+	}
+	return out
+}
+
+// decodeShopTopupPresets reads the stored JSON list of quick amounts.
+func decodeShopTopupPresets(raw string) []int64 {
+	amounts := []int64{}
+	if strings.TrimSpace(raw) == "" {
+		return amounts
+	}
+	if err := json.Unmarshal([]byte(raw), &amounts); err != nil {
+		return []int64{}
+	}
+	return normalizeShopTopupPresets(amounts)
+}
+
+// validShopSupportLink accepts an empty link, or one Telegram can open as a URL
+// button. A bare handle is refused: only the owner can add the scheme, and a
+// button Telegram rejects would vanish without telling anyone.
+func validShopSupportLink(link string) bool {
+	if link == "" {
+		return true
+	}
+	if len(link) > shopMaxSupportLinkLen || strings.ContainsAny(link, " \t\r\n") {
+		return false
+	}
+	lower := strings.ToLower(link)
+	return strings.HasPrefix(lower, "http://") ||
+		strings.HasPrefix(lower, "https://") ||
+		strings.HasPrefix(lower, "tg://")
+}
 
 // WalletBalance returns the buyer's balance, zero when the wallet was never used.
 func (s *ShopService) WalletBalance(tgUserID int64) (int64, error) {

@@ -140,6 +140,12 @@ type ShopSettings struct {
 	// the server clock so the owner sees the day they are actually working in.
 	ReportEnable bool `json:"reportEnable"`
 	ReportHour   int  `json:"reportHour"`
+	// PaymentNote is an extra line under the card on the payment screens, and
+	// SupportLink is where the help button sends a buyer. Both are optional.
+	PaymentNote string `json:"paymentNote"`
+	SupportLink string `json:"supportLink"`
+	// TopupPresets are quick wallet amounts the buyer taps instead of typing.
+	TopupPresets []int64 `json:"topupPresets"`
 }
 
 // ShopConfig is the settings with the plans decoded. The bot edits this exact
@@ -200,6 +206,12 @@ const (
 	shopMaxChannelLinkLen = 256
 	// shopMaxSalePercent keeps a storewide sale from reaching zero or below.
 	shopMaxSalePercent = 90
+	// shopMaxPaymentNoteLen keeps the note one readable paragraph above the card.
+	shopMaxPaymentNoteLen = 300
+	// shopMaxSupportLinkLen matches the other links the bot sends.
+	shopMaxSupportLinkLen = 256
+	// shopMaxTopupPresets bounds the quick amounts the wallet offers.
+	shopMaxTopupPresets = 5
 )
 
 var (
@@ -282,6 +294,14 @@ var (
 	ErrShopSale = errors.New("the sale needs a rate from 1 to 90 percent and an end after its start")
 	// ErrShopReportHour bounds the daily report to a real hour of the day.
 	ErrShopReportHour = errors.New("the daily report hour must be a whole number from 0 to 23")
+	// ErrShopPaymentNote refuses a payment note longer than a readable paragraph.
+	ErrShopPaymentNote = errors.New("the payment note must be at most 300 characters")
+	// ErrShopSupportLink refuses a help link Telegram would not open, so the
+	// button always works instead of failing silently in the chat.
+	ErrShopSupportLink = errors.New("the support link must be an http, https or tg URL of at most 256 characters")
+	// ErrShopTopupPresets refuses too many quick amounts, or one the wallet would
+	// reject at the tap, which would look like a broken button.
+	ErrShopTopupPresets = errors.New("the wallet takes at most 5 quick amounts, each at least the minimum deposit and within the charge limit")
 )
 
 // shopOrderMu makes the pending check and the insert one step: two taps that
@@ -368,6 +388,9 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	cfg.ReportEnable = row.ReportEnable
 	cfg.ReportHour = row.ReportHour
 	cfg.ReportLastAt = row.ReportLastAt
+	cfg.PaymentNote = row.PaymentNote
+	cfg.SupportLink = row.SupportLink
+	cfg.TopupPresets = decodeShopTopupPresets(row.TopupPresets)
 	return cfg, nil
 }
 
@@ -517,6 +540,29 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 	if settings.ReportHour < 0 || settings.ReportHour > 23 {
 		return ErrShopReportHour
 	}
+	settings.PaymentNote = strings.TrimSpace(settings.PaymentNote)
+	if len([]rune(settings.PaymentNote)) > shopMaxPaymentNoteLen {
+		return ErrShopPaymentNote
+	}
+	settings.SupportLink = strings.TrimSpace(settings.SupportLink)
+	if !validShopSupportLink(settings.SupportLink) {
+		return ErrShopSupportLink
+	}
+	// The quick amounts are normalized first, so a duplicate or a stray zero in
+	// the panel's tag field is not an error the admin has to hunt for.
+	settings.TopupPresets = normalizeShopTopupPresets(settings.TopupPresets)
+	if len(settings.TopupPresets) > shopMaxTopupPresets {
+		return ErrShopTopupPresets
+	}
+	for _, preset := range settings.TopupPresets {
+		if preset > shopMaxTopup || preset < settings.MinTopup {
+			return ErrShopTopupPresets
+		}
+	}
+	topupPresetsJSON, err := json.Marshal(settings.TopupPresets)
+	if err != nil {
+		return err
+	}
 	inboundIdsJSON, err := json.Marshal(settings.InboundIds)
 	if err != nil {
 		return err
@@ -575,6 +621,9 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 			"sale_ends_at":             settings.SaleEndsAt,
 			"report_enable":            settings.ReportEnable,
 			"report_hour":              settings.ReportHour,
+			"payment_note":             settings.PaymentNote,
+			"support_link":             settings.SupportLink,
+			"topup_presets":            string(topupPresetsJSON),
 		}).Error
 }
 
