@@ -2880,13 +2880,13 @@ export const sections: readonly Section[] = [
         path: '/panel/api/shop/config',
         summary: 'Read the shop settings (open state, card, sale inbounds, wallet, trial).',
         response:
-          '{\n  "success": true,\n  "obj": {\n    "enable": true,\n    "cardNumber": "6037-0000-0000-0000",\n    "cardHolder": "Ali",\n    "inboundIds": [1],\n    "trialEnable": true,\n    "trialTrafficGb": 2,\n    "trialDays": 3\n  }\n}',
+          '{\n  "success": true,\n  "obj": {\n    "enable": true,\n    "cardNumber": "6037-0000-0000-0000",\n    "cardHolder": "Ali",\n    "inboundIds": [1],\n    "trialEnable": true,\n    "trialTrafficGb": 2,\n    "trialDays": 3,\n    "renewEnable": true,\n    "renewMode": "add"\n  }\n}',
       },
       {
         method: 'POST',
         path: '/panel/api/shop/config',
         summary: 'Save the shop settings without touching the plans.',
-        body: '{\n  "enable": true,\n  "cardNumber": "6037-0000-0000-0000",\n  "cardHolder": "Ali",\n  "inboundIds": [1],\n  "trialEnable": true,\n  "trialTrafficGb": 2,\n  "trialDays": 3\n}',
+        body: '{\n  "enable": true,\n  "cardNumber": "6037-0000-0000-0000",\n  "cardHolder": "Ali",\n  "inboundIds": [1],\n  "trialEnable": true,\n  "trialTrafficGb": 2,\n  "trialDays": 3,\n  "renewEnable": true,\n  "renewMode": "add"\n}',
         response: '{\n  "success": true,\n  "msg": "Save shop settings",\n  "obj": {}\n}',
       },
       {

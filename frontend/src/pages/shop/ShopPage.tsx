@@ -77,6 +77,8 @@ const emptySettings: ShopSettings = {
   trialEnable: false,
   trialTrafficGb: 0,
   trialDays: 0,
+  renewEnable: false,
+  renewMode: 'add',
 };
 
 const planDefaults = {
@@ -934,6 +936,40 @@ export default function ShopPage() {
                                 </Form.Item>
                               </Col>
                             </>
+                          )}
+                          <Col xs={24} sm={8} md={6}>
+                            <Form.Item
+                              label={t('pages.shop.renewEnable')}
+                              htmlFor="shop-renew-enable"
+                              help={t('pages.shop.renewEnableHint')}
+                            >
+                              <Switch
+                                id="shop-renew-enable"
+                                checked={settings.renewEnable}
+                                onChange={(checked) => patchSettings({ renewEnable: checked })}
+                              />
+                            </Form.Item>
+                          </Col>
+                          {settings.renewEnable && (
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.renewMode')}
+                                htmlFor="shop-renew-mode"
+                                help={t('pages.shop.renewModeHint')}
+                              >
+                                <Select
+                                  id="shop-renew-mode"
+                                  value={settings.renewMode}
+                                  onChange={(value: ShopSettings['renewMode']) =>
+                                    patchSettings({ renewMode: value })
+                                  }
+                                  options={[
+                                    { value: 'add', label: t('pages.shop.renewModeAdd') },
+                                    { value: 'reset', label: t('pages.shop.renewModeReset') },
+                                  ]}
+                                />
+                              </Form.Item>
+                            </Col>
                           )}
                           <Col xs={24} sm={8} md={6}>
                             <Form.Item

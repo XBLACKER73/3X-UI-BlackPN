@@ -28,6 +28,8 @@ export const ShopSettingsSchema = z.object({
   trialEnable: z.boolean(),
   trialTrafficGb: z.number().int().nonnegative(),
   trialDays: z.number().int().nonnegative(),
+  renewEnable: z.boolean(),
+  renewMode: z.enum(['add', 'reset']),
 });
 
 export type ShopSettings = z.infer<typeof ShopSettingsSchema>;
@@ -112,6 +114,10 @@ export function parseShopSettings(raw: unknown): ShopSettings {
     trialEnable: Boolean(value.trialEnable),
     trialTrafficGb: Number(value.trialTrafficGb ?? 0),
     trialDays: Number(value.trialDays ?? 0),
+    // A shop saved before renewal existed has no mode; the default is what the
+    // service also assumes, so the form and the bot agree on an old row.
+    renewEnable: Boolean(value.renewEnable),
+    renewMode: value.renewMode === 'reset' ? 'reset' : 'add',
   });
 }
 

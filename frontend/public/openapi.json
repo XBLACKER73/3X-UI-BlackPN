@@ -19480,7 +19480,9 @@
                     ],
                     "trialEnable": true,
                     "trialTrafficGb": 2,
-                    "trialDays": 3
+                    "trialDays": 3,
+                    "renewEnable": true,
+                    "renewMode": "add"
                   }
                 }
               }
@@ -19510,7 +19512,9 @@
                 ],
                 "trialEnable": true,
                 "trialTrafficGb": 2,
-                "trialDays": 3
+                "trialDays": 3,
+                "renewEnable": true,
+                "renewMode": "add"
               }
             }
           }
