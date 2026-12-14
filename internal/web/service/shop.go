@@ -100,6 +100,11 @@ type ShopSettings struct {
 	ReferralPercent       int    `json:"referralPercent"`
 	ReferralFixed         int64  `json:"referralFixed"`
 	ReferralNewUserCredit int64  `json:"referralNewUserCredit"`
+	// ReminderEnable warns a buyer whose config is nearly used up or close to
+	// expiring. The two thresholds are independent and 0 turns each one off.
+	ReminderEnable         bool `json:"reminderEnable"`
+	ReminderTrafficPercent int  `json:"reminderTrafficPercent"`
+	ReminderExpiryDays     int  `json:"reminderExpiryDays"`
 }
 
 // ShopConfig is the settings with the plans decoded. The bot edits this exact
@@ -208,6 +213,12 @@ var (
 	ErrShopReferralZero = errors.New("a referral reward needs a percent or a fixed amount")
 	// ErrShopReferralWallet refuses a reward the shop cannot store.
 	ErrShopReferralWallet = errors.New("the referral programme needs the wallet")
+	// ErrShopReminderPercent bounds the traffic warning threshold.
+	ErrShopReminderPercent = errors.New("the reminder percent must be a whole number from 0 to 99")
+	// ErrShopReminderDays bounds the expiry warning window.
+	ErrShopReminderDays = errors.New("the expiry reminder must be 0 or a whole number of days up to 60")
+	// ErrShopReminderZero refuses a reminder programme with neither threshold.
+	ErrShopReminderZero = errors.New("a reminder needs a traffic percent or an expiry window")
 )
 
 // shopOrderMu makes the pending check and the insert one step: two taps that
@@ -273,6 +284,9 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	cfg.ReferralPercent = row.ReferralPercent
 	cfg.ReferralFixed = row.ReferralFixed
 	cfg.ReferralNewUserCredit = row.ReferralNewUserCredit
+	cfg.ReminderEnable = row.ReminderEnable
+	cfg.ReminderTrafficPercent = row.ReminderTrafficPercent
+	cfg.ReminderExpiryDays = row.ReminderExpiryDays
 	return cfg, nil
 }
 
@@ -351,6 +365,16 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 			return ErrShopReferralZero
 		}
 	}
+	if settings.ReminderTrafficPercent < 0 || settings.ReminderTrafficPercent > 99 {
+		return ErrShopReminderPercent
+	}
+	if settings.ReminderExpiryDays < 0 || settings.ReminderExpiryDays > 60 {
+		return ErrShopReminderDays
+	}
+	if settings.ReminderEnable &&
+		settings.ReminderTrafficPercent == 0 && settings.ReminderExpiryDays == 0 {
+		return ErrShopReminderZero
+	}
 	inboundIdsJSON, err := json.Marshal(settings.InboundIds)
 	if err != nil {
 		return err
@@ -389,6 +413,9 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 			"referral_percent":         settings.ReferralPercent,
 			"referral_fixed":           settings.ReferralFixed,
 			"referral_new_user_credit": settings.ReferralNewUserCredit,
+			"reminder_enable":          settings.ReminderEnable,
+			"reminder_traffic_percent": settings.ReminderTrafficPercent,
+			"reminder_expiry_days":     settings.ReminderExpiryDays,
 		}).Error
 }
 

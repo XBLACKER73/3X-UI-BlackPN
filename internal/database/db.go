@@ -105,6 +105,7 @@ func allModels() []any {
 		&model.ShopWalletEntry{},
 		&model.ShopTopup{},
 		&model.ShopReferral{},
+		&model.ShopReminder{},
 		&model.XrayTrafficReceipt{},
 		&model.ClientTrafficWindow{},
 		&model.ClientChangeLog{},

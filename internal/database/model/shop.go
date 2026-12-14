@@ -55,6 +55,10 @@ type ShopConfig struct {
 	// ReferralNewUserCredit gives the invited buyer a welcome balance with their
 	// first delivered order; 0 leaves them without a bonus.
 	ReferralNewUserCredit int64 `json:"referralNewUserCredit" gorm:"column:referral_new_user_credit;default:0"`
+	// ReminderEnable sends the automatic warnings; the thresholds decide when.
+	ReminderEnable         bool `json:"reminderEnable" gorm:"column:reminder_enable;default:false"`
+	ReminderTrafficPercent int  `json:"reminderTrafficPercent" gorm:"column:reminder_traffic_percent;default:0"`
+	ReminderExpiryDays     int  `json:"reminderExpiryDays" gorm:"column:reminder_expiry_days;default:0"`
 }
 
 func (ShopConfig) TableName() string { return "shop_configs" }
@@ -211,3 +215,16 @@ type ShopReferral struct {
 }
 
 func (ShopReferral) TableName() string { return "shop_referrals" }
+
+// ShopReminder records one automatic notice already sent for a config, keyed by
+// the limits it was about. A renewal changes the total or the expiry, so the
+// signature changes and the buyer can be reminded again for the new period.
+type ShopReminder struct {
+	Id        int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	Email     string `json:"email" gorm:"column:email;index:idx_shop_reminder_once,unique,priority:1"`
+	Kind      string `json:"kind" gorm:"column:kind;index:idx_shop_reminder_once,unique,priority:2"`
+	Signature string `json:"signature" gorm:"column:signature;index:idx_shop_reminder_once,unique,priority:3"`
+	SentAt    int64  `json:"sentAt" gorm:"column:sent_at;autoCreateTime:milli"`
+}
+
+func (ShopReminder) TableName() string { return "shop_reminders" }
