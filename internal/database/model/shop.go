@@ -42,6 +42,19 @@ type ShopConfig struct {
 	TrialEnable    bool  `json:"trialEnable" gorm:"column:trial_enable;default:false"`
 	TrialTrafficGB int64 `json:"trialTrafficGb" gorm:"column:trial_traffic_gb;default:0"`
 	TrialDays      int   `json:"trialDays" gorm:"column:trial_days;default:0"`
+	// ReferralEnable rewards the buyer who invited a new customer. The reward is
+	// paid once, when the invited buyer's first order is approved.
+	ReferralEnable bool `json:"referralEnable" gorm:"column:referral_enable;default:false"`
+	// ReferralMode picks how the reward is measured: ShopReferralPercent of the
+	// order price, or ShopReferralFixed units of the shop currency.
+	ReferralMode string `json:"referralMode" gorm:"column:referral_mode;default:percent"`
+	// ReferralPercent is the share credited for a percent reward.
+	ReferralPercent int `json:"referralPercent" gorm:"column:referral_percent;default:0"`
+	// ReferralFixed is the amount credited for a fixed reward.
+	ReferralFixed int64 `json:"referralFixed" gorm:"column:referral_fixed;default:0"`
+	// ReferralNewUserCredit gives the invited buyer a welcome balance with their
+	// first delivered order; 0 leaves them without a bonus.
+	ReferralNewUserCredit int64 `json:"referralNewUserCredit" gorm:"column:referral_new_user_credit;default:0"`
 }
 
 func (ShopConfig) TableName() string { return "shop_configs" }
@@ -141,11 +154,13 @@ func (ShopWallet) TableName() string { return "shop_wallets" }
 // Wallet entry kinds. Every balance change names why it happened, so the buyer's
 // history and the admin's audit read the same rows.
 const (
-	ShopWalletTopup    = "topup"
-	ShopWalletOrder    = "order"
-	ShopWalletRefund   = "refund"
-	ShopWalletCashback = "cashback"
-	ShopWalletAdjust   = "adjust"
+	ShopWalletTopup         = "topup"
+	ShopWalletOrder         = "order"
+	ShopWalletRefund        = "refund"
+	ShopWalletCashback      = "cashback"
+	ShopWalletAdjust        = "adjust"
+	ShopWalletReferral      = "referral"
+	ShopWalletReferralBonus = "referral_bonus"
 )
 
 // ShopWalletEntry is one line of the wallet ledger. Amount is signed: a credit
@@ -178,3 +193,21 @@ func (ShopTopup) TableName() string { return "shop_topups" }
 // A top-up walks the same statuses as an order: it waits for the buyer's photo,
 // then for an admin, and only an approved one moves money.
 func (t *ShopTopup) AwaitingReceipt() bool { return t.Status == ShopOrderAwaitingReceipt }
+
+// ShopReferral binds a new buyer to the buyer who invited them. The unique index
+// on NewUserID makes a link claimable once: a second tap from the same account
+// cannot move the credit to another inviter.
+type ShopReferral struct {
+	Id         int   `json:"id" gorm:"primaryKey;autoIncrement"`
+	NewUserID  int64 `json:"newUserId" gorm:"column:new_user_id;uniqueIndex"`
+	ReferrerID int64 `json:"referrerId" gorm:"column:referrer_id;index"`
+	// Credited marks the reward as paid. A rejected first order leaves the row
+	// unpaid, so the buyer who invited them still earns it on a later purchase.
+	Credited bool `json:"credited" gorm:"column:credited;default:false"`
+	// OrderId is the approved order that paid the reward, for the ledger trail.
+	OrderId   int   `json:"orderId" gorm:"column:order_id;default:0"`
+	CreatedAt int64 `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt int64 `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+}
+
+func (ShopReferral) TableName() string { return "shop_referrals" }

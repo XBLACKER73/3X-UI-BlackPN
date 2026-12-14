@@ -93,6 +93,13 @@ type ShopSettings struct {
 	// ShopRenewReset starts the plan's amount again.
 	RenewEnable bool   `json:"renewEnable"`
 	RenewMode   string `json:"renewMode"`
+	// ReferralEnable pays the buyer who invited a new customer; the reward is
+	// measured by ReferralMode over the invited buyer's first approved order.
+	ReferralEnable        bool   `json:"referralEnable"`
+	ReferralMode          string `json:"referralMode"`
+	ReferralPercent       int    `json:"referralPercent"`
+	ReferralFixed         int64  `json:"referralFixed"`
+	ReferralNewUserCredit int64  `json:"referralNewUserCredit"`
 }
 
 // ShopConfig is the settings with the plans decoded. The bot edits this exact
@@ -126,6 +133,17 @@ const (
 	ShopRenewAdd   = "add"
 	ShopRenewReset = "reset"
 )
+
+// Referral reward modes. Percent pays a share of the invited buyer's first
+// order; fixed pays the same amount whatever that order cost.
+const (
+	ShopReferralPercent = "percent"
+	ShopReferralFixed   = "fixed"
+)
+
+// shopMaxReward bounds a fixed reward or a welcome balance, matching the range
+// the panel form accepts so a typo cannot promise an absurd amount.
+const shopMaxReward = 1_000_000_000
 
 // Plan limits match the panel form and reject a value the bot would otherwise
 // sell as a nonsense package.
@@ -172,6 +190,24 @@ var (
 	ErrShopRenewMode = errors.New("renew mode must be add or reset")
 	// ErrShopOrderNotFound names an order id that is gone.
 	ErrShopOrderNotFound = errors.New("shop order not found")
+	// ErrShopReferralMode rejects a reward mode the shop does not know.
+	ErrShopReferralMode = errors.New("referral mode must be percent or fixed")
+	// ErrShopReferralPercent bounds the share of an order a referral may pay.
+	ErrShopReferralPercent = errors.New("referral percent must be a whole number from 0 to 100")
+	// ErrShopReferralAmount bounds a fixed reward or a welcome balance.
+	ErrShopReferralAmount = errors.New("referral amount must be 0 or a whole number up to 1000000000")
+	// ErrShopReferralOff refuses a referral claim while the switch is off.
+	ErrShopReferralOff = errors.New("the referral programme is switched off")
+	// ErrShopReferralSelf refuses a buyer inviting themselves.
+	ErrShopReferralSelf = errors.New("a buyer cannot invite themselves")
+	// ErrShopReferralNoBuyer refuses an inviter who never bought anything, so a
+	// chain of empty accounts cannot mint balance.
+	ErrShopReferralNoBuyer = errors.New("the inviter has not bought anything yet")
+	// ErrShopReferralZero refuses to switch the programme on with no reward to
+	// pay, which would offer a link that does nothing.
+	ErrShopReferralZero = errors.New("a referral reward needs a percent or a fixed amount")
+	// ErrShopReferralWallet refuses a reward the shop cannot store.
+	ErrShopReferralWallet = errors.New("the referral programme needs the wallet")
 )
 
 // shopOrderMu makes the pending check and the insert one step: two taps that
@@ -229,6 +265,14 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	if cfg.RenewMode == "" {
 		cfg.RenewMode = ShopRenewAdd
 	}
+	cfg.ReferralEnable = row.ReferralEnable
+	cfg.ReferralMode = row.ReferralMode
+	if cfg.ReferralMode == "" {
+		cfg.ReferralMode = ShopReferralPercent
+	}
+	cfg.ReferralPercent = row.ReferralPercent
+	cfg.ReferralFixed = row.ReferralFixed
+	cfg.ReferralNewUserCredit = row.ReferralNewUserCredit
 	return cfg, nil
 }
 
@@ -277,6 +321,36 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 	if settings.RenewMode != ShopRenewAdd && settings.RenewMode != ShopRenewReset {
 		return ErrShopRenewMode
 	}
+	// A referral pays into the wallet, so the two either work together or the
+	// programme stays off; a reward with no reward amount is a dead-end link.
+	settings.ReferralMode = strings.TrimSpace(settings.ReferralMode)
+	if settings.ReferralMode == "" {
+		settings.ReferralMode = ShopReferralPercent
+	}
+	if settings.ReferralMode != ShopReferralPercent && settings.ReferralMode != ShopReferralFixed {
+		return ErrShopReferralMode
+	}
+	if settings.ReferralPercent < 0 || settings.ReferralPercent > 100 {
+		return ErrShopReferralPercent
+	}
+	if settings.ReferralFixed < 0 || settings.ReferralFixed > shopMaxReward {
+		return ErrShopReferralAmount
+	}
+	if settings.ReferralNewUserCredit < 0 || settings.ReferralNewUserCredit > shopMaxReward {
+		return ErrShopReferralAmount
+	}
+	if settings.ReferralEnable {
+		if !settings.WalletEnable {
+			return ErrShopReferralWallet
+		}
+		reward := settings.ReferralFixed
+		if settings.ReferralMode == ShopReferralPercent {
+			reward = int64(settings.ReferralPercent)
+		}
+		if reward <= 0 {
+			return ErrShopReferralZero
+		}
+	}
 	inboundIdsJSON, err := json.Marshal(settings.InboundIds)
 	if err != nil {
 		return err
@@ -294,22 +368,27 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 	return db.Model(&model.ShopConfig{}).
 		Where("id = ?", shopConfigRowID).
 		Updates(map[string]any{
-			"enable":              settings.Enable,
-			"card_number":         settings.CardNumber,
-			"card_holder":         settings.CardHolder,
-			"inbound_id":          firstInbound,
-			"inbound_ids":         string(inboundIdsJSON),
-			"wallet_enable":       settings.WalletEnable,
-			"min_topup":           settings.MinTopup,
-			"cashback_percent":    settings.CashbackPercent,
-			"wallet_auto_deliver": settings.WalletAutoDeliver,
-			"low_stock_threshold": settings.LowStockThreshold,
-			"blocked_buyers":      string(blockedJSON),
-			"trial_enable":        settings.TrialEnable,
-			"trial_traffic_gb":    settings.TrialTrafficGB,
-			"trial_days":          settings.TrialDays,
-			"renew_enable":        settings.RenewEnable,
-			"renew_mode":          settings.RenewMode,
+			"enable":                   settings.Enable,
+			"card_number":              settings.CardNumber,
+			"card_holder":              settings.CardHolder,
+			"inbound_id":               firstInbound,
+			"inbound_ids":              string(inboundIdsJSON),
+			"wallet_enable":            settings.WalletEnable,
+			"min_topup":                settings.MinTopup,
+			"cashback_percent":         settings.CashbackPercent,
+			"wallet_auto_deliver":      settings.WalletAutoDeliver,
+			"low_stock_threshold":      settings.LowStockThreshold,
+			"blocked_buyers":           string(blockedJSON),
+			"trial_enable":             settings.TrialEnable,
+			"trial_traffic_gb":         settings.TrialTrafficGB,
+			"trial_days":               settings.TrialDays,
+			"renew_enable":             settings.RenewEnable,
+			"renew_mode":               settings.RenewMode,
+			"referral_enable":          settings.ReferralEnable,
+			"referral_mode":            settings.ReferralMode,
+			"referral_percent":         settings.ReferralPercent,
+			"referral_fixed":           settings.ReferralFixed,
+			"referral_new_user_credit": settings.ReferralNewUserCredit,
 		}).Error
 }
 
@@ -779,6 +858,9 @@ func (s *ShopService) ApproveOrder(id int) (*model.ShopOrder, error) {
 			}
 		}
 	}
+	// The inviter is paid on the invited buyer's first delivered order. This is
+	// logged rather than returned, because the config is already delivered.
+	s.CreditReferralReward(order)
 	return order, nil
 }
 
