@@ -42,6 +42,11 @@ _openapi:
       title: Delete one plan. Existing orders keep their snapshot and config.
       url: '#delete-one-plan-existing-orders-keep-their-snapshot-and-config'
     - depth: 2
+      title: Move one plan a place up or down. The saved order is the order the bot
+        draws its buttons in; the first plan moved up or the last moved down is
+        a no-op.
+      url: '#move-one-plan-a-place-up-or-down-the-saved-order-is-the-order-the-bot-draws-its-buttons-in-the-first-plan-moved-up-or-the-last-moved-down-is-a-no-op'
+    - depth: 2
       title: List the newest shop orders.
       url: '#list-the-newest-shop-orders'
     - depth: 2
@@ -109,6 +114,10 @@ _openapi:
         id: replace-one-plan-the-id-stays-the-same-so-delivered-buttons-keep-working
       - content: Delete one plan. Existing orders keep their snapshot and config.
         id: delete-one-plan-existing-orders-keep-their-snapshot-and-config
+      - content: Move one plan a place up or down. The saved order is the order the bot
+          draws its buttons in; the first plan moved up or the last moved down
+          is a no-op.
+        id: move-one-plan-a-place-up-or-down-the-saved-order-is-the-order-the-bot-draws-its-buttons-in-the-first-plan-moved-up-or-the-last-moved-down-is-a-no-op
       - content: List the newest shop orders.
         id: list-the-newest-shop-orders
       - content: Order counts, approved revenue and plan counts for the summary cards.
@@ -150,7 +159,7 @@ export default function Layout(props) {
   return (
     <>
       {props.children}
-      <OpenAPIPage document="./public/openapi.json" webhooks={[]} operations={[{"path":"/panel/api/shop/config","method":"get"},{"path":"/panel/api/shop/config","method":"post"},{"path":"/panel/api/shop/plans","method":"get"},{"path":"/panel/api/shop/plans","method":"post"},{"path":"/panel/api/shop/plans/{id}/update","method":"post"},{"path":"/panel/api/shop/plans/{id}/delete","method":"post"},{"path":"/panel/api/shop/orders","method":"get"},{"path":"/panel/api/shop/stats","method":"get"},{"path":"/panel/api/shop/orders/{id}/approve","method":"post"},{"path":"/panel/api/shop/orders/{id}/reject","method":"post"},{"path":"/panel/api/shop/topups","method":"get"},{"path":"/panel/api/shop/topups/{id}/approve","method":"post"},{"path":"/panel/api/shop/topups/{id}/reject","method":"post"},{"path":"/panel/api/shop/discounts","method":"get"},{"path":"/panel/api/shop/discounts","method":"post"},{"path":"/panel/api/shop/discounts/{id}/toggle","method":"post"},{"path":"/panel/api/shop/discounts/{id}/delete","method":"post"}]} showTitle />
+      <OpenAPIPage document="./public/openapi.json" webhooks={[]} operations={[{"path":"/panel/api/shop/config","method":"get"},{"path":"/panel/api/shop/config","method":"post"},{"path":"/panel/api/shop/plans","method":"get"},{"path":"/panel/api/shop/plans","method":"post"},{"path":"/panel/api/shop/plans/{id}/update","method":"post"},{"path":"/panel/api/shop/plans/{id}/delete","method":"post"},{"path":"/panel/api/shop/plans/{id}/move","method":"post"},{"path":"/panel/api/shop/orders","method":"get"},{"path":"/panel/api/shop/stats","method":"get"},{"path":"/panel/api/shop/orders/{id}/approve","method":"post"},{"path":"/panel/api/shop/orders/{id}/reject","method":"post"},{"path":"/panel/api/shop/topups","method":"get"},{"path":"/panel/api/shop/topups/{id}/approve","method":"post"},{"path":"/panel/api/shop/topups/{id}/reject","method":"post"},{"path":"/panel/api/shop/discounts","method":"get"},{"path":"/panel/api/shop/discounts","method":"post"},{"path":"/panel/api/shop/discounts/{id}/toggle","method":"post"},{"path":"/panel/api/shop/discounts/{id}/delete","method":"post"}]} showTitle />
     </>
   );
 }

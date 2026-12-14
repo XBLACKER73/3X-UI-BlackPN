@@ -2920,6 +2920,14 @@ export const sections: readonly Section[] = [
         params: [{ name: 'id', in: 'path', type: 'string', desc: 'Plan ID.' }],
       },
       {
+        method: 'POST',
+        path: '/panel/api/shop/plans/:id/move',
+        summary:
+          'Move one plan a place up or down. The saved order is the order the bot draws its buttons in; the first plan moved up or the last moved down is a no-op.',
+        params: [{ name: 'id', in: 'path', type: 'string', desc: 'Plan ID.' }],
+        body: '{\n  "direction": "up"\n}',
+      },
+      {
         method: 'GET',
         path: '/panel/api/shop/orders',
         summary: 'List the newest shop orders.',

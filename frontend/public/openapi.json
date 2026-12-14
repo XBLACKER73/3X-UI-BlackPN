@@ -19831,6 +19831,60 @@
         }
       }
     },
+    "/panel/api/shop/plans/{id}/move": {
+      "post": {
+        "tags": [
+          "Telegram shop"
+        ],
+        "summary": "Move one plan a place up or down. The saved order is the order the bot draws its buttons in; the first plan moved up or the last moved down is a no-op.",
+        "operationId": "post_panel_api_shop_plans_id_move",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Plan ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "direction": "up"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/shop/orders": {
       "get": {
         "tags": [

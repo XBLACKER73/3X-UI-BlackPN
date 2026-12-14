@@ -29,6 +29,8 @@ import {
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
+  ArrowDownOutlined,
+  ArrowUpOutlined,
   CheckCircleOutlined,
   ClockCircleOutlined,
   DeleteOutlined,
@@ -502,6 +504,9 @@ export default function ShopPage() {
             price: plan.price,
             stock: plan.stock,
             perBuyer: plan.perBuyer,
+            sellFrom: plan.sellFrom ?? 0,
+            sellUntil: plan.sellUntil ?? 0,
+            note: plan.note ?? '',
             disabled: !enabled,
           },
           { silent: true, headers: { 'Content-Type': 'application/json' } },
@@ -514,6 +519,29 @@ export default function ShopPage() {
           queryClient.invalidateQueries({ queryKey: shopKeys.plans }),
           queryClient.invalidateQueries({ queryKey: shopKeys.stats }),
         ]);
+      } catch (error) {
+        messageApi.error(error instanceof Error ? error.message : t('somethingWentWrong'));
+      } finally {
+        setBusyPlanId(null);
+      }
+    },
+    [messageApi, queryClient, t],
+  );
+
+  const movePlan = useCallback(
+    async (plan: ShopPlan, direction: 'up' | 'down') => {
+      setBusyPlanId(plan.id);
+      try {
+        const msg = await HttpUtil.post(
+          `/panel/api/shop/plans/${encodeURIComponent(plan.id)}/move`,
+          { direction },
+          { silent: true, headers: { 'Content-Type': 'application/json' } },
+        );
+        if (!msg.success) {
+          messageApi.error(msg.msg || t('somethingWentWrong'));
+          return;
+        }
+        await queryClient.invalidateQueries({ queryKey: shopKeys.plans });
       } catch (error) {
         messageApi.error(error instanceof Error ? error.message : t('somethingWentWrong'));
       } finally {
@@ -778,9 +806,29 @@ export default function ShopPage() {
       },
       {
         title: t('pages.shop.orderActions'),
-        width: 120,
-        render: (_value, record) => (
+        width: 170,
+        render: (_value, record, index) => (
           <Space size={4}>
+            <Tooltip title={t('pages.shop.planMoveUp')}>
+              <Button
+                type="text"
+                size="small"
+                disabled={index === 0 || busyPlanId === record.id}
+                aria-label={`${t('pages.shop.planMoveUp')}: ${planLabel(record)}`}
+                icon={<ArrowUpOutlined aria-hidden />}
+                onClick={() => void movePlan(record, 'up')}
+              />
+            </Tooltip>
+            <Tooltip title={t('pages.shop.planMoveDown')}>
+              <Button
+                type="text"
+                size="small"
+                disabled={index === plans.length - 1 || busyPlanId === record.id}
+                aria-label={`${t('pages.shop.planMoveDown')}: ${planLabel(record)}`}
+                icon={<ArrowDownOutlined aria-hidden />}
+                onClick={() => void movePlan(record, 'down')}
+              />
+            </Tooltip>
             <Tooltip title={t('pages.shop.editPlan')}>
               <Button
                 type="text"
@@ -804,7 +852,7 @@ export default function ShopPage() {
         ),
       },
     ],
-    [busyPlanId, confirmDeletePlan, openPlanModal, t, togglePlan],
+    [busyPlanId, confirmDeletePlan, movePlan, openPlanModal, plans.length, t, togglePlan],
   );
 
   const orderColumns = useMemo<ColumnsType<ShopOrder>>(
@@ -2103,6 +2151,8 @@ export default function ShopPage() {
                       extra={
                         <Typography.Text type="secondary">
                           {t('pages.shop.plansHint')}
+                          <br />
+                          {t('pages.shop.planOrderHint')}
                         </Typography.Text>
                       }
                     >
