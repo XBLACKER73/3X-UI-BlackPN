@@ -696,6 +696,39 @@ func decodeShopBlockedBuyers(raw string) []int64 {
 	return normalizeBlockedBuyers(ids)
 }
 
+// normalizeShopRejectReasons trims the canned rejection notes and drops the
+// repeats and blanks, keeping the order the owner typed so the bot's buttons read
+// the way they were written.
+func normalizeShopRejectReasons(reasons []string) []string {
+	out := make([]string, 0, len(reasons))
+	seen := map[string]bool{}
+	for _, reason := range reasons {
+		reason = strings.TrimSpace(reason)
+		if reason == "" {
+			continue
+		}
+		key := strings.ToLower(reason)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, reason)
+	}
+	return out
+}
+
+// decodeShopRejectReasons reads the stored JSON list of canned notes.
+func decodeShopRejectReasons(raw string) []string {
+	reasons := []string{}
+	if strings.TrimSpace(raw) == "" {
+		return reasons
+	}
+	if err := json.Unmarshal([]byte(raw), &reasons); err != nil {
+		return []string{}
+	}
+	return normalizeShopRejectReasons(reasons)
+}
+
 // isUniqueViolation reports a duplicate-key error from either driver, so the
 // caller can answer with a domain error instead of a driver string.
 func isUniqueViolation(err error) bool {

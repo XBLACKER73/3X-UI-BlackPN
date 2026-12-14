@@ -146,6 +146,9 @@ type ShopSettings struct {
 	SupportLink string `json:"supportLink"`
 	// TopupPresets are quick wallet amounts the buyer taps instead of typing.
 	TopupPresets []int64 `json:"topupPresets"`
+	// RejectReasons are the owner's canned notes for a refused order. The bot
+	// offers them as buttons, so one tap both rejects and explains.
+	RejectReasons []string `json:"rejectReasons"`
 }
 
 // ShopConfig is the settings with the plans decoded. The bot edits this exact
@@ -212,6 +215,15 @@ const (
 	shopMaxSupportLinkLen = 256
 	// shopMaxTopupPresets bounds the quick amounts the wallet offers.
 	shopMaxTopupPresets = 5
+	// shopMaxRejectReasons bounds the canned notes an admin can keep, because the
+	// bot turns each one into a button under a single order.
+	shopMaxRejectReasons = 6
+	// shopMaxRejectReasonText keeps a canned note short enough to read on a
+	// button, which is where the bot shows it.
+	shopMaxRejectReasonText = 60
+	// shopMaxRejectReasonLen bounds a typed reason on the panel, which the buyer
+	// reads as a paragraph under the cancellation.
+	shopMaxRejectReasonLen = 300
 )
 
 var (
@@ -302,6 +314,11 @@ var (
 	// ErrShopTopupPresets refuses too many quick amounts, or one the wallet would
 	// reject at the tap, which would look like a broken button.
 	ErrShopTopupPresets = errors.New("the wallet takes at most 5 quick amounts, each at least the minimum deposit and within the charge limit")
+	// ErrShopRejectReasons refuses more canned notes than the order screen can
+	// show, or one long enough to break the button it becomes.
+	ErrShopRejectReasons = errors.New("the shop takes at most 6 rejection reasons of at most 60 characters each")
+	// ErrShopRejectReason refuses a typed rejection note past a readable paragraph.
+	ErrShopRejectReason = errors.New("the rejection reason must be at most 300 characters")
 )
 
 // shopOrderMu makes the pending check and the insert one step: two taps that
@@ -391,6 +408,7 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	cfg.PaymentNote = row.PaymentNote
 	cfg.SupportLink = row.SupportLink
 	cfg.TopupPresets = decodeShopTopupPresets(row.TopupPresets)
+	cfg.RejectReasons = decodeShopRejectReasons(row.RejectReasons)
 	return cfg, nil
 }
 
@@ -563,6 +581,21 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 	if err != nil {
 		return err
 	}
+	// A canned rejection note is normalized like the quick amounts, so repeated
+	// or empty entries do not eat one of the six slots.
+	settings.RejectReasons = normalizeShopRejectReasons(settings.RejectReasons)
+	if len(settings.RejectReasons) > shopMaxRejectReasons {
+		return ErrShopRejectReasons
+	}
+	for _, reason := range settings.RejectReasons {
+		if len([]rune(reason)) > shopMaxRejectReasonText {
+			return ErrShopRejectReasons
+		}
+	}
+	rejectReasonsJSON, err := json.Marshal(settings.RejectReasons)
+	if err != nil {
+		return err
+	}
 	inboundIdsJSON, err := json.Marshal(settings.InboundIds)
 	if err != nil {
 		return err
@@ -624,6 +657,7 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 			"payment_note":             settings.PaymentNote,
 			"support_link":             settings.SupportLink,
 			"topup_presets":            string(topupPresetsJSON),
+			"reject_reasons":           string(rejectReasonsJSON),
 		}).Error
 }
 
@@ -1425,7 +1459,13 @@ func (s *ShopService) ReopenOrder(id int) error {
 // RejectOrder cancels a pending order; it refuses one already handled. An order
 // the buyer paid for from their balance is refunded in the same transaction, so
 // a rejection never keeps the money.
-func (s *ShopService) RejectOrder(id int) (bool, error) {
+// RejectOrder refuses a waiting order and refunds a wallet payment. The reason
+// is optional and travels to the buyer, so a refusal can explain itself.
+func (s *ShopService) RejectOrder(id int, reason string) (bool, error) {
+	reason = strings.TrimSpace(reason)
+	if len([]rune(reason)) > shopMaxRejectReasonLen {
+		return false, ErrShopRejectReason
+	}
 	db := database.GetDB()
 	if db == nil {
 		return false, errors.New("database is not ready")
@@ -1442,8 +1482,9 @@ func (s *ShopService) RejectOrder(id int) (bool, error) {
 		res := tx.Model(&model.ShopOrder{}).
 			Where("id = ? AND status = ?", id, model.ShopOrderPending).
 			Updates(map[string]any{
-				"status":     model.ShopOrderRejected,
-				"updated_at": time.Now().UnixMilli(),
+				"status":        model.ShopOrderRejected,
+				"reject_reason": reason,
+				"updated_at":    time.Now().UnixMilli(),
 			})
 		if res.Error != nil {
 			return res.Error

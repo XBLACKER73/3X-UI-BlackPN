@@ -98,6 +98,9 @@ type ShopConfig struct {
 	// TopupPresets holds the quick wallet amounts as a JSON array, so a buyer can
 	// tap a rounded sum instead of typing it.
 	TopupPresets string `json:"topupPresets" gorm:"column:topup_presets;type:text"`
+	// RejectReasons holds the admin's canned notes for a refused order as a JSON
+	// array, so the bot can offer them as buttons and the panel as suggestions.
+	RejectReasons string `json:"rejectReasons" gorm:"column:reject_reasons;type:text"`
 }
 
 func (ShopConfig) TableName() string { return "shop_configs" }
@@ -146,9 +149,12 @@ type ShopOrder struct {
 	DiscountAmount int64  `json:"discountAmount" gorm:"column:discount_amount;default:0"`
 	// NudgedAt is when the buyer was reminded to send the receipt; 0 means the
 	// reminder has not been sent, so one order earns at most one nudge.
-	NudgedAt  int64 `json:"nudgedAt" gorm:"column:nudged_at;default:0"`
-	CreatedAt int64 `json:"createdAt" gorm:"autoCreateTime:milli"`
-	UpdatedAt int64 `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+	NudgedAt int64 `json:"nudgedAt" gorm:"column:nudged_at;default:0"`
+	// RejectReason is the admin's note on a refused order, sent to the buyer so a
+	// cancellation says why instead of leaving them guessing.
+	RejectReason string `json:"rejectReason" gorm:"column:reject_reason;type:text"`
+	CreatedAt    int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt    int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
 }
 
 func (ShopOrder) TableName() string { return "shop_orders" }

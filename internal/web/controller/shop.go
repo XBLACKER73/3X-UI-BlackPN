@@ -154,8 +154,14 @@ func (a *ShopController) reject(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.reject"), err)
 		return
 	}
+	// The body is optional: a bare click from an older panel still rejects, it
+	// just has no note to pass on.
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	_ = c.ShouldBindJSON(&body)
 	order, orderErr := a.shopService.GetOrder(id)
-	rejected, err := a.shopService.RejectOrder(id)
+	rejected, err := a.shopService.RejectOrder(id, body.Reason)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.reject"), err)
 		return
@@ -164,8 +170,12 @@ func (a *ShopController) reject(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.shop.toasts.reject"), service.ErrShopOrderNotPending)
 		return
 	}
+	// The stored reason is read back rather than reused from the request, so the
+	// buyer hears exactly what the order now records.
 	if orderErr == nil && order.Status == model.ShopOrderPending {
-		tgbot.NotifyShopOrderRejected(order)
+		if stored, err := a.shopService.GetOrder(id); err == nil {
+			tgbot.NotifyShopOrderRejected(stored)
+		}
 	}
 	jsonMsg(c, I18nWeb(c, "pages.shop.toasts.reject"), nil)
 }

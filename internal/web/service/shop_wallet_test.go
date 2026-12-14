@@ -172,7 +172,7 @@ func TestWalletPaysAnOrderFromTheBalance(t *testing.T) {
 	}
 
 	// A rejected wallet order returns the money to the buyer.
-	rejected, err := svc.RejectOrder(order.Id)
+	rejected, err := svc.RejectOrder(order.Id, "")
 	if err != nil || !rejected {
 		t.Fatalf("reject = %v, %v", rejected, err)
 	}
