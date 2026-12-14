@@ -146,7 +146,7 @@ func (t *Tgbot) OnReceive() {
 	isRunning = true
 	// Add to WaitGroup before releasing the lock so StopBot() can't return
 	// before these goroutines are accounted for.
-	botWG.Add(2)
+	botWG.Add(3)
 	tgBotMutex.Unlock()
 
 	// Get updates channel using the context with shorter timeout for better error recovery
@@ -157,6 +157,7 @@ func (t *Tgbot) OnReceive() {
 	// work. The panel is the only polling client, so take the token back.
 	t.reclaimLongPolling(ctx, pollBot)
 	go t.watchWebhook(ctx, pollBot)
+	go t.watchShopReminders(ctx)
 	// The menu marks these as returning to a root screen, so a screen that
 	// carries one already offers a way out. The list is global, so it is
 	// registered once instead of on every reopen of the poll.
