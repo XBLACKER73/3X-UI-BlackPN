@@ -19483,7 +19483,12 @@
                     "trialTrafficGb": 2,
                     "trialDays": 3,
                     "renewEnable": true,
-                    "renewMode": "add"
+                    "renewMode": "add",
+                    "referralEnable": false,
+                    "referralMode": "percent",
+                    "referralPercent": 10,
+                    "referralFixed": 0,
+                    "referralNewUserCredit": 0
                   }
                 }
               }
@@ -19516,7 +19521,12 @@
                 "trialTrafficGb": 2,
                 "trialDays": 3,
                 "renewEnable": true,
-                "renewMode": "add"
+                "renewMode": "add",
+                "referralEnable": false,
+                "referralMode": "percent",
+                "referralPercent": 10,
+                "referralFixed": 0,
+                "referralNewUserCredit": 0
               }
             }
           }

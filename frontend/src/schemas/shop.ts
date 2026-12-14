@@ -33,6 +33,12 @@ export const ShopSettingsSchema = z.object({
   trialDays: z.number().int().nonnegative(),
   renewEnable: z.boolean(),
   renewMode: z.enum(['add', 'reset']),
+  // A referral pays the inviter from the wallet, so the two travel together.
+  referralEnable: z.boolean(),
+  referralMode: z.enum(['percent', 'fixed']),
+  referralPercent: z.number().int().min(0).max(100),
+  referralFixed: z.number().int().nonnegative(),
+  referralNewUserCredit: z.number().int().nonnegative(),
 });
 
 export type ShopSettings = z.infer<typeof ShopSettingsSchema>;
@@ -122,6 +128,13 @@ export function parseShopSettings(raw: unknown): ShopSettings {
     // service also assumes, so the form and the bot agree on an old row.
     renewEnable: Boolean(value.renewEnable),
     renewMode: value.renewMode === 'reset' ? 'reset' : 'add',
+    // An old row carries no referral settings; the form shows the defaults the
+    // service also assumes.
+    referralEnable: Boolean(value.referralEnable),
+    referralMode: value.referralMode === 'fixed' ? 'fixed' : 'percent',
+    referralPercent: Number(value.referralPercent ?? 0),
+    referralFixed: Number(value.referralFixed ?? 0),
+    referralNewUserCredit: Number(value.referralNewUserCredit ?? 0),
   });
 }
 

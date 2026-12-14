@@ -80,6 +80,11 @@ const emptySettings: ShopSettings = {
   trialDays: 0,
   renewEnable: false,
   renewMode: 'add',
+  referralEnable: false,
+  referralMode: 'percent',
+  referralPercent: 10,
+  referralFixed: 0,
+  referralNewUserCredit: 0,
 };
 
 const planDefaults = {
@@ -186,6 +191,17 @@ export default function ShopPage() {
     // An enabled trial needs a size; the pair is optional while it is off.
     if (settings.trialEnable && (settings.trialTrafficGb < 1 || settings.trialDays < 1)) {
       errors.trial = t('pages.shop.errTrial');
+    }
+    // A reward needs a wallet to hold it and an amount to pay.
+    if (settings.referralEnable) {
+      if (!settings.walletEnable) {
+        errors.referral = t('pages.shop.errReferralWallet');
+      } else if (
+        (settings.referralMode === 'percent' && settings.referralPercent < 1) ||
+        (settings.referralMode === 'fixed' && settings.referralFixed < 1)
+      ) {
+        errors.referral = t('pages.shop.errReferralReward');
+      }
     }
     if (!settings.enable) return errors;
     if (!settings.cardNumber.trim()) errors.cardNumber = t('pages.shop.errCardNumber');
@@ -1001,6 +1017,115 @@ export default function ShopPage() {
                                 />
                               </Form.Item>
                             </Col>
+                          )}
+                          <Col xs={24}>
+                            <Divider titlePlacement="start" plain>
+                              {t('pages.shop.referral')}
+                            </Divider>
+                          </Col>
+                          <Col xs={24} sm={8} md={6}>
+                            <Form.Item
+                              label={t('pages.shop.referralEnable')}
+                              htmlFor="shop-referral-enable"
+                              help={
+                                showSettingsError('referral') ?? t('pages.shop.referralEnableHint')
+                              }
+                              validateStatus={showSettingsError('referral') ? 'error' : undefined}
+                            >
+                              <Switch
+                                id="shop-referral-enable"
+                                checked={settings.referralEnable}
+                                onChange={(checked) => patchSettings({ referralEnable: checked })}
+                              />
+                            </Form.Item>
+                          </Col>
+                          {settings.referralEnable && (
+                            <>
+                              <Col xs={24} sm={8} md={6}>
+                                <Form.Item
+                                  label={t('pages.shop.referralMode')}
+                                  htmlFor="shop-referral-mode"
+                                >
+                                  <Select
+                                    id="shop-referral-mode"
+                                    value={settings.referralMode}
+                                    onChange={(value: ShopSettings['referralMode']) =>
+                                      patchSettings({ referralMode: value })
+                                    }
+                                    options={[
+                                      {
+                                        value: 'percent',
+                                        label: t('pages.shop.referralModePercent'),
+                                      },
+                                      { value: 'fixed', label: t('pages.shop.referralModeFixed') },
+                                    ]}
+                                  />
+                                </Form.Item>
+                              </Col>
+                              <Col xs={24} sm={8} md={6}>
+                                {settings.referralMode === 'percent' ? (
+                                  <Form.Item
+                                    label={t('pages.shop.referralPercent')}
+                                    htmlFor="shop-referral-percent"
+                                    validateStatus={
+                                      showSettingsError('referral') ? 'error' : undefined
+                                    }
+                                  >
+                                    <InputNumber
+                                      id="shop-referral-percent"
+                                      min={1}
+                                      max={100}
+                                      precision={0}
+                                      style={{ width: '100%' }}
+                                      addonAfter="%"
+                                      value={settings.referralPercent}
+                                      onChange={(value) =>
+                                        patchSettings({ referralPercent: Number(value ?? 0) })
+                                      }
+                                    />
+                                  </Form.Item>
+                                ) : (
+                                  <Form.Item
+                                    label={t('pages.shop.referralFixed')}
+                                    htmlFor="shop-referral-fixed"
+                                    validateStatus={
+                                      showSettingsError('referral') ? 'error' : undefined
+                                    }
+                                  >
+                                    <InputNumber
+                                      id="shop-referral-fixed"
+                                      min={1}
+                                      style={{ width: '100%' }}
+                                      addonAfter={t('pages.shop.currency')}
+                                      value={settings.referralFixed}
+                                      onChange={(value) =>
+                                        patchSettings({ referralFixed: Number(value ?? 0) })
+                                      }
+                                    />
+                                  </Form.Item>
+                                )}
+                              </Col>
+                              <Col xs={24} sm={8} md={6}>
+                                <Form.Item
+                                  label={t('pages.shop.referralNewUserCredit')}
+                                  htmlFor="shop-referral-new-user"
+                                  help={t('pages.shop.referralNewUserCreditHint')}
+                                >
+                                  <InputNumber
+                                    id="shop-referral-new-user"
+                                    min={0}
+                                    style={{ width: '100%' }}
+                                    addonAfter={t('pages.shop.currency')}
+                                    value={settings.referralNewUserCredit}
+                                    onChange={(value) =>
+                                      patchSettings({
+                                        referralNewUserCredit: Number(value ?? 0),
+                                      })
+                                    }
+                                  />
+                                </Form.Item>
+                              </Col>
+                            </>
                           )}
                           <Col xs={24} sm={8} md={6}>
                             <Form.Item
