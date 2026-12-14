@@ -108,6 +108,7 @@ const emptySettings: ShopSettings = {
   paymentNote: '',
   supportLink: '',
   topupPresets: [],
+  rejectReasons: [],
   reportEnable: false,
   reportHour: 9,
 };
@@ -298,6 +299,12 @@ export default function ShopPage() {
       )
     ) {
       errors.topupPresets = t('pages.shop.errTopupPresets');
+    }
+    if (
+      settings.rejectReasons.length > 6 ||
+      settings.rejectReasons.some((reason) => reason.trim().length === 0 || reason.length > 60)
+    ) {
+      errors.rejectReasons = t('pages.shop.errRejectReasons');
     }
     if (!settings.enable) return errors;
     if (!settings.cardNumber.trim()) errors.cardNumber = t('pages.shop.errCardNumber');
@@ -506,10 +513,12 @@ export default function ShopPage() {
   );
 
   const actOnOrder = useCallback(
-    async (order: ShopOrder, action: 'approve' | 'reject') => {
+    async (order: ShopOrder, action: 'approve' | 'reject', reason = '') => {
       setBusyOrderId(order.id);
       try {
-        const msg = await HttpUtil.post(`/panel/api/shop/orders/${order.id}/${action}`, undefined, {
+        const note = reason.trim();
+        const payload = action === 'reject' && note ? { reason: note } : undefined;
+        const msg = await HttpUtil.post(`/panel/api/shop/orders/${order.id}/${action}`, payload, {
           silent: true,
         });
         if (!msg.success) {
@@ -532,26 +541,46 @@ export default function ShopPage() {
 
   const confirmOrderAction = useCallback(
     (order: ShopOrder, action: 'approve' | 'reject') => {
+      const planLabel = order.planTitle || `${order.trafficGb ?? 0} GB / ${order.days ?? 0}d`;
+      if (action === 'approve') {
+        modal.confirm({
+          title: t('pages.shop.approveConfirmTitle', { order: order.id }),
+          content: t('pages.shop.approveConfirmContent', { title: planLabel }),
+          okText: t('pages.shop.approve'),
+          cancelText: t('cancel'),
+          onOk: () => actOnOrder(order, 'approve'),
+        });
+        return;
+      }
+      // The reason is a plain closure: the modal reads it when the admin
+      // confirms, whether they picked a saved note or typed their own.
+      let reason = '';
       modal.confirm({
-        title: t(
-          action === 'approve' ? 'pages.shop.approveConfirmTitle' : 'pages.shop.rejectConfirmTitle',
-          { order: order.id },
+        title: t('pages.shop.rejectConfirmTitle', { order: order.id }),
+        content: (
+          <Space direction="vertical" size={8} style={{ width: '100%' }}>
+            <Typography.Text type="secondary">
+              {t('pages.shop.rejectConfirmContent', { title: planLabel })}
+            </Typography.Text>
+            <AutoComplete
+              style={{ width: '100%' }}
+              allowClear
+              aria-label={t('pages.shop.rejectReasonLabel')}
+              options={settings.rejectReasons.map((note) => ({ value: note }))}
+              placeholder={t('pages.shop.rejectReasonHint')}
+              onChange={(value) => {
+                reason = value;
+              }}
+            />
+          </Space>
         ),
-        content: t(
-          action === 'approve'
-            ? 'pages.shop.approveConfirmContent'
-            : 'pages.shop.rejectConfirmContent',
-          {
-            title: order.planTitle || `${order.trafficGb ?? 0} GB / ${order.days ?? 0}d`,
-          },
-        ),
-        okText: t(action === 'approve' ? 'pages.shop.approve' : 'pages.shop.reject'),
-        okType: action === 'reject' ? 'danger' : 'primary',
+        okText: t('pages.shop.reject'),
+        okType: 'danger',
         cancelText: t('cancel'),
-        onOk: () => actOnOrder(order, action),
+        onOk: () => actOnOrder(order, 'reject', reason),
       });
     },
-    [actOnOrder, modal, t],
+    [actOnOrder, modal, settings.rejectReasons, t],
   );
 
   const inboundOptions = useMemo(
@@ -1814,6 +1843,32 @@ export default function ShopPage() {
                                     blockedBuyers: values
                                       .map((value) => Number(value.trim()))
                                       .filter((value) => Number.isFinite(value) && value > 0),
+                                  })
+                                }
+                              />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={18}>
+                            <Form.Item
+                              label={t('pages.shop.rejectReasons')}
+                              htmlFor="shop-reject-reasons"
+                              validateStatus={
+                                showSettingsError('rejectReasons') ? 'error' : undefined
+                              }
+                              help={
+                                showSettingsError('rejectReasons') ??
+                                t('pages.shop.rejectReasonsHint')
+                              }
+                            >
+                              <Select
+                                id="shop-reject-reasons"
+                                mode="tags"
+                                allowClear
+                                tagRender={selectTagRender}
+                                value={settings.rejectReasons}
+                                onChange={(values: string[]) =>
+                                  patchSettings({
+                                    rejectReasons: values.map((value) => value.trim()),
                                   })
                                 }
                               />

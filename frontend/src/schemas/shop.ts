@@ -69,6 +69,8 @@ export const ShopSettingsSchema = z.object({
   paymentNote: z.string(),
   supportLink: z.string(),
   topupPresets: z.array(z.number().int()),
+  // The canned notes an admin can attach when refusing an order.
+  rejectReasons: z.array(z.string()),
   // The daily summary goes to the admins at this hour of the server clock.
   reportEnable: z.boolean(),
   reportHour: z.number().int().min(0).max(23),
@@ -192,6 +194,9 @@ export function parseShopSettings(raw: unknown): ShopSettings {
     topupPresets: (Array.isArray(value.topupPresets) ? value.topupPresets : [])
       .map((amount) => Number(amount))
       .filter((amount) => Number.isInteger(amount) && amount > 0),
+    rejectReasons: (Array.isArray(value.rejectReasons) ? value.rejectReasons : [])
+      .map((reason) => String(reason).trim())
+      .filter(Boolean),
     reportEnable: Boolean(value.reportEnable),
     reportHour: Number(value.reportHour ?? 0),
   });
