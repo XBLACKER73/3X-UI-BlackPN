@@ -121,31 +121,37 @@ func (t *Tgbot) sendShopReminder(chatID int64, text string, rows [][]telego.Inli
 	}
 }
 
-// watchUnpaidOrders cancels the checkouts that never received a receipt and tells
-// each buyer, so an abandoned order cannot block their next purchase. It runs
-// beside the poll loop and stops with it. The timeout is measured in hours, so a
-// quarter of an hour between scans is close enough, and the first scan waits so a
-// restart does not open with a burst of notices.
+// watchUnpaidOrders expires abandoned checkouts and reminds the buyers who have
+// not sent a receipt yet. It runs beside the poll loop and stops with it. The
+// intervals are measured in minutes, so a few minutes between scans is close
+// enough, and the first scan waits so a restart does not open with a burst.
 func (t *Tgbot) watchUnpaidOrders(ctx context.Context) {
 	defer botWG.Done()
-	first := time.NewTimer(5 * time.Minute)
+	first := time.NewTimer(2 * time.Minute)
 	defer first.Stop()
 	select {
 	case <-ctx.Done():
 		return
 	case <-first.C:
-		t.expireUnpaidOrders()
+		t.sweepShopOrders()
 	}
-	ticker := time.NewTicker(15 * time.Minute)
+	ticker := time.NewTicker(5 * time.Minute)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			t.expireUnpaidOrders()
+			t.sweepShopOrders()
 		}
 	}
+}
+
+// sweepShopOrders expires first and reminds afterwards, so an order that reached
+// its timeout is told it expired rather than nudged to pay.
+func (t *Tgbot) sweepShopOrders() {
+	t.expireUnpaidOrders()
+	t.nudgeUnpaidOrders()
 }
 
 // expireUnpaidOrders is one scan: the service cancels the stale rows and each
@@ -166,5 +172,38 @@ func (t *Tgbot) expireUnpaidOrders() {
 		t.sendShopReminder(order.TgUserID, t.I18nBot("tgbot.messages.shopOrderExpired",
 			"Order=="+strconv.Itoa(order.Id),
 			"Title=="+html.EscapeString(order.PlanTitle)), rows)
+	}
+}
+
+// nudgeUnpaidOrders reminds a buyer whose checkout still waits for its receipt.
+// The service claims each row first, so a second tick or a second panel process
+// cannot send the same reminder twice.
+func (t *Tgbot) nudgeUnpaidOrders() {
+	cfg, err := t.shopService.GetConfig()
+	if err != nil || cfg.ReceiptNudgeMinutes <= 0 {
+		return
+	}
+	stalled, err := t.shopService.NudgeUnpaidOrders(time.Now())
+	if err != nil {
+		logger.Warning("tgbot: cannot nudge unpaid shop orders:", err)
+		return
+	}
+	if len(stalled) == 0 {
+		return
+	}
+	currency := t.I18nBot("tgbot.messages.shopCurrency")
+	card := html.EscapeString(cfg.CardNumber)
+	holder := html.EscapeString(cfg.CardHolder)
+	for _, order := range stalled {
+		t.sendShopReminder(order.TgUserID, t.I18nBot("tgbot.messages.shopOrderReceiptNudge",
+			"Order=="+strconv.Itoa(order.Id),
+			"Title=="+html.EscapeString(order.PlanTitle),
+			"Price=="+formatShopPrice(order.Price),
+			"Currency=="+currency,
+			"Card=="+card,
+			"Holder=="+holder),
+			[][]telego.InlineKeyboardButton{
+				tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders)),
+			})
 	}
 }
