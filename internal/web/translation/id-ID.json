@@ -319,7 +319,11 @@
       "errTopupBonusPercent": "The deposit bonus percent must be a whole number from 0 to 100.",
       "errTopupBonusAmount": "The minimum deposit and the bonus cap must be 0 or a positive amount.",
       "discountFirstOrder": "First purchase only",
-      "discountFirstOrderHint": "Only a buyer with no order yet may use it; an open order counts as a purchase."
+      "discountFirstOrderHint": "Only a buyer with no order yet may use it; an open order counts as a purchase.",
+      "statusCanceled": "Canceled",
+      "unpaidHours": "Unpaid order timeout (hours)",
+      "unpaidHoursHint": "An order with no receipt is cancelled after this many hours so it cannot block the next purchase; 0 keeps it open.",
+      "errUnpaidHours": "The unpaid order timeout must be a whole number from 0 to 720 hours."
     },
     "login": {
       "hello": "Halo",
@@ -3232,7 +3236,11 @@
       "walletBonusHintCap": " (up to {{ .Max }} {{ .Currency }})",
       "walletKindTopupBonus": "deposit bonus",
       "walletKindReferralBonus": "referral reward",
-      "shopDiscountFirstOrder": "This code only works on a buyer’s first purchase."
+      "shopDiscountFirstOrder": "This code only works on a buyer’s first purchase.",
+      "shopStatusCanceled": "🚫 canceled",
+      "shopOrderCanceledUser": "✅ Order #{{ .Order }} was cancelled. Nothing was charged.",
+      "shopOrderNotCancelable": "This order can no longer be cancelled; it is already with the admin.",
+      "shopOrderExpired": "⌛ <b>Order #{{ .Order }} expired</b>\r\n\r\nThe receipt for {{ .Title }} did not arrive in time, so the order was cancelled and nothing was charged. You can order again anytime."
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",
@@ -3338,7 +3346,8 @@
       "shopTrial": "🎁 Free trial · {{ .Traffic }} GB / {{ .Days }}d",
       "shopResend": "🔁 Resend config",
       "shopRenew": "🔄 Renew",
-      "shopReferral": "🎁 Invite friends"
+      "shopReferral": "🎁 Invite friends",
+      "shopCancelOrder": "🗑 Cancel order"
     },
     "answers": {
       "shopApproved": "✅ Order #{{ .Order }} approved.",

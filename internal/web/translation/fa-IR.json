@@ -319,7 +319,11 @@
       "errTopupBonusPercent": "درصد پاداش شارژ باید عددی صحیح از ۰ تا ۱۰۰ باشد.",
       "errTopupBonusAmount": "کمترین شارژ و سقف پاداش باید ۰ یا مبلغی مثبت باشند.",
       "discountFirstOrder": "فقط اولین خرید",
-      "discountFirstOrderHint": "تنها خریداری که هنوز سفارشی ندارد می‌تواند از آن استفاده کند؛ سفارش باز هم خرید حساب می‌شود."
+      "discountFirstOrderHint": "تنها خریداری که هنوز سفارشی ندارد می‌تواند از آن استفاده کند؛ سفارش باز هم خرید حساب می‌شود.",
+      "statusCanceled": "لغو شده",
+      "unpaidHours": "مهلت سفارش پرداخت‌نشده (ساعت)",
+      "unpaidHoursHint": "سفارشی که رسیدش نرسد بعد از این تعداد ساعت لغو می‌شود تا مانع خرید بعدی نشود؛ ۰ یعنی بدون محدودیت.",
+      "errUnpaidHours": "مهلت سفارش پرداخت‌نشده باید عددی صحیح از ۰ تا ۷۲۰ ساعت باشد."
     },
     "login": {
       "hello": "سلام",
@@ -3232,7 +3236,11 @@
       "walletBonusHintCap": " (حداکثر {{ .Max }} {{ .Currency }})",
       "walletKindTopupBonus": "پاداش شارژ",
       "walletKindReferralBonus": "پاداش معرفی",
-      "shopDiscountFirstOrder": "این کد فقط برای اولین خرید کاربرد دارد."
+      "shopDiscountFirstOrder": "این کد فقط برای اولین خرید کاربرد دارد.",
+      "shopStatusCanceled": "🚫 لغو شده",
+      "shopOrderCanceledUser": "✅ سفارش #{{ .Order }} لغو شد. مبلغی پرداخت نشد.",
+      "shopOrderNotCancelable": "این سفارش دیگر قابل لغو نیست؛ به دست مدیر رسیده است.",
+      "shopOrderExpired": "⌛ <b>سفارش #{{ .Order }} منقضی شد</b>\r\n\r\nرسید {{ .Title }} به‌موقع نرسید، پس سفارش لغو شد و مبلغی پرداخت نشد. هر زمان بخواهید می‌توانید دوباره سفارش دهید."
     },
     "buttons": {
       "shopSetPlans": "📦 پلن‌ها و قیمت‌ها",
@@ -3338,7 +3346,8 @@
       "shopTrial": "🎁 تست رایگان · {{ .Traffic }} گیگ / {{ .Days }} روز",
       "shopResend": "🔁 ارسال دوبارهٔ کانفیگ",
       "shopRenew": "🔄 تمدید",
-      "shopReferral": "🎁 دعوت دوستان"
+      "shopReferral": "🎁 دعوت دوستان",
+      "shopCancelOrder": "🗑 لغو سفارش"
     },
     "answers": {
       "shopApproved": "✅ سفارش #{{ .Order }} تأیید شد.",
