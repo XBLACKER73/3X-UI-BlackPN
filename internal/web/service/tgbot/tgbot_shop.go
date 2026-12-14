@@ -111,13 +111,7 @@ func activeShopPlans(cfg *service.ShopConfig) []service.ShopPlan {
 	if cfg == nil {
 		return nil
 	}
-	out := make([]service.ShopPlan, 0, len(cfg.Plans))
-	for _, plan := range cfg.Plans {
-		if plan.Active() {
-			out = append(out, plan)
-		}
-	}
-	return out
+	return service.ActivePlans(cfg.Plans, time.Now().UnixMilli())
 }
 
 // shopEnabled is the client menu's gate: a shop without an on-sale plan or an
@@ -153,10 +147,25 @@ func (t *Tgbot) shopPlan(planID string) (*service.ShopConfig, service.ShopPlan, 
 		return nil, service.ShopPlan{}, false
 	}
 	plan, ok := t.shopService.FindPlan(cfg, planID)
-	if !ok || !plan.Active() {
+	if !ok || !plan.OnSale(time.Now().UnixMilli()) {
 		return nil, service.ShopPlan{}, false
 	}
 	return cfg, plan, true
+}
+
+// shopPlanNotYet reads a callback's plan and, when it is only waiting for its
+// window, tells the buyer when it opens instead of claiming it does not exist.
+func (t *Tgbot) shopPlanNotYet(planID string) string {
+	cfg, err := t.shopService.GetConfig()
+	if err != nil {
+		return ""
+	}
+	plan, ok := t.shopService.FindPlan(cfg, planID)
+	if !ok || !plan.StartsLater(time.Now().UnixMilli()) {
+		return ""
+	}
+	return t.I18nBot("tgbot.messages.shopPlanStartsLater",
+		"Date=="+time.UnixMilli(plan.SellFrom).Format("2006-01-02 15:04"))
 }
 
 func (t *Tgbot) shopStatusLabel(status string) string {
@@ -404,6 +413,12 @@ func (t *Tgbot) shopQuote(userID int64, plan service.ShopPlan) *service.ShopDisc
 func (t *Tgbot) screenShopConfirm(chatID, userID int64, planID string) {
 	cfg, plan, ok := t.shopPlan(planID)
 	if !ok || !shopReady(cfg) {
+		// A scheduled plan is not gone, only not open yet, and the buyer deserves
+		// the date rather than a generic "shop closed".
+		if later := t.shopPlanNotYet(planID); later != "" {
+			t.sendNotice(chatID, later)
+			return
+		}
 		t.sendNotice(chatID, t.I18nBot("tgbot.messages.shopDisabled"))
 		return
 	}
@@ -556,6 +571,10 @@ func (t *Tgbot) clearShopDiscount(chatID, userID int64, planID, callbackID strin
 func (t *Tgbot) shopBuy(chatID, userID int64, planID, callbackID string) {
 	cfg, plan, ok := t.shopPlan(planID)
 	if !ok || !shopReady(cfg) {
+		if later := t.shopPlanNotYet(planID); later != "" {
+			t.sendCallbackAnswerTgBot(callbackID, later)
+			return
+		}
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopDisabled"))
 		return
 	}
@@ -691,6 +710,11 @@ func (t *Tgbot) shopBuyAgain(chatID, userID int64, orderID int, callbackID strin
 		return
 	}
 	if _, _, ok := t.shopPlan(order.PlanId); !ok {
+		if later := t.shopPlanNotYet(order.PlanId); later != "" {
+			t.sendCallbackAnswerTgBot(callbackID, later)
+			t.screenMyOrders(chatID, userID)
+			return
+		}
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopPlanGone"))
 		t.screenMyOrders(chatID, userID)
 		return
@@ -1088,6 +1112,8 @@ func (t *Tgbot) shopRenewErrorKey(err error) string {
 		return t.I18nBot("tgbot.messages.shopSoldOut")
 	case errors.Is(err, service.ErrShopPerBuyerLimit):
 		return t.I18nBot("tgbot.messages.shopPerBuyerLimit")
+	case errors.Is(err, service.ErrShopPlanOffSale):
+		return t.I18nBot("tgbot.messages.shopPlanOffSale")
 	default:
 		return t.I18nBot("tgbot.messages.shopOrderNotFound")
 	}
@@ -1295,6 +1321,7 @@ func (t *Tgbot) screenShopPlans(chatID int64) {
 	} else {
 		body.WriteString(t.I18nBot("tgbot.messages.shopPlansBody", "Count=="+strconv.Itoa(len(cfg.Plans))))
 		body.WriteString("\r\n\r\n")
+		now := time.Now().UnixMilli()
 		for index, plan := range cfg.Plans {
 			category := ""
 			if strings.TrimSpace(plan.Category) != "" {
@@ -1303,6 +1330,11 @@ func (t *Tgbot) screenShopPlans(chatID int64) {
 			status := t.I18nBot("tgbot.messages.shopPlanOnSale")
 			if !plan.Active() {
 				status = t.I18nBot("tgbot.messages.shopPlanPaused")
+			} else if plan.StartsLater(now) {
+				status = t.I18nBot("tgbot.messages.shopPlanScheduled",
+					"Date=="+time.UnixMilli(plan.SellFrom).Format("2006-01-02 15:04"))
+			} else if plan.Ended(now) {
+				status = t.I18nBot("tgbot.messages.shopPlanEnded")
 			}
 			body.WriteString(t.I18nBot("tgbot.messages.shopPlanRow",
 				"Index=="+strconv.Itoa(index+1),
