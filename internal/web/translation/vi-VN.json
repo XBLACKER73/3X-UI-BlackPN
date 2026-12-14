@@ -274,7 +274,12 @@
       "renewMode": "Renewal traffic",
       "renewModeHint": "Keep what is left of the current traffic and add the plan, or start the plan amount again.",
       "renewModeAdd": "Keep the remainder and add",
-      "renewModeReset": "Start the plan over"
+      "renewModeReset": "Start the plan over",
+      "planPerBuyer": "Per buyer",
+      "planPerBuyerHint": "How many copies one buyer may hold; 0 means no limit.",
+      "errPerBuyer": "Enter a whole number from 0 to 1000.",
+      "walletAutoDeliver": "Deliver balance payments at once",
+      "walletAutoDeliverHint": "An order paid from the wallet is delivered immediately instead of waiting for an approval."
     },
     "login": {
       "hello": "Xin chào",
@@ -3167,7 +3172,9 @@
       "shopOrderStatus": "\n   📊 {{ .Remaining }} left · 📅 {{ .Expiry }}\n",
       "shopRenewConfirm": "🔄 <b>{{ .Title }}</b> · renewal of order #{{ .Order }}\n📊 {{ .Traffic }} GB · 📅 {{ .Days }} days\n💰 {{ .Price }} {{ .Currency }}\n\n💳 Card: <code>{{ .Card }}</code>\n👤 Holder: {{ .Holder }}\n\nThe new period is added to your current config, so the links stay the same.",
       "shopRenewOff": "Renewal is switched off right now.",
-      "shopRenewGone": "This plan is no longer on sale, so it cannot be renewed."
+      "shopRenewGone": "This plan is no longer on sale, so it cannot be renewed.",
+      "shopPerBuyerLimit": "You have already reached the limit for this plan.",
+      "walletOrderDelivered": "✅ Order #{{ .Order }} paid from the balance was delivered right away.\n💰 {{ .Price }} {{ .Currency }}"
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",
