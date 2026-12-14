@@ -34,8 +34,11 @@ const (
 
 	shopCallbackApprove = "shopord_approve"
 	shopCallbackReject  = "shopord_reject"
-	shopCallbackPick    = "shopcfg_pick"
-	shopCallbackCancel  = "shop_cancel"
+	// shopCallbackRejectReason picks one of the saved notes for a refusal; the
+	// payload is the order id and the note's index.
+	shopCallbackRejectReason = "shopord_reject_reason"
+	shopCallbackPick         = "shopcfg_pick"
+	shopCallbackCancel       = "shop_cancel"
 	// cbShopTrial grants the free package; shopCallbackResend re-sends the links
 	// of an approved order from the buyer's own history.
 	cbShopTrial        = "shop_trial"
@@ -807,20 +810,68 @@ func (t *Tgbot) shopOrderFailed(order *model.ShopOrder, reason string) {
 }
 
 // rejectShopOrder cancels the order and tells the buyer.
-func (t *Tgbot) rejectShopOrder(chatID int64, orderID int, callbackID string) {
+// rejectShopOrder refuses a waiting order, passing the admin's note on to the
+// buyer. An empty reason keeps the plain cancellation.
+func (t *Tgbot) rejectShopOrder(chatID int64, orderID int, reason, callbackID string) {
 	order, err := t.shopService.GetOrder(orderID)
 	if err != nil || order.Status != model.ShopOrderPending {
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
 		return
 	}
-	rejected, err := t.shopService.RejectOrder(orderID)
+	rejected, err := t.shopService.RejectOrder(orderID, reason)
 	if err != nil || !rejected {
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
 		return
 	}
-	t.SendMsgToTgbot(order.TgUserID, t.I18nBot("tgbot.messages.shopOrderRejectedUser", "Order=="+strconv.Itoa(order.Id)))
+	order.RejectReason = strings.TrimSpace(reason)
+	t.SendMsgToTgbot(order.TgUserID, t.shopOrderRejectedMessage(order))
 	t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.shopRejected", "Order=="+strconv.Itoa(order.Id)))
 	t.screenShopOrders(chatID)
+}
+
+// screenShopRejectReasons asks the admin why an order is refused, so the buyer
+// hears a reason instead of a bare cancellation. A shop without saved notes has
+// nothing to ask, so the order is refused right away.
+func (t *Tgbot) screenShopRejectReasons(chatID int64, orderID int, callbackID string) {
+	cfg, err := t.shopService.GetConfig()
+	if err != nil || len(cfg.RejectReasons) == 0 {
+		t.rejectShopOrder(chatID, orderID, "", callbackID)
+		return
+	}
+	rows := make([][]telego.InlineKeyboardButton, 0, len(cfg.RejectReasons)+2)
+	for index, reason := range cfg.RejectReasons {
+		rows = append(rows, tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton(reason).WithCallbackData(
+				shopCallbackRejectReason+" "+strconv.Itoa(orderID)+" "+strconv.Itoa(index))))
+	}
+	rows = append(rows,
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopRejectNoReason", shopCallbackReject+" "+strconv.Itoa(orderID))),
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopOrders", cbShopOrders)))
+	t.answerSilent(callbackID)
+	t.renderScreen(chatID, t.newScreen("shopOrders",
+		t.I18nBot("tgbot.messages.shopRejectPick", "Order=="+strconv.Itoa(orderID)), rows...))
+}
+
+// rejectShopOrderByPreset refuses an order with one of the saved notes. The
+// index is checked against the saved list, so an old button cannot invent a note
+// or reach past the end of it.
+func (t *Tgbot) rejectShopOrderByPreset(chatID int64, orderID, index int, callbackID string) {
+	cfg, err := t.shopService.GetConfig()
+	if err != nil || index < 0 || index >= len(cfg.RejectReasons) {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+		return
+	}
+	t.rejectShopOrder(chatID, orderID, cfg.RejectReasons[index], callbackID)
+}
+
+// shopOrderRejectedMessage is the one refusal the buyer reads, from the bot or
+// the panel, with the admin's note when there is one.
+func (t *Tgbot) shopOrderRejectedMessage(order *model.ShopOrder) string {
+	body := t.I18nBot("tgbot.messages.shopOrderRejectedUser", "Order=="+strconv.Itoa(order.Id))
+	if order.RejectReason != "" {
+		body += t.I18nBot("tgbot.messages.shopOrderRejectReason", "Reason=="+order.RejectReason)
+	}
+	return body
 }
 
 // NotifyShopOrderDelivered sends an approved order's links to its buyer. The
@@ -840,8 +891,7 @@ func NotifyShopOrderRejected(order *model.ShopOrder) {
 		return
 	}
 	t := new(Tgbot)
-	t.SendMsgToTgbot(order.TgUserID, t.I18nBot("tgbot.messages.shopOrderRejectedUser",
-		"Order=="+strconv.Itoa(order.Id)))
+	t.SendMsgToTgbot(order.TgUserID, t.shopOrderRejectedMessage(order))
 }
 
 // deliverShopOrder sends the buyer one compact message: the sub link and its QR
