@@ -263,7 +263,12 @@
       "discountDeleteConfirmTitle": "Delete the code «{{code}}»?",
       "discountDeleteConfirmContent": "Orders that used it keep their discount snapshot.",
       "kindPercent": "Percent",
-      "kindAmount": "Fixed amount"
+      "kindAmount": "Fixed amount",
+      "trialEnable": "Offer a free trial",
+      "trialEnableHint": "One free package per buyer, delivered instantly and not counted as a sale.",
+      "trialTraffic": "Trial traffic (GB)",
+      "trialDays": "Trial days",
+      "errTrial": "Fill both the trial traffic and its days, or turn the trial off."
     },
     "login": {
       "hello": "Hola",
@@ -3146,7 +3151,13 @@
       "shopBlockInvalid": "The id must be a positive number.",
       "shopBlockSaved": "🚫 The buyer was blocked.",
       "shopBlockRemoved": "✅ The buyer was unblocked.",
-      "shopLowStockAlert": "⚠️ <b>Low stock</b>\n📦 {{ .Title }} — {{ .Remaining }} left (alert at {{ .Threshold }})."
+      "shopLowStockAlert": "⚠️ <b>Low stock</b>\n📦 {{ .Title }} — {{ .Remaining }} left (alert at {{ .Threshold }}).",
+      "shopTrialUsed": "🎁 You already took the free trial.",
+      "shopTrialOff": "The free trial is not available right now.",
+      "shopTrialGranted": "🎁 Your free trial is ready.",
+      "shopTrialPending": "Finish your open order before taking the free trial.",
+      "shopOrderNotFound": "This order was not found.",
+      "shopResent": "🔁 The config links were sent again."
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",
@@ -3248,7 +3259,9 @@
       "shopDiscountResume": "Turn on",
       "shopDiscountDelete": "Delete",
       "shopDiscountDeleteYes": "Yes, delete",
-      "shopBlockAdd": "➕ Block a buyer"
+      "shopBlockAdd": "➕ Block a buyer",
+      "shopTrial": "🎁 Free trial · {{ .Traffic }} GB / {{ .Days }}d",
+      "shopResend": "🔁 Resend config"
     },
     "answers": {
       "shopApproved": "✅ Order #{{ .Order }} approved.",

@@ -263,7 +263,12 @@
       "discountDeleteConfirmTitle": "کد «{{code}}» حذف شود؟",
       "discountDeleteConfirmContent": "سفارش‌های قبلی اطلاعات تخفیف خود را نگه می‌دارند.",
       "kindPercent": "درصدی",
-      "kindAmount": "مبلغ ثابت"
+      "kindAmount": "مبلغ ثابت",
+      "trialEnable": "ارائهٔ تست رایگان",
+      "trialEnableHint": "هر خریدار یک بستهٔ رایگان می‌گیرد؛ بلافاصله تحویل می‌شود و به‌عنوان فروش شمرده نمی‌شود.",
+      "trialTraffic": "ترافیک تست (گیگ)",
+      "trialDays": "مدت تست (روز)",
+      "errTrial": "ترافیک و مدت تست را هر دو پر کنید، یا تست را خاموش کنید."
     },
     "login": {
       "hello": "سلام",
@@ -3146,7 +3151,13 @@
       "shopBlockInvalid": "شناسه باید یک عدد مثبت باشد.",
       "shopBlockSaved": "🚫 خریدار مسدود شد.",
       "shopBlockRemoved": "✅ خریدار از لیست مسدود خارج شد.",
-      "shopLowStockAlert": "⚠️ <b>موجودی کم</b>\n📦 {{ .Title }} — {{ .Remaining }} عدد باقی مانده (آستانهٔ هشدار {{ .Threshold }})."
+      "shopLowStockAlert": "⚠️ <b>موجودی کم</b>\n📦 {{ .Title }} — {{ .Remaining }} عدد باقی مانده (آستانهٔ هشدار {{ .Threshold }}).",
+      "shopTrialUsed": "🎁 شما قبلاً بستهٔ آزمایشی رایگان را دریافت کرده‌اید.",
+      "shopTrialOff": "بستهٔ آزمایشی رایگان در حال حاضر فعال نیست.",
+      "shopTrialGranted": "🎁 بستهٔ آزمایشی شما آماده است.",
+      "shopTrialPending": "اول سفارش باز خود را تمام کنید، بعد بستهٔ آزمایشی بگیرید.",
+      "shopOrderNotFound": "این سفارش پیدا نشد.",
+      "shopResent": "🔁 لینک کانفیگ دوباره ارسال شد."
     },
     "buttons": {
       "shopSetPlans": "📦 پلن‌ها و قیمت‌ها",
@@ -3248,7 +3259,9 @@
       "shopDiscountResume": "فعال",
       "shopDiscountDelete": "حذف",
       "shopDiscountDeleteYes": "بله، حذف کن",
-      "shopBlockAdd": "➕ مسدودکردن خریدار"
+      "shopBlockAdd": "➕ مسدودکردن خریدار",
+      "shopTrial": "🎁 تست رایگان · {{ .Traffic }} گیگ / {{ .Days }} روز",
+      "shopResend": "🔁 ارسال دوبارهٔ کانفیگ"
     },
     "answers": {
       "shopApproved": "✅ سفارش #{{ .Order }} تأیید شد.",
