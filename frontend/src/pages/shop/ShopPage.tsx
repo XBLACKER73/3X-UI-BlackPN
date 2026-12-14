@@ -105,6 +105,9 @@ const emptySettings: ShopSettings = {
   salePercent: 20,
   saleStartsAt: 0,
   saleEndsAt: 0,
+  paymentNote: '',
+  supportLink: '',
+  topupPresets: [],
   reportEnable: false,
   reportHour: 9,
 };
@@ -275,6 +278,26 @@ export default function ShopPage() {
     }
     if (settings.reportHour < 0 || settings.reportHour > 23) {
       errors.report = t('pages.shop.errReportHour');
+    }
+    // The note and the help button are optional, but a note past a paragraph or
+    // a link Telegram would refuse must not reach the bot.
+    if (settings.paymentNote.length > 300) {
+      errors.paymentNote = t('pages.shop.errPaymentNote');
+    }
+    if (settings.supportLink.length > 0) {
+      if (settings.supportLink.length > 256) {
+        errors.supportLink = t('pages.shop.errSupportLink');
+      } else if (!/^(https?:\/\/|tg:\/\/)/i.test(settings.supportLink)) {
+        errors.supportLink = t('pages.shop.errSupportLink');
+      }
+    }
+    if (
+      settings.topupPresets.length > 5 ||
+      settings.topupPresets.some(
+        (amount) => amount < Math.max(1, settings.minTopup) || amount > 10_000_000_000,
+      )
+    ) {
+      errors.topupPresets = t('pages.shop.errTopupPresets');
     }
     if (!settings.enable) return errors;
     if (!settings.cardNumber.trim()) errors.cardNumber = t('pages.shop.errCardNumber');
@@ -909,6 +932,52 @@ export default function ShopPage() {
                           </Col>
                           <Col xs={24}>
                             <Form.Item
+                              label={t('pages.shop.paymentNote')}
+                              htmlFor="shop-payment-note"
+                              validateStatus={
+                                showSettingsError('paymentNote') ? 'error' : undefined
+                              }
+                              help={
+                                showSettingsError('paymentNote') ?? t('pages.shop.paymentNoteHint')
+                              }
+                            >
+                              <Input.TextArea
+                                id="shop-payment-note"
+                                aria-invalid={Boolean(showSettingsError('paymentNote'))}
+                                autoSize={{ minRows: 2, maxRows: 4 }}
+                                maxLength={300}
+                                showCount
+                                value={settings.paymentNote}
+                                onChange={(event) =>
+                                  patchSettings({ paymentNote: event.target.value })
+                                }
+                              />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={12}>
+                            <Form.Item
+                              label={t('pages.shop.supportLink')}
+                              htmlFor="shop-support-link"
+                              validateStatus={
+                                showSettingsError('supportLink') ? 'error' : undefined
+                              }
+                              help={
+                                showSettingsError('supportLink') ?? t('pages.shop.supportLinkHint')
+                              }
+                            >
+                              <Input
+                                id="shop-support-link"
+                                aria-invalid={Boolean(showSettingsError('supportLink'))}
+                                placeholder="https://t.me/…"
+                                value={settings.supportLink}
+                                onChange={(event) =>
+                                  patchSettings({ supportLink: event.target.value })
+                                }
+                              />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24}>
+                            <Form.Item
                               label={t('pages.shop.inbound')}
                               htmlFor="shop-inbound"
                               validateStatus={showSettingsError('inboundIds') ? 'error' : undefined}
@@ -991,6 +1060,35 @@ export default function ShopPage() {
                                 value={settings.cashbackPercent}
                                 onChange={(value) =>
                                   patchSettings({ cashbackPercent: Number(value ?? 0) })
+                                }
+                              />
+                            </Form.Item>
+                          </Col>
+                          <Col xs={24} md={12}>
+                            <Form.Item
+                              label={t('pages.shop.topupPresets')}
+                              htmlFor="shop-topup-presets"
+                              validateStatus={
+                                showSettingsError('topupPresets') ? 'error' : undefined
+                              }
+                              help={
+                                showSettingsError('topupPresets') ??
+                                t('pages.shop.topupPresetsHint')
+                              }
+                            >
+                              <Select
+                                id="shop-topup-presets"
+                                mode="tags"
+                                allowClear
+                                tagRender={selectTagRender}
+                                tokenSeparators={[',', ' ']}
+                                value={settings.topupPresets.map(String)}
+                                onChange={(values: string[]) =>
+                                  patchSettings({
+                                    topupPresets: values
+                                      .map((value) => Number(value.trim()))
+                                      .filter((value) => Number.isInteger(value) && value > 0),
+                                  })
                                 }
                               />
                             </Form.Item>

@@ -65,6 +65,10 @@ export const ShopSettingsSchema = z.object({
   salePercent: z.number().int().min(0).max(90),
   saleStartsAt: z.number().int().min(0),
   saleEndsAt: z.number().int().min(0),
+  // The payment note and the support link are optional extras on the checkout.
+  paymentNote: z.string(),
+  supportLink: z.string(),
+  topupPresets: z.array(z.number().int()),
   // The daily summary goes to the admins at this hour of the server clock.
   reportEnable: z.boolean(),
   reportHour: z.number().int().min(0).max(23),
@@ -183,6 +187,11 @@ export function parseShopSettings(raw: unknown): ShopSettings {
     salePercent: Number(value.salePercent ?? 0),
     saleStartsAt: Number(value.saleStartsAt ?? 0),
     saleEndsAt: Number(value.saleEndsAt ?? 0),
+    paymentNote: String(value.paymentNote ?? ''),
+    supportLink: String(value.supportLink ?? ''),
+    topupPresets: (Array.isArray(value.topupPresets) ? value.topupPresets : [])
+      .map((amount) => Number(amount))
+      .filter((amount) => Number.isInteger(amount) && amount > 0),
     reportEnable: Boolean(value.reportEnable),
     reportHour: Number(value.reportHour ?? 0),
   });
