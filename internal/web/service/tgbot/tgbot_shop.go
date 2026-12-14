@@ -44,6 +44,8 @@ const (
 	shopCallbackRenew       = "shop_renew"
 	shopCallbackRenewPay    = "shop_renew_pay"
 	shopCallbackRenewWallet = "shop_renew_wallet"
+	// cbShopReferral opens the buyer's own invite screen.
+	cbShopReferral = "shop_referral"
 
 	shopCallbackPlanAdd     = "shopcfg_plan_add"
 	shopCallbackPlanEdit    = "shopcfg_plan_edit"
@@ -224,6 +226,9 @@ func (t *Tgbot) screenShop(chatID int64) {
 		// A sold-out store still has something to give: the free trial, when the
 		// admin offers one, or the buyer's own order history.
 		rows := t.shopTrialRows(cfg)
+		if cfg.ReferralEnable {
+			rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopReferral", cbShopReferral)))
+		}
 		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders)))
 		t.renderScreen(chatID, t.newScreen("shop", t.I18nBot("tgbot.messages.shopSoldOut"), rows...))
 		return
@@ -239,8 +244,100 @@ func (t *Tgbot) screenShop(chatID int64) {
 				WithCallbackData(t.encodeQuery("shop_plan "+plan.Id))))
 	}
 	rows = append(rows, t.shopTrialRows(cfg)...)
+	if cfg.ReferralEnable {
+		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopReferral", cbShopReferral)))
+	}
 	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders)))
 	t.renderScreen(chatID, t.newScreen("shop", t.I18nBot("tgbot.messages.shopChoosePlan"), rows...))
+}
+
+// referralTargetFromPayload reads the "ref123" start payload a buyer's invite link
+// carries. Anything else (a subscription token) is not a referral.
+func referralTargetFromPayload(payload string) (int64, bool) {
+	rest, ok := strings.CutPrefix(strings.TrimSpace(payload), "ref")
+	if !ok || rest == "" {
+		return 0, false
+	}
+	id, err := strconv.ParseInt(rest, 10, 64)
+	if err != nil || id <= 0 {
+		return 0, false
+	}
+	return id, true
+}
+
+// recordShopReferral binds a new buyer to their inviter and tells them what the
+// link does. A plain closed programme stays quiet: the buyer tapped a link, not
+// an error.
+func (t *Tgbot) recordShopReferral(chatID, newUserID, referrerID int64) {
+	err := t.shopService.RecordReferral(newUserID, referrerID)
+	switch {
+	case err == nil:
+		t.sendNotice(chatID, t.I18nBot("tgbot.messages.shopReferralRecorded"))
+	case errors.Is(err, service.ErrShopReferralNoBuyer):
+		t.sendNotice(chatID, t.I18nBot("tgbot.messages.shopReferralInviterInactive"))
+	}
+}
+
+// screenShopReferral shows a buyer their own invite link and what the programme
+// has paid them so far.
+func (t *Tgbot) screenShopReferral(chatID, userID int64) {
+	cfg, err := t.shopService.GetConfig()
+	if err != nil || !cfg.ReferralEnable {
+		t.renderScreen(chatID, t.newScreen("shop", t.I18nBot("tgbot.messages.shopDisabled")))
+		return
+	}
+	username := botUsername()
+	if username == "" {
+		t.sendNotice(chatID, t.I18nBot("tgbot.answers.errorOperation"))
+		return
+	}
+	stats, err := t.shopService.ReferralStats(userID)
+	if err != nil {
+		t.sendNotice(chatID, t.I18nBot("tgbot.answers.errorOperation"))
+		return
+	}
+	link := "https://t.me/" + username + "?start=ref" + strconv.FormatInt(userID, 10)
+	currency := t.I18nBot("tgbot.messages.shopCurrency")
+	reward := t.I18nBot("tgbot.messages.shopReferralRewardFixed",
+		"Amount=="+formatShopPrice(cfg.ReferralFixed), "Currency=="+currency)
+	if cfg.ReferralMode == service.ShopReferralPercent {
+		reward = t.I18nBot("tgbot.messages.shopReferralRewardPercent",
+			"Percent=="+strconv.Itoa(cfg.ReferralPercent))
+	}
+	body := t.I18nBot("tgbot.messages.shopReferral",
+		"Link=="+html.EscapeString(link),
+		"Reward=="+reward,
+		"Invited=="+strconv.Itoa(stats.Invited),
+		"Credited=="+strconv.Itoa(stats.Credited),
+		"Earned=="+formatShopPrice(stats.Earned),
+		"Currency=="+currency)
+	if cfg.ReferralNewUserCredit > 0 {
+		body += t.I18nBot("tgbot.messages.shopReferralBonus",
+			"Amount=="+formatShopPrice(cfg.ReferralNewUserCredit), "Currency=="+currency)
+	}
+	rows := [][]telego.InlineKeyboardButton{
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)),
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders)),
+	}
+	t.renderScreen(chatID, t.newScreen("shop", body, rows...))
+}
+
+// notifyReferralPaid tells the inviter their reward landed, and the new buyer
+// their welcome balance, without turning a delivery into an error.
+func (t *Tgbot) notifyReferralPaid(order *model.ShopOrder) {
+	payout, err := t.shopService.ReferralPayoutFor(order)
+	if err != nil || payout == nil {
+		return
+	}
+	currency := t.I18nBot("tgbot.messages.shopCurrency")
+	if payout.Reward > 0 {
+		t.SendMsgToTgbot(payout.ReferrerID, t.I18nBot("tgbot.messages.shopReferralPaid",
+			"Reward=="+formatShopPrice(payout.Reward), "Currency=="+currency))
+	}
+	if payout.Bonus > 0 {
+		t.SendMsgToTgbot(order.TgUserID, t.I18nBot("tgbot.messages.shopReferralWelcome",
+			"Amount=="+formatShopPrice(payout.Bonus), "Currency=="+currency))
+	}
 }
 
 // screenShopCategory shows the on-sale plans filed under one category.
@@ -612,6 +709,7 @@ func (t *Tgbot) approveShopOrder(chatID int64, orderID int, callbackID string) {
 	}
 	t.deliverShopOrder(approved)
 	NotifyShopLowStock(approved.PlanId)
+	t.notifyReferralPaid(approved)
 	t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.shopApproved", "Order=="+strconv.Itoa(approved.Id)))
 	t.screenShopOrders(chatID)
 }

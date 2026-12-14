@@ -383,17 +383,25 @@ func (t *Tgbot) answerCommand(message *telego.Message, chatId int64, isAdmin boo
 		msg += t.I18nBot("tgbot.commands.pleaseChoose")
 	case "start":
 		if len(commandArgs) > 0 {
-			// A placeholder user can be neither throttled nor bound, so its claim is
-			// refused before it counts: the link works from the account's own chat.
-			if sentForChat(message) {
-				t.sendNotice(chatId, t.I18nBot("tgbot.messages.inviteInvalid"))
-				return
+			// A buyer's invite link is a start payload of its own. It is bound
+			// here so it never races the subscription-token claim below.
+			if referrer, ok := referralTargetFromPayload(commandArgs[0]); ok {
+				if !sentForChat(message) {
+					t.recordShopReferral(chatId, message.From.ID, referrer)
+				}
+			} else {
+				// A placeholder user can be neither throttled nor bound, so its claim is
+				// refused before it counts: the link works from the account's own chat.
+				if sentForChat(message) {
+					t.sendNotice(chatId, t.I18nBot("tgbot.messages.inviteInvalid"))
+					return
+				}
+				if !isAdmin && !t.allowInviteAttempt(message.From) {
+					t.sendNotice(chatId, t.I18nBot("tgbot.messages.inviteRateLimited"))
+					return
+				}
+				t.claimInvite(chatId, message.From.ID, commandArgs[0])
 			}
-			if !isAdmin && !t.allowInviteAttempt(message.From) {
-				t.sendNotice(chatId, t.I18nBot("tgbot.messages.inviteRateLimited"))
-				return
-			}
-			t.claimInvite(chatId, message.From.ID, commandArgs[0])
 		}
 		// A stranger gets the welcome screen, not a "configuration not found"
 		// dead end: the store and the profile work before an admin binds it.
@@ -1166,6 +1174,8 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 		t.hideMessage(callbackQuery)
 	case cbShop:
 		t.screenShop(chatId)
+	case cbShopReferral:
+		t.screenShopReferral(chatId, callbackQuery.From.ID)
 	case cbShopTrial:
 		t.startShopTrial(chatId, callbackQuery.From.ID, callbackQuery.ID)
 	case shopCallbackCancel:
@@ -1546,7 +1556,7 @@ func isClientSelfCallback(data string) bool {
 	case "home", "hide", "client_traffic", "client_commands", "client_sub_links",
 		"client_individual_links", "client_qr_links", "client_one_link", cbClientGuide,
 		cbShop, cbShopOrders, cbProfile, cbMySubs, shopCallbackCancel, cbShopTrial,
-		cbShopWallet, cbShopWalletCharge, shopCallbackWalletCancel:
+		cbShopReferral, cbShopWallet, cbShopWalletCharge, shopCallbackWalletCancel:
 		return true
 	// Paging only turns the screen already tracked for the caller's own chat.
 	case cbPageNext, cbPagePrev, cbPageNone:

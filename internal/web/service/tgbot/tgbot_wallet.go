@@ -391,6 +391,7 @@ func (t *Tgbot) autoDeliverWalletOrder(order *model.ShopOrder) bool {
 	}
 	NotifyShopLowStock(approved.PlanId)
 	t.deliverShopOrder(approved)
+	t.notifyReferralPaid(approved)
 	t.renderScreen(approved.TgUserID, t.newScreen("shop",
 		t.I18nBot("tgbot.messages.walletOrderDelivered",
 			"Order=="+strconv.Itoa(approved.Id),
