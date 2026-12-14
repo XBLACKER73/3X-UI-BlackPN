@@ -85,6 +85,9 @@ const emptySettings: ShopSettings = {
   referralPercent: 10,
   referralFixed: 0,
   referralNewUserCredit: 0,
+  reminderEnable: false,
+  reminderTrafficPercent: 0,
+  reminderExpiryDays: 0,
 };
 
 const planDefaults = {
@@ -202,6 +205,14 @@ export default function ShopPage() {
       ) {
         errors.referral = t('pages.shop.errReferralReward');
       }
+    }
+    // A reminder with neither threshold would never fire.
+    if (
+      settings.reminderEnable &&
+      settings.reminderTrafficPercent === 0 &&
+      settings.reminderExpiryDays === 0
+    ) {
+      errors.reminder = t('pages.shop.errReminder');
     }
     if (!settings.enable) return errors;
     if (!settings.cardNumber.trim()) errors.cardNumber = t('pages.shop.errCardNumber');
@@ -1121,6 +1132,78 @@ export default function ShopPage() {
                                       patchSettings({
                                         referralNewUserCredit: Number(value ?? 0),
                                       })
+                                    }
+                                  />
+                                </Form.Item>
+                              </Col>
+                            </>
+                          )}
+                          <Col xs={24}>
+                            <Divider titlePlacement="start" plain>
+                              {t('pages.shop.reminders')}
+                            </Divider>
+                          </Col>
+                          <Col xs={24} sm={8} md={6}>
+                            <Form.Item
+                              label={t('pages.shop.reminderEnable')}
+                              htmlFor="shop-reminder-enable"
+                              help={
+                                showSettingsError('reminder') ?? t('pages.shop.reminderEnableHint')
+                              }
+                              validateStatus={showSettingsError('reminder') ? 'error' : undefined}
+                            >
+                              <Switch
+                                id="shop-reminder-enable"
+                                checked={settings.reminderEnable}
+                                onChange={(checked) => patchSettings({ reminderEnable: checked })}
+                              />
+                            </Form.Item>
+                          </Col>
+                          {settings.reminderEnable && (
+                            <>
+                              <Col xs={24} sm={8} md={6}>
+                                <Form.Item
+                                  label={t('pages.shop.reminderTrafficPercent')}
+                                  htmlFor="shop-reminder-traffic"
+                                  help={t('pages.shop.reminderTrafficPercentHint')}
+                                  validateStatus={
+                                    showSettingsError('reminder') ? 'error' : undefined
+                                  }
+                                >
+                                  <InputNumber
+                                    id="shop-reminder-traffic"
+                                    min={0}
+                                    max={99}
+                                    precision={0}
+                                    style={{ width: '100%' }}
+                                    addonAfter="%"
+                                    value={settings.reminderTrafficPercent}
+                                    onChange={(value) =>
+                                      patchSettings({
+                                        reminderTrafficPercent: Number(value ?? 0),
+                                      })
+                                    }
+                                  />
+                                </Form.Item>
+                              </Col>
+                              <Col xs={24} sm={8} md={6}>
+                                <Form.Item
+                                  label={t('pages.shop.reminderExpiryDays')}
+                                  htmlFor="shop-reminder-expiry"
+                                  help={t('pages.shop.reminderExpiryDaysHint')}
+                                  validateStatus={
+                                    showSettingsError('reminder') ? 'error' : undefined
+                                  }
+                                >
+                                  <InputNumber
+                                    id="shop-reminder-expiry"
+                                    min={0}
+                                    max={60}
+                                    precision={0}
+                                    style={{ width: '100%' }}
+                                    value={settings.reminderExpiryDays}
+                                    onChange={(value) =>
+                                      patchSettings({ reminderExpiryDays: Number(value ?? 0) })
                                     }
                                   />
                                 </Form.Item>

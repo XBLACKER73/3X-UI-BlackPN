@@ -39,6 +39,10 @@ export const ShopSettingsSchema = z.object({
   referralPercent: z.number().int().min(0).max(100),
   referralFixed: z.number().int().nonnegative(),
   referralNewUserCredit: z.number().int().nonnegative(),
+  // Reminders warn a buyer before the traffic or the time runs out.
+  reminderEnable: z.boolean(),
+  reminderTrafficPercent: z.number().int().min(0).max(99),
+  reminderExpiryDays: z.number().int().min(0).max(60),
 });
 
 export type ShopSettings = z.infer<typeof ShopSettingsSchema>;
@@ -135,6 +139,9 @@ export function parseShopSettings(raw: unknown): ShopSettings {
     referralPercent: Number(value.referralPercent ?? 0),
     referralFixed: Number(value.referralFixed ?? 0),
     referralNewUserCredit: Number(value.referralNewUserCredit ?? 0),
+    reminderEnable: Boolean(value.reminderEnable),
+    reminderTrafficPercent: Number(value.reminderTrafficPercent ?? 0),
+    reminderExpiryDays: Number(value.reminderExpiryDays ?? 0),
   });
 }
 

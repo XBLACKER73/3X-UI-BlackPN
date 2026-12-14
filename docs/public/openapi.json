@@ -19488,7 +19488,10 @@
                     "referralMode": "percent",
                     "referralPercent": 10,
                     "referralFixed": 0,
-                    "referralNewUserCredit": 0
+                    "referralNewUserCredit": 0,
+                    "reminderEnable": false,
+                    "reminderTrafficPercent": 20,
+                    "reminderExpiryDays": 3
                   }
                 }
               }
@@ -19526,7 +19529,10 @@
                 "referralMode": "percent",
                 "referralPercent": 10,
                 "referralFixed": 0,
-                "referralNewUserCredit": 0
+                "referralNewUserCredit": 0,
+                "reminderEnable": false,
+                "reminderTrafficPercent": 20,
+                "reminderExpiryDays": 3
               }
             }
           }
