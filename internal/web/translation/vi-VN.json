@@ -366,7 +366,16 @@
       "rejectReasonsHint": "Up to six short notes you can attach when refusing an order. The bot shows them as buttons and the panel suggests them here. Duplicates and blanks are dropped.",
       "errRejectReasons": "Use at most six reasons of at most 60 characters each.",
       "rejectReasonHint": "Pick a saved reason or type your own (up to 300 characters).",
-      "rejectReasonLabel": "Rejection reason"
+      "rejectReasonLabel": "Rejection reason",
+      "feedback": "Purchase feedback",
+      "feedbackEnable": "Ask for feedback",
+      "feedbackEnableHint": "A one-tap question sent to the buyer after delivery; the answer comes back to you.",
+      "feedbackDelay": "Wait before asking",
+      "feedbackDelayHint": "Hours after delivery before the question goes out, from 1 to 720.",
+      "errFeedbackDelay": "The feedback delay must be from 1 to 720 hours.",
+      "orderFeedback": "Feedback",
+      "feedbackGood": "👍 Good",
+      "feedbackBad": "👎 Bad"
     },
     "login": {
       "hello": "Xin chào",
@@ -3292,7 +3301,11 @@
       "shopDailyReport": "📊 <b>Daily shop report</b>\n\n🧾 Orders (24h): <b>{{ .Orders }}</b> · approved {{ .Approved }}\n💰 Revenue: <b>{{ .Revenue }} {{ .Currency }}</b>\n⌛ Waiting receipt: {{ .Awaiting }}\n🕓 Pending approval: {{ .Pending }}\n💳 Pending top-ups: {{ .Topups }}\n📦 Low stock: {{ .LowStock }}",
       "shopPaymentNote": "\n📝 {{ .Note }}",
       "shopOrderRejectReason": "\n\n💬 {{ .Reason }}",
-      "shopRejectPick": "✋ <b>Order #{{ .Order }}</b>\nPick the reason to send the buyer."
+      "shopRejectPick": "✋ <b>Order #{{ .Order }}</b>\nPick the reason to send the buyer.",
+      "shopFeedbackAsk": "⭐️ <b>Order #{{ .Order }}</b>\nHow was your {{ .Title }} purchase? One tap helps the shop.",
+      "shopFeedbackThanks": "🙏 Thanks for the feedback.",
+      "shopFeedbackAlready": "This order already has its answer.",
+      "shopFeedbackAdmin": "⭐️ <b>Feedback for order #{{ .Order }}</b>\n{{ .Title }} · buyer <code>{{ .User }}</code>\n{{ .Rating }}"
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",
@@ -3403,7 +3416,9 @@
       "shopChannelJoin": "📣 Join the channel",
       "shopOrdersOpen": "📋 Pending orders",
       "shopSupport": "🆘 Support",
-      "shopRejectNoReason": "🚫 No reason"
+      "shopRejectNoReason": "🚫 No reason",
+      "shopFeedbackUp": "👍 Good",
+      "shopFeedbackDown": "👎 Not good"
     },
     "answers": {
       "shopApproved": "✅ Order #{{ .Order }} approved.",

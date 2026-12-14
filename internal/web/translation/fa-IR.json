@@ -366,7 +366,16 @@
       "rejectReasonsHint": "حداکثر شش یادداشت کوتاه که هنگام رد سفارش می‌توانید بچسبانید. ربات آن‌ها را به‌صورت دکمه نشان می‌دهد و پنل به‌عنوان پیشنهاد. موارد تکراری و خالی حذف می‌شوند.",
       "errRejectReasons": "حداکثر شش دلیل، هر کدام حداکثر ۶۰ نویسه.",
       "rejectReasonHint": "یک دلیل ذخیره‌شده انتخاب کنید یا دلیل خودتان را بنویسید (حداکثر ۳۰۰ نویسه).",
-      "rejectReasonLabel": "دلیل رد سفارش"
+      "rejectReasonLabel": "دلیل رد سفارش",
+      "feedback": "بازخورد خرید",
+      "feedbackEnable": "درخواست بازخورد",
+      "feedbackEnableHint": "یک سؤال تک‌لمسی پس از تحویل برای خریدار؛ پاسخش برای شما ارسال می‌شود.",
+      "feedbackDelay": "فاصله تا پرسش",
+      "feedbackDelayHint": "ساعت پس از تحویل تا ارسال پرسش، از ۱ تا ۷۲۰.",
+      "errFeedbackDelay": "فاصلهٔ بازخورد باید بین ۱ تا ۷۲۰ ساعت باشد.",
+      "orderFeedback": "بازخورد",
+      "feedbackGood": "👍 خوب",
+      "feedbackBad": "👎 بد"
     },
     "login": {
       "hello": "سلام",
@@ -3292,7 +3301,11 @@
       "shopDailyReport": "📊 <b>گزارش روزانهٔ فروشگاه</b>\n\n🧾 سفارش‌ها (۲۴ ساعت): <b>{{ .Orders }}</b> · تأییدشده {{ .Approved }}\n💰 درآمد: <b>{{ .Revenue }} {{ .Currency }}</b>\n⌛ منتظر رسید: {{ .Awaiting }}\n🕓 در انتظار تأیید: {{ .Pending }}\n💳 شارژهای در انتظار: {{ .Topups }}\n📦 کمبود موجودی: {{ .LowStock }}",
       "shopPaymentNote": "\n📝 {{ .Note }}",
       "shopOrderRejectReason": "\n\n💬 {{ .Reason }}",
-      "shopRejectPick": "✋ <b>سفارش #{{ .Order }}</b>\nدلیلی را که برای خریدار فرستاده می‌شود انتخاب کنید."
+      "shopRejectPick": "✋ <b>سفارش #{{ .Order }}</b>\nدلیلی را که برای خریدار فرستاده می‌شود انتخاب کنید.",
+      "shopFeedbackAsk": "⭐️ <b>سفارش #{{ .Order }}</b>\nخرید {{ .Title }} چطور بود؟ یک لمس به فروشگاه کمک می‌کند.",
+      "shopFeedbackThanks": "🙏 ممنون از بازخوردتان.",
+      "shopFeedbackAlready": "پاسخ این سفارش قبلاً ثبت شده است.",
+      "shopFeedbackAdmin": "⭐️ <b>بازخورد سفارش #{{ .Order }}</b>\n{{ .Title }} · خریدار <code>{{ .User }}</code>\n{{ .Rating }}"
     },
     "buttons": {
       "shopSetPlans": "📦 پلن‌ها و قیمت‌ها",
@@ -3403,7 +3416,9 @@
       "shopChannelJoin": "📣 عضویت در کانال",
       "shopOrdersOpen": "📋 سفارش‌های در انتظار",
       "shopSupport": "🆘 پشتیبانی",
-      "shopRejectNoReason": "🚫 بدون دلیل"
+      "shopRejectNoReason": "🚫 بدون دلیل",
+      "shopFeedbackUp": "👍 خوب بود",
+      "shopFeedbackDown": "👎 خوب نبود"
     },
     "answers": {
       "shopApproved": "✅ سفارش #{{ .Order }} تأیید شد.",
