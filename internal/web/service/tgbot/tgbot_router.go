@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 
@@ -146,7 +147,7 @@ func (t *Tgbot) OnReceive() {
 	isRunning = true
 	// Add to WaitGroup before releasing the lock so StopBot() can't return
 	// before these goroutines are accounted for.
-	botWG.Add(5)
+	botWG.Add(6)
 	tgBotMutex.Unlock()
 
 	// Get updates channel using the context with shorter timeout for better error recovery
@@ -160,6 +161,7 @@ func (t *Tgbot) OnReceive() {
 	go t.watchShopReminders(ctx)
 	go t.watchUnpaidOrders(ctx)
 	go t.watchDailyReport(ctx)
+	go t.watchShopFeedback(ctx)
 	// The menu marks these as returning to a root screen, so a screen that
 	// carries one already offers a way out. The list is global, so it is
 	// registered once instead of on every reopen of the poll.
@@ -1084,6 +1086,17 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 					return
 				}
 				t.rejectShopOrderByPreset(chatId, orderID, index, callbackQuery.ID)
+			case cbShopFeedbackUp, cbShopFeedbackDown:
+				orderID, err := strconv.Atoi(dataArray[1])
+				if err != nil {
+					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.errorOperation"))
+					return
+				}
+				rating := model.ShopFeedbackUp
+				if dataArray[0] == cbShopFeedbackDown {
+					rating = model.ShopFeedbackDown
+				}
+				t.rateShopOrder(chatId, callbackQuery.From.ID, orderID, rating, callbackQuery.ID)
 			case "add_client_to":
 				inboundIdInt, err := strconv.Atoi(dataArray[1])
 				if err != nil {
