@@ -79,6 +79,12 @@ type ShopConfig struct {
 	ChannelGateEnable bool   `json:"channelGateEnable" gorm:"column:channel_gate_enable;default:false"`
 	ChannelGateID     string `json:"channelGateId" gorm:"column:channel_gate_id;type:text"`
 	ChannelGateLink   string `json:"channelGateLink" gorm:"column:channel_gate_link;type:text"`
+	// The storewide sale takes a share off every plan for a window. A zero
+	// boundary means open-ended, so the admin sets only the side they need.
+	SaleEnable   bool  `json:"saleEnable" gorm:"column:sale_enable;default:false"`
+	SalePercent  int   `json:"salePercent" gorm:"column:sale_percent;default:0"`
+	SaleStartsAt int64 `json:"saleStartsAt" gorm:"column:sale_starts_at;default:0"`
+	SaleEndsAt   int64 `json:"saleEndsAt" gorm:"column:sale_ends_at;default:0"`
 }
 
 func (ShopConfig) TableName() string { return "shop_configs" }

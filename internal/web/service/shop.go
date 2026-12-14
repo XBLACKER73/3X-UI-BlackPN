@@ -129,6 +129,13 @@ type ShopSettings struct {
 	ChannelGateEnable bool   `json:"channelGateEnable"`
 	ChannelGateID     string `json:"channelGateId"`
 	ChannelGateLink   string `json:"channelGateLink"`
+	// SaleEnable takes SalePercent off every plan between the two boundaries.
+	// A zero boundary is open-ended, so the admin sets only the side they need,
+	// and 0 percent turns the sale into a no-op without losing the window.
+	SaleEnable   bool  `json:"saleEnable"`
+	SalePercent  int   `json:"salePercent"`
+	SaleStartsAt int64 `json:"saleStartsAt"`
+	SaleEndsAt   int64 `json:"saleEndsAt"`
 }
 
 // ShopConfig is the settings with the plans decoded. The bot edits this exact
@@ -184,6 +191,8 @@ const (
 	shopMaxPerBuyer    = 1000
 	// shopMaxChannelLinkLen bounds the invite link a buyer is shown.
 	shopMaxChannelLinkLen = 256
+	// shopMaxSalePercent keeps a storewide sale from reaching zero or below.
+	shopMaxSalePercent = 90
 )
 
 var (
@@ -261,6 +270,9 @@ var (
 	// ErrShopChannelGate refuses a gate without a channel to join, or a channel
 	// or link the bot could not use.
 	ErrShopChannelGate = errors.New("the channel gate needs an @username or numeric chat id and a link of at most 256 characters")
+	// ErrShopSale refuses a sale rate outside 0 to 90 percent, a negative or
+	// backwards window, or a switched-on sale with no rate.
+	ErrShopSale = errors.New("the sale needs a rate from 1 to 90 percent and an end after its start")
 )
 
 // shopOrderMu makes the pending check and the insert one step: two taps that
@@ -340,6 +352,10 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	cfg.ChannelGateEnable = row.ChannelGateEnable
 	cfg.ChannelGateID = row.ChannelGateID
 	cfg.ChannelGateLink = row.ChannelGateLink
+	cfg.SaleEnable = row.SaleEnable
+	cfg.SalePercent = row.SalePercent
+	cfg.SaleStartsAt = row.SaleStartsAt
+	cfg.SaleEndsAt = row.SaleEndsAt
 	return cfg, nil
 }
 
@@ -472,6 +488,20 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 	if len(settings.ChannelGateLink) > shopMaxChannelLinkLen {
 		return ErrShopChannelGate
 	}
+	if settings.SalePercent < 0 || settings.SalePercent > shopMaxSalePercent {
+		return ErrShopSale
+	}
+	if settings.SaleStartsAt < 0 || settings.SaleEndsAt < 0 {
+		return ErrShopSale
+	}
+	if settings.SaleStartsAt > 0 && settings.SaleEndsAt > 0 && settings.SaleEndsAt <= settings.SaleStartsAt {
+		return ErrShopSale
+	}
+	// An enabled sale with no rate would be a silent no-op the admin cannot see;
+	// refusing it makes the mistake visible in the panel.
+	if settings.SaleEnable && settings.SalePercent <= 0 {
+		return ErrShopSale
+	}
 	inboundIdsJSON, err := json.Marshal(settings.InboundIds)
 	if err != nil {
 		return err
@@ -524,6 +554,10 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 			"channel_gate_enable":      settings.ChannelGateEnable,
 			"channel_gate_id":          settings.ChannelGateID,
 			"channel_gate_link":        settings.ChannelGateLink,
+			"sale_enable":              settings.SaleEnable,
+			"sale_percent":             settings.SalePercent,
+			"sale_starts_at":           settings.SaleStartsAt,
+			"sale_ends_at":             settings.SaleEndsAt,
 		}).Error
 }
 

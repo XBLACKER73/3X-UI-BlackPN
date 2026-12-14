@@ -56,8 +56,12 @@ type ShopDiscountQuote struct {
 	Original int64  `json:"original"`
 	Amount   int64  `json:"amount"`
 	Final    int64  `json:"final"`
-	// Auto is the loyalty part of Amount, which applies with or without a code.
-	Auto int64 `json:"auto"`
+	// Auto is the loyalty and sale part of Amount, which applies with or without
+	// a code. Sale is the storewide-sale share of Auto, and SalePercent is the
+	// rate that produced it, so the bot can name the offer it is showing.
+	Auto        int64 `json:"auto"`
+	Sale        int64 `json:"sale"`
+	SalePercent int   `json:"salePercent"`
 }
 
 // ShopPlanCounts holds the approved and the open order counts per plan id in one
@@ -183,12 +187,25 @@ func (s *ShopService) findDiscount(db *gorm.DB, code string) (*model.ShopDiscoun
 // it saves the order, which is where the use limit is enforced in one statement.
 func (s *ShopService) QuoteDiscount(tgUserID int64, plan ShopPlan, code string) (*ShopDiscountQuote, error) {
 	normalized := normalizeDiscountCode(code)
-	loyalty, err := s.loyaltyDiscount(tgUserID, plan.Price)
+	cfg, err := s.GetConfig()
 	if err != nil {
 		return nil, err
 	}
-	base := plan.Price - loyalty
-	plain := &ShopDiscountQuote{Original: plan.Price, Amount: loyalty, Final: base, Auto: loyalty}
+	// The sale comes off the plan price first; the loyalty share and the coupon
+	// then work from what is left, so a sale cannot make the coupon deeper than
+	// the buyer's actual total.
+	salePercent := SalePercentAt(&cfg.ShopSettings, time.Now())
+	sale := plan.Price * int64(salePercent) / 100
+	salePrice := plan.Price - sale
+	loyalty, err := s.loyaltyDiscount(tgUserID, salePrice)
+	if err != nil {
+		return nil, err
+	}
+	base := salePrice - loyalty
+	plain := &ShopDiscountQuote{
+		Original: plan.Price, Amount: sale + loyalty, Final: base, Auto: sale + loyalty,
+		Sale: sale, SalePercent: salePercent,
+	}
 	if normalized == "" {
 		return plain, nil
 	}
@@ -241,16 +258,35 @@ func (s *ShopService) QuoteDiscount(tgUserID int64, plan ShopPlan, code string) 
 	if int(used) >= perUser {
 		return nil, ErrShopDiscountPerUser
 	}
-	// The coupon takes its share of what the buyer would pay after the loyalty
-	// discount, so the two stack without ever going below zero.
+	// The coupon takes its share of what the buyer would pay after the automatic
+	// discounts, so the three stack without ever going below zero.
 	amount := discountAmount(*discount, base)
 	return &ShopDiscountQuote{
-		Code:     discount.Code,
-		Original: plan.Price,
-		Amount:   loyalty + amount,
-		Final:    base - amount,
-		Auto:     loyalty,
+		Code:        discount.Code,
+		Original:    plan.Price,
+		Amount:      sale + loyalty + amount,
+		Final:       base - amount,
+		Auto:        sale + loyalty,
+		Sale:        sale,
+		SalePercent: salePercent,
 	}, nil
+}
+
+// SalePercentAt reports the storewide sale in force at now, or 0 when it is off
+// or outside its window. It is pure so the panel, the bot and the quote all read
+// the same rule, including the open-ended boundaries.
+func SalePercentAt(cfg *ShopSettings, now time.Time) int {
+	if cfg == nil || !cfg.SaleEnable || cfg.SalePercent <= 0 {
+		return 0
+	}
+	moment := now.UnixMilli()
+	if cfg.SaleStartsAt > 0 && moment < cfg.SaleStartsAt {
+		return 0
+	}
+	if cfg.SaleEndsAt > 0 && moment >= cfg.SaleEndsAt {
+		return 0
+	}
+	return cfg.SalePercent
 }
 
 // loyaltyDiscount is the automatic share a repeat buyer gets off a plan price.
