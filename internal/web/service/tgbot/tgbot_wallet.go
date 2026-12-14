@@ -47,6 +47,10 @@ func (t *Tgbot) walletEntryLabel(entry model.ShopWalletEntry) string {
 		kind = t.I18nBot("tgbot.messages.walletKindRefund")
 	case model.ShopWalletCashback:
 		kind = t.I18nBot("tgbot.messages.walletKindCashback")
+	case model.ShopWalletTopupBonus:
+		kind = t.I18nBot("tgbot.messages.walletKindTopupBonus")
+	case model.ShopWalletReferralBonus:
+		kind = t.I18nBot("tgbot.messages.walletKindReferralBonus")
 	}
 	return t.I18nBot("tgbot.messages.walletEntryRow",
 		"Amount=="+formatShopPrice(entry.Amount),
@@ -91,9 +95,28 @@ func (t *Tgbot) askWalletAmount(actor chatUser) {
 		return
 	}
 	userStateMgr.set(actor, shopStateWalletAmount)
+	currency := t.I18nBot("tgbot.messages.shopCurrency")
 	prompt := t.I18nBot("tgbot.messages.walletAskAmount",
 		"Min=="+formatShopPrice(cfg.MinTopup),
-		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"))
+		"Currency=="+currency)
+	// A deposit bonus is worth mentioning where the amount is typed, otherwise a
+	// buyer has no way to know a larger deposit pays more.
+	if cfg.TopupBonusPercent > 0 {
+		if cfg.TopupBonusMin > 0 {
+			prompt += t.I18nBot("tgbot.messages.walletBonusHint",
+				"Min=="+formatShopPrice(cfg.TopupBonusMin),
+				"Percent=="+strconv.Itoa(cfg.TopupBonusPercent),
+				"Currency=="+currency)
+		} else {
+			prompt += t.I18nBot("tgbot.messages.walletBonusHintAll",
+				"Percent=="+strconv.Itoa(cfg.TopupBonusPercent))
+		}
+		if cfg.TopupBonusMax > 0 {
+			prompt += t.I18nBot("tgbot.messages.walletBonusHintCap",
+				"Max=="+formatShopPrice(cfg.TopupBonusMax),
+				"Currency=="+currency)
+		}
+	}
 	t.renderScreen(actor.chatID, t.newScreen("shop", prompt,
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.cancel", cbShopWallet))))
 }
@@ -240,10 +263,16 @@ func (t *Tgbot) approveTopup(chatID int64, topupID int, callbackID string) {
 		t.screenShopTopups(chatID)
 		return
 	}
-	t.SendMsgToTgbot(topup.TgUserID, t.I18nBot("tgbot.messages.walletTopupApprovedUser",
+	notice := t.I18nBot("tgbot.messages.walletTopupApprovedUser",
 		"Amount=="+formatShopPrice(topup.Amount),
 		"Balance=="+formatShopPrice(balance),
-		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency")))
+		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"))
+	if topup.Bonus > 0 {
+		notice += t.I18nBot("tgbot.messages.walletTopupBonus",
+			"Bonus=="+formatShopPrice(topup.Bonus),
+			"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"))
+	}
+	t.SendMsgToTgbot(topup.TgUserID, notice)
 	t.sendCallbackAnswerTgBot(callbackID,
 		t.I18nBot("tgbot.answers.shopApproved", "Order=="+strconv.Itoa(topup.Id)))
 	t.screenShopTopups(chatID)
@@ -446,10 +475,16 @@ func NotifyWalletTopupApproved(topup *model.ShopTopup, balance int64) {
 		return
 	}
 	t := new(Tgbot)
-	t.SendMsgToTgbot(topup.TgUserID, t.I18nBot("tgbot.messages.walletTopupApprovedUser",
+	notice := t.I18nBot("tgbot.messages.walletTopupApprovedUser",
 		"Amount=="+formatShopPrice(topup.Amount),
 		"Balance=="+formatShopPrice(balance),
-		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency")))
+		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"))
+	if topup.Bonus > 0 {
+		notice += t.I18nBot("tgbot.messages.walletTopupBonus",
+			"Bonus=="+formatShopPrice(topup.Bonus),
+			"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"))
+	}
+	t.SendMsgToTgbot(topup.TgUserID, notice)
 }
 
 // NotifyWalletTopupRejected tells the buyer a charge was refused from the panel.
