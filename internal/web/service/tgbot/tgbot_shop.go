@@ -10,6 +10,7 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 
 	"github.com/mymmrac/telego"
@@ -38,6 +39,11 @@ const (
 	// of an approved order from the buyer's own history.
 	cbShopTrial        = "shop_trial"
 	shopCallbackResend = "shop_ord_resend"
+	// A renewal is an order of its own, so it gets a confirm screen and both
+	// payment paths; each names the delivered order it extends.
+	shopCallbackRenew       = "shop_renew"
+	shopCallbackRenewPay    = "shop_renew_pay"
+	shopCallbackRenewWallet = "shop_renew_wallet"
 
 	shopCallbackPlanAdd     = "shopcfg_plan_add"
 	shopCallbackPlanEdit    = "shopcfg_plan_edit"
@@ -691,10 +697,15 @@ func (t *Tgbot) screenMyOrders(chatID, userID int64) {
 			"Price=="+formatShopPrice(order.Price),
 			"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"),
 			"Status=="+t.shopStatusLabel(order.Status)))
+		body.WriteString(t.shopOrderStatusLine(order))
+	}
+	renewEnabled := false
+	if cfg, cfgErr := t.shopService.GetConfig(); cfgErr == nil {
+		renewEnabled = cfg.RenewEnable
 	}
 	var orderRows [][]telego.InlineKeyboardButton
 	// An approved order keeps its delivered client, so the buyer can ask for the
-	// links again months later without troubling an admin.
+	// links again months later, or buy the same plan again, without an admin.
 	for _, order := range orders {
 		if order.Status != model.ShopOrderApproved || order.Email == "" {
 			continue
@@ -702,11 +713,152 @@ func (t *Tgbot) screenMyOrders(chatID, userID int64) {
 		orderRows = append(orderRows, tu.InlineKeyboardRow(
 			tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.shopResend")+" #"+strconv.Itoa(order.Id)).
 				WithCallbackData(shopCallbackResend+" "+strconv.Itoa(order.Id))))
+		if renewEnabled && t.shopRenewable(order) {
+			orderRows = append(orderRows, tu.InlineKeyboardRow(
+				tu.InlineKeyboardButton(t.I18nBot("tgbot.buttons.shopRenew")+" #"+strconv.Itoa(order.Id)).
+					WithCallbackData(shopCallbackRenew+" "+strconv.Itoa(order.Id))))
+		}
 	}
 	if t.shopEnabled() {
 		orderRows = append(orderRows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
 	}
 	t.renderScreen(chatID, t.newScreen("shopOrders", body.String(), orderRows...))
+}
+
+// shopOrderStatusLine adds the traffic left and the expiry to a delivered order,
+// so the history answers the question a buyer actually has. A config that was
+// deleted reads as nothing rather than as an error.
+func (t *Tgbot) shopOrderStatusLine(order model.ShopOrder) string {
+	if order.Status != model.ShopOrderApproved || order.Email == "" {
+		return ""
+	}
+	status, err := t.shopService.ClientStatus(order.Email)
+	if err != nil || status == nil {
+		return ""
+	}
+	remaining := t.I18nBot("tgbot.unlimited")
+	if !status.UnlimitedTraffic {
+		remaining = common.FormatTraffic(status.RemainingBytes)
+	}
+	return t.I18nBot("tgbot.messages.shopOrderStatus",
+		"Remaining=="+remaining,
+		"Expiry=="+t.headerExpiry(status.ExpiryTime))
+}
+
+// shopRenewable reports whether the order can be renewed for money right now.
+func (t *Tgbot) shopRenewable(order model.ShopOrder) bool {
+	_, err := t.shopService.RenewalPlan(&order)
+	return err == nil
+}
+
+// screenShopRenewConfirm prices a renewal before anything is ordered. The plan
+// is read from the shop, so a price the admin changed since the first purchase
+// is the price the buyer is quoted now.
+func (t *Tgbot) screenShopRenewConfirm(chatID, userID int64, orderID int, callbackID string) {
+	order, err := t.shopService.GetOrder(orderID)
+	if err != nil || order.TgUserID != userID || order.Status != model.ShopOrderApproved || order.Email == "" {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopOrderNotFound"))
+		return
+	}
+	plan, err := t.shopService.RenewalPlan(order)
+	if err != nil {
+		t.sendCallbackAnswerTgBot(callbackID, t.shopRenewErrorKey(err))
+		return
+	}
+	cfg, err := t.shopService.GetConfig()
+	if err != nil {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
+		return
+	}
+	id := strconv.Itoa(order.Id)
+	body := t.I18nBot("tgbot.messages.shopRenewConfirm",
+		"Order=="+id,
+		"Title=="+t.shopPlanTitle(plan),
+		"Traffic=="+strconv.FormatInt(plan.TrafficGB, 10),
+		"Days=="+strconv.Itoa(plan.Days),
+		"Price=="+formatShopPrice(plan.Price),
+		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency"),
+		"Card=="+html.EscapeString(cfg.CardNumber),
+		"Holder=="+html.EscapeString(cfg.CardHolder))
+	rows := [][]telego.InlineKeyboardButton{
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopPay", shopCallbackRenewPay+" "+id)),
+	}
+	rows = append(rows, t.walletRenewRow(userID, order.Id, plan.Price)...)
+	rows = append(rows,
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders)))
+	t.renderScreen(chatID, t.newScreen("shopOrders", body, rows...))
+}
+
+// shopRenewErrorKey names why a renewal is not for sale, in the buyer's language.
+func (t *Tgbot) shopRenewErrorKey(err error) string {
+	switch {
+	case errors.Is(err, service.ErrShopRenewOff):
+		return t.I18nBot("tgbot.messages.shopRenewOff")
+	case errors.Is(err, service.ErrShopPlanNotFound):
+		return t.I18nBot("tgbot.messages.shopRenewGone")
+	case errors.Is(err, service.ErrShopClosed):
+		return t.I18nBot("tgbot.messages.shopDisabled")
+	case errors.Is(err, service.ErrShopBuyerBlocked):
+		return t.I18nBot("tgbot.messages.shopBuyerBlocked")
+	case errors.Is(err, service.ErrShopOrderPending):
+		return t.I18nBot("tgbot.messages.shopOrderExists")
+	case errors.Is(err, service.ErrShopOutOfStock):
+		return t.I18nBot("tgbot.messages.shopSoldOut")
+	default:
+		return t.I18nBot("tgbot.messages.shopOrderNotFound")
+	}
+}
+
+// shopRenewByReceipt places a renewal order and asks for the payment photo, the
+// same way a first purchase does.
+func (t *Tgbot) shopRenewByReceipt(chatID, userID int64, orderID int, callbackID string) {
+	order, err := t.shopService.CreateRenewalOrder(userID, orderID)
+	if err != nil {
+		t.sendCallbackAnswerTgBot(callbackID, t.shopRenewErrorKey(err))
+		return
+	}
+	t.sendShopReceiptPrompt(chatID, order)
+	t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.successfulOperation"))
+}
+
+// walletRenewRow offers the balance only when it covers the renewal.
+func (t *Tgbot) walletRenewRow(userID int64, orderID int, price int64) [][]telego.InlineKeyboardButton {
+	cfg, err := t.shopService.GetConfig()
+	if err != nil || !cfg.Enable || !cfg.WalletEnable || price <= 0 {
+		return nil
+	}
+	balance, err := t.shopService.WalletBalance(userID)
+	if err != nil || balance < price {
+		return nil
+	}
+	return [][]telego.InlineKeyboardButton{
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.walletPay",
+			shopCallbackRenewWallet+" "+strconv.Itoa(orderID))),
+	}
+}
+
+// shopRenewFromWallet pays a renewal from the balance and hands the order to the
+// admins, who deliver it through the same approve path.
+func (t *Tgbot) shopRenewFromWallet(chatID, userID int64, orderID int, callbackID string) {
+	order, err := t.shopService.PayRenewalFromWallet(userID, orderID)
+	if errors.Is(err, service.ErrShopInsufficientBalance) {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.walletInsufficient"))
+		t.screenWallet(chatID, userID)
+		return
+	}
+	if err != nil {
+		t.sendCallbackAnswerTgBot(callbackID, t.shopRenewErrorKey(err))
+		return
+	}
+	t.notifyAdminsWalletOrder(order)
+	t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.successfulOperation"))
+	t.renderScreen(chatID, t.newScreen("shop",
+		t.I18nBot("tgbot.messages.walletOrderPaid",
+			"Order=="+strconv.Itoa(order.Id),
+			"Price=="+formatShopPrice(order.Price),
+			"Currency=="+t.I18nBot("tgbot.messages.shopCurrency")),
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders)),
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.wallet", cbShopWallet))))
 }
 
 // screenShopOrders is the admin's pending-order list.
@@ -1276,10 +1428,10 @@ func (t *Tgbot) saveShopPlanInput(message *telego.Message, actor chatUser, editI
 }
 
 // splitShopCallback splits "shop_plan <id>", "shop_pay <id>",
-// "shop_discount <id>", "shop_discount_clear <id>", "shop_wallet_pay <id>" and
-// "shop_ord_resend <id>".
+// "shop_discount <id>", "shop_discount_clear <id>", "shop_wallet_pay <id>",
+// "shop_ord_resend <id>" and the renewal callbacks, which all carry an order id.
 func splitShopCallback(data string) (action, value string, ok bool) {
-	for _, candidate := range []string{"shop_plan", "shop_pay", cbShopDiscount, shopCallbackDiscountClear, shopCallbackWalletPay, shopCallbackResend} {
+	for _, candidate := range []string{"shop_plan", "shop_pay", cbShopDiscount, shopCallbackDiscountClear, shopCallbackWalletPay, shopCallbackResend, shopCallbackRenew, shopCallbackRenewPay, shopCallbackRenewWallet} {
 		if rest, found := strings.CutPrefix(data, candidate+" "); found && rest != "" {
 			return candidate, rest, true
 		}

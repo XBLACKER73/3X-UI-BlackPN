@@ -1480,6 +1480,20 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 					return
 				}
 				t.resendShopOrder(callbackQuery.From.ID, orderID, callbackQuery.ID)
+			case shopCallbackRenew, shopCallbackRenewPay, shopCallbackRenewWallet:
+				orderID, err := strconv.Atoi(planID)
+				if err != nil {
+					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.messages.shopOrderNotFound"))
+					return
+				}
+				switch action {
+				case shopCallbackRenew:
+					t.screenShopRenewConfirm(chatId, callbackQuery.From.ID, orderID, callbackQuery.ID)
+				case shopCallbackRenewPay:
+					t.shopRenewByReceipt(chatId, callbackQuery.From.ID, orderID, callbackQuery.ID)
+				default:
+					t.shopRenewFromWallet(chatId, callbackQuery.From.ID, orderID, callbackQuery.ID)
+				}
 			}
 			return
 		}
