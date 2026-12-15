@@ -147,8 +147,14 @@ func (t *Tgbot) OnReceive() {
 	isRunning = true
 	// Add to WaitGroup before releasing the lock so StopBot() can't return
 	// before these goroutines are accounted for.
-	botWG.Add(6)
+	botWG.Add(8)
 	tgBotMutex.Unlock()
+
+	// Service-originated notifications (admin support replies, PayG balance
+	// alerts) reach the customer through the running bot.
+	service.RegisterBotUserNotifier(func(tgUserID int64, text string) {
+		t.SendMsgToTgbot(tgUserID, text)
+	})
 
 	// Get updates channel using the context with shorter timeout for better error recovery
 	// One bot instance for the loop and the handler it feeds: reading the global twice could diverge them.
@@ -162,6 +168,8 @@ func (t *Tgbot) OnReceive() {
 	go t.watchUnpaidOrders(ctx)
 	go t.watchDailyReport(ctx)
 	go t.watchShopFeedback(ctx)
+	go t.watchUsagePayg(ctx)
+	go t.watchExpiredCleanup(ctx)
 	// The menu marks these as returning to a root screen, so a screen that
 	// carries one already offers a way out. The list is global, so it is
 	// registered once instead of on every reopen of the poll.
@@ -264,6 +272,13 @@ func (t *Tgbot) OnReceive() {
 				defer recoverBotPanic()
 				userStateMgr.maybePrune(time.Hour)
 				actor := messageActor(message)
+				// The terms gate runs before every non-admin text or media flow.
+				if message.From != nil && !checkAdmin(message.From.ID) && !sentForChat(&message) {
+					if t.blockOnTerms(message.Chat.ID, message.From.ID) {
+						t.deleteIncoming(&message)
+						return nil
+					}
+				}
 				// A buyer's payment photo completes their open wallet top-up or
 				// waiting order before any text wizard step looks at the message.
 				if len(message.Photo) > 0 && t.handleWalletReceipt(&message, actor) {
@@ -275,6 +290,9 @@ func (t *Tgbot) OnReceive() {
 				if userState, exists := userStateMgr.get(actor); exists {
 					if userState == broadcastAwaitingText {
 						t.handleBroadcastInput(&message, actor)
+						return nil
+					}
+					if t.handleExtrasInput(&message, actor, userState) {
 						return nil
 					}
 					if t.handleShopInput(&message, actor, userState) {
@@ -414,6 +432,9 @@ func (t *Tgbot) answerCommand(message *telego.Message, chatId int64, isAdmin boo
 			t.sendNotice(chatId, t.I18nBot("tgbot.answers.askToAddUserId", "TgUserID=="+strconv.FormatInt(message.From.ID, 10)))
 			return
 		}
+		if !isAdmin && t.blockOnTerms(chatId, message.From.ID) {
+			return
+		}
 		if !isAdmin && t.levelOf(message.From.ID) == levelStranger {
 			t.screenWelcome(chatId, message.From, screenSendNew)
 			return
@@ -443,6 +464,12 @@ func (t *Tgbot) answerCommand(message *telego.Message, chatId int64, isAdmin boo
 		} else {
 			t.getClientUsage(chatId, message.From.ID, screenSendNew)
 		}
+		return
+	case "payg":
+		t.screenUsagePayg(chatId, message.From.ID, isAdmin)
+		return
+	case "payg_history":
+		t.screenUsagePaygHistory(chatId, message.From.ID, isAdmin)
 		return
 	case "inbound":
 		if isAdmin && len(commandArgs) > 0 {
@@ -1181,9 +1208,19 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 		if decoded, err := t.decodeQuery(callbackQuery.Data); err == nil {
 			callbackQuery.Data = decoded
 		}
+		if callbackQuery.Data != cbAcceptTerms && t.blockOnTerms(chatId, actor.userID) {
+			t.answerSilent(callbackQuery.ID)
+			return
+		}
 		if !isClientSelfCallback(callbackQuery.Data) {
 			return
 		}
+	}
+
+	// Terms, add-existing, support tickets and usage PayG callbacks carry their
+	// own prefixes and are shared between admins and customers.
+	if t.handleExtrasCallback(chatId, actor, callbackQuery, isAdmin) {
+		return
 	}
 
 	// Category buttons carry an index, so the switch cannot name them.
@@ -1659,6 +1696,9 @@ func checkAdmin(tgId int64) bool {
 // isClientSelfCallback reports whether a callback is per-user rather than
 // admin-only; the caller still has to prove the client is its own.
 func isClientSelfCallback(data string) bool {
+	if isExtrasClientCallback(data) {
+		return true
+	}
 	switch data {
 	// "hide" is how any recipient puts a message away: it carries no target of its
 	// own (it is the message it sits on), so it is safe for anyone to reach.

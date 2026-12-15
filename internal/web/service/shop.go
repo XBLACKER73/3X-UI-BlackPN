@@ -222,6 +222,24 @@ type ShopSettings struct {
 	PaygPresets []ShopPaygPreset `json:"paygPresets"`
 	// PaygNote is an optional line the buyer reads on the PAYG screen.
 	PaygNote string `json:"paygNote"`
+	// Store branding shown in the bot.
+	BrandName    string `json:"brandName"`
+	BrandTagline string `json:"brandTagline"`
+	// TermsEnable requires accepting TermsText before using the bot/shop.
+	TermsEnable bool   `json:"termsEnable"`
+	TermsText   string `json:"termsText"`
+	// Add-existing-account switches, kept separate so either can be turned off.
+	AddExistingEnable         bool `json:"addExistingEnable"`
+	AddExistingUsernameEnable bool `json:"addExistingUsernameEnable"`
+	// Channel advertising banner shown on the bot's welcome screen.
+	AdEnable     bool   `json:"adEnable"`
+	AdText       string `json:"adText"`
+	AdButtonText string `json:"adButtonText"`
+	AdButtonURL  string `json:"adButtonUrl"`
+	// ExpiredCleanupEnable deletes clients whose expiry passed more than
+	// ExpiredCleanupDays days ago.
+	ExpiredCleanupEnable bool `json:"expiredCleanupEnable"`
+	ExpiredCleanupDays   int  `json:"expiredCleanupDays"`
 }
 
 // ShopConfig is the settings with the plans decoded. The bot edits this exact
@@ -264,6 +282,8 @@ const (
 const (
 	ShopReferralPercent = "percent"
 	ShopReferralFixed   = "fixed"
+	// ShopReferralBoth pays the fixed amount plus the percent share.
+	ShopReferralBoth = "both"
 )
 
 // shopMaxReward bounds a fixed reward or a welcome balance, matching the range
@@ -357,7 +377,7 @@ var (
 	// ErrShopOrderNotFound names an order id that is gone.
 	ErrShopOrderNotFound = errors.New("shop order not found")
 	// ErrShopReferralMode rejects a reward mode the shop does not know.
-	ErrShopReferralMode = errors.New("referral mode must be percent or fixed")
+	ErrShopReferralMode = errors.New("referral mode must be percent, fixed or both")
 	// ErrShopReferralPercent bounds the share of an order a referral may pay.
 	ErrShopReferralPercent = errors.New("referral percent must be a whole number from 0 to 100")
 	// ErrShopReferralAmount bounds a fixed reward or a welcome balance.
@@ -531,6 +551,18 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	cfg.PaygPerBuyer = row.PaygPerBuyer
 	cfg.PaygPresets = decodeShopPaygPresets(row.PaygPresets)
 	cfg.PaygNote = row.PaygNote
+	cfg.BrandName = row.BrandName
+	cfg.BrandTagline = row.BrandTagline
+	cfg.TermsEnable = row.TermsEnable
+	cfg.TermsText = row.TermsText
+	cfg.AddExistingEnable = row.AddExistingEnable
+	cfg.AddExistingUsernameEnable = row.AddExistingUsernameEnable
+	cfg.AdEnable = row.AdEnable
+	cfg.AdText = row.AdText
+	cfg.AdButtonText = row.AdButtonText
+	cfg.AdButtonURL = row.AdButtonURL
+	cfg.ExpiredCleanupEnable = row.ExpiredCleanupEnable
+	cfg.ExpiredCleanupDays = row.ExpiredCleanupDays
 	normalizeShopPaygDefaults(&cfg.ShopSettings)
 	return cfg, nil
 }
@@ -586,7 +618,8 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 	if settings.ReferralMode == "" {
 		settings.ReferralMode = ShopReferralPercent
 	}
-	if settings.ReferralMode != ShopReferralPercent && settings.ReferralMode != ShopReferralFixed {
+	if settings.ReferralMode != ShopReferralPercent && settings.ReferralMode != ShopReferralFixed &&
+		settings.ReferralMode != ShopReferralBoth {
 		return ErrShopReferralMode
 	}
 	if settings.ReferralPercent < 0 || settings.ReferralPercent > 100 {
@@ -603,8 +636,11 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 			return ErrShopReferralWallet
 		}
 		reward := settings.ReferralFixed
-		if settings.ReferralMode == ShopReferralPercent {
+		switch settings.ReferralMode {
+		case ShopReferralPercent:
 			reward = int64(settings.ReferralPercent)
+		case ShopReferralBoth:
+			reward = settings.ReferralFixed + int64(settings.ReferralPercent)
 		}
 		if reward <= 0 {
 			return ErrShopReferralZero
@@ -750,6 +786,40 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 	if err != nil {
 		return err
 	}
+	// Branding and terms stay readable on a small phone screen.
+	settings.BrandName = strings.TrimSpace(settings.BrandName)
+	settings.BrandTagline = strings.TrimSpace(settings.BrandTagline)
+	settings.TermsText = strings.TrimSpace(settings.TermsText)
+	if len([]rune(settings.BrandName)) > 64 {
+		return errors.New("brand name is too long (max 64 characters)")
+	}
+	if len([]rune(settings.BrandTagline)) > 200 {
+		return errors.New("brand tagline is too long (max 200 characters)")
+	}
+	if len([]rune(settings.TermsText)) > 4000 {
+		return errors.New("terms text is too long (max 4000 characters)")
+	}
+	if settings.TermsEnable && settings.TermsText == "" {
+		return errors.New("terms text is required when terms are enabled")
+	}
+	settings.AdText = strings.TrimSpace(settings.AdText)
+	settings.AdButtonText = strings.TrimSpace(settings.AdButtonText)
+	settings.AdButtonURL = strings.TrimSpace(settings.AdButtonURL)
+	if len([]rune(settings.AdText)) > 500 {
+		return errors.New("advertisement text is too long (max 500 characters)")
+	}
+	if len([]rune(settings.AdButtonText)) > 64 {
+		return errors.New("advertisement button text is too long (max 64 characters)")
+	}
+	if len(settings.AdButtonURL) > 300 {
+		return errors.New("advertisement link is too long")
+	}
+	if settings.AdButtonURL != "" && !validShopSupportLink(settings.AdButtonURL) {
+		return errors.New("advertisement link must start with http://, https:// or tg://")
+	}
+	if settings.ExpiredCleanupDays < 0 || settings.ExpiredCleanupDays > 3650 {
+		return errors.New("expired cleanup days must be between 0 and 3650")
+	}
 	inboundIdsJSON, err := json.Marshal(settings.InboundIds)
 	if err != nil {
 		return err
@@ -767,68 +837,80 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 	return db.Model(&model.ShopConfig{}).
 		Where("id = ?", shopConfigRowID).
 		Updates(map[string]any{
-			"enable":                   settings.Enable,
-			"card_number":              settings.CardNumber,
-			"card_holder":              settings.CardHolder,
-			"inbound_id":               firstInbound,
-			"inbound_ids":              string(inboundIdsJSON),
-			"wallet_enable":            settings.WalletEnable,
-			"min_topup":                settings.MinTopup,
-			"cashback_percent":         settings.CashbackPercent,
-			"wallet_auto_deliver":      settings.WalletAutoDeliver,
-			"low_stock_threshold":      settings.LowStockThreshold,
-			"blocked_buyers":           string(blockedJSON),
-			"trial_enable":             settings.TrialEnable,
-			"trial_traffic_gb":         settings.TrialTrafficGB,
-			"trial_days":               settings.TrialDays,
-			"renew_enable":             settings.RenewEnable,
-			"renew_mode":               settings.RenewMode,
-			"referral_enable":          settings.ReferralEnable,
-			"referral_mode":            settings.ReferralMode,
-			"referral_percent":         settings.ReferralPercent,
-			"referral_fixed":           settings.ReferralFixed,
-			"referral_new_user_credit": settings.ReferralNewUserCredit,
-			"reminder_enable":          settings.ReminderEnable,
-			"reminder_traffic_percent": settings.ReminderTrafficPercent,
-			"reminder_expiry_days":     settings.ReminderExpiryDays,
-			"loyalty_enable":           settings.LoyaltyEnable,
-			"loyalty_orders":           settings.LoyaltyOrders,
-			"loyalty_percent":          settings.LoyaltyPercent,
-			"topup_bonus_percent":      settings.TopupBonusPercent,
-			"topup_bonus_min":          settings.TopupBonusMin,
-			"topup_bonus_max":          settings.TopupBonusMax,
-			"unpaid_hours":             settings.UnpaidHours,
-			"receipt_nudge_minutes":    settings.ReceiptNudgeMinutes,
-			"channel_gate_enable":      settings.ChannelGateEnable,
-			"channel_gate_id":          settings.ChannelGateID,
-			"channel_gate_link":        settings.ChannelGateLink,
-			"sale_enable":              settings.SaleEnable,
-			"sale_percent":             settings.SalePercent,
-			"sale_starts_at":           settings.SaleStartsAt,
-			"sale_ends_at":             settings.SaleEndsAt,
-			"report_enable":            settings.ReportEnable,
-			"report_hour":              settings.ReportHour,
-			"payment_note":             settings.PaymentNote,
-			"support_link":             settings.SupportLink,
-			"topup_presets":            string(topupPresetsJSON),
-			"reject_reasons":           string(rejectReasonsJSON),
-			"deliver_notes":            string(deliverNotesJSON),
-			"feedback_enable":          settings.FeedbackEnable,
-			"feedback_delay_hours":     settings.FeedbackDelayHours,
-			"payg_enable":              settings.PaygEnable,
-			"payg_base_price":          settings.PaygBasePrice,
-			"payg_price_per_gb":        settings.PaygPricePerGB,
-			"payg_price_per_day":       settings.PaygPricePerDay,
-			"payg_round_to":            settings.PaygRoundTo,
-			"payg_min_gb":              settings.PaygMinGB,
-			"payg_max_gb":              settings.PaygMaxGB,
-			"payg_gb_step":             settings.PaygGBStep,
-			"payg_min_days":            settings.PaygMinDays,
-			"payg_max_days":            settings.PaygMaxDays,
-			"payg_day_step":            settings.PaygDayStep,
-			"payg_per_buyer":           settings.PaygPerBuyer,
-			"payg_presets":             string(paygPresetsJSON),
-			"payg_note":                settings.PaygNote,
+			"enable":                       settings.Enable,
+			"card_number":                  settings.CardNumber,
+			"card_holder":                  settings.CardHolder,
+			"inbound_id":                   firstInbound,
+			"inbound_ids":                  string(inboundIdsJSON),
+			"wallet_enable":                settings.WalletEnable,
+			"min_topup":                    settings.MinTopup,
+			"cashback_percent":             settings.CashbackPercent,
+			"wallet_auto_deliver":          settings.WalletAutoDeliver,
+			"low_stock_threshold":          settings.LowStockThreshold,
+			"blocked_buyers":               string(blockedJSON),
+			"trial_enable":                 settings.TrialEnable,
+			"trial_traffic_gb":             settings.TrialTrafficGB,
+			"trial_days":                   settings.TrialDays,
+			"renew_enable":                 settings.RenewEnable,
+			"renew_mode":                   settings.RenewMode,
+			"referral_enable":              settings.ReferralEnable,
+			"referral_mode":                settings.ReferralMode,
+			"referral_percent":             settings.ReferralPercent,
+			"referral_fixed":               settings.ReferralFixed,
+			"referral_new_user_credit":     settings.ReferralNewUserCredit,
+			"reminder_enable":              settings.ReminderEnable,
+			"reminder_traffic_percent":     settings.ReminderTrafficPercent,
+			"reminder_expiry_days":         settings.ReminderExpiryDays,
+			"loyalty_enable":               settings.LoyaltyEnable,
+			"loyalty_orders":               settings.LoyaltyOrders,
+			"loyalty_percent":              settings.LoyaltyPercent,
+			"topup_bonus_percent":          settings.TopupBonusPercent,
+			"topup_bonus_min":              settings.TopupBonusMin,
+			"topup_bonus_max":              settings.TopupBonusMax,
+			"unpaid_hours":                 settings.UnpaidHours,
+			"receipt_nudge_minutes":        settings.ReceiptNudgeMinutes,
+			"channel_gate_enable":          settings.ChannelGateEnable,
+			"channel_gate_id":              settings.ChannelGateID,
+			"channel_gate_link":            settings.ChannelGateLink,
+			"sale_enable":                  settings.SaleEnable,
+			"sale_percent":                 settings.SalePercent,
+			"sale_starts_at":               settings.SaleStartsAt,
+			"sale_ends_at":                 settings.SaleEndsAt,
+			"report_enable":                settings.ReportEnable,
+			"report_hour":                  settings.ReportHour,
+			"payment_note":                 settings.PaymentNote,
+			"support_link":                 settings.SupportLink,
+			"topup_presets":                string(topupPresetsJSON),
+			"reject_reasons":               string(rejectReasonsJSON),
+			"deliver_notes":                string(deliverNotesJSON),
+			"feedback_enable":              settings.FeedbackEnable,
+			"feedback_delay_hours":         settings.FeedbackDelayHours,
+			"payg_enable":                  settings.PaygEnable,
+			"payg_base_price":              settings.PaygBasePrice,
+			"payg_price_per_gb":            settings.PaygPricePerGB,
+			"payg_price_per_day":           settings.PaygPricePerDay,
+			"payg_round_to":                settings.PaygRoundTo,
+			"payg_min_gb":                  settings.PaygMinGB,
+			"payg_max_gb":                  settings.PaygMaxGB,
+			"payg_gb_step":                 settings.PaygGBStep,
+			"payg_min_days":                settings.PaygMinDays,
+			"payg_max_days":                settings.PaygMaxDays,
+			"payg_day_step":                settings.PaygDayStep,
+			"payg_per_buyer":               settings.PaygPerBuyer,
+			"payg_presets":                 string(paygPresetsJSON),
+			"payg_note":                    settings.PaygNote,
+			"brand_name":                   settings.BrandName,
+			"brand_tagline":                settings.BrandTagline,
+			"terms_enable":                 settings.TermsEnable,
+			"terms_text":                   settings.TermsText,
+			"add_existing_enable":          settings.AddExistingEnable,
+			"add_existing_username_enable": settings.AddExistingUsernameEnable,
+			"ad_enable":                    settings.AdEnable,
+			"ad_text":                      settings.AdText,
+			"ad_button_text":               settings.AdButtonText,
+			"ad_button_url":                settings.AdButtonURL,
+			"expired_cleanup_enable":       settings.ExpiredCleanupEnable,
+			"expired_cleanup_days":         settings.ExpiredCleanupDays,
 		}).Error
 }
 

@@ -126,6 +126,27 @@ type ShopConfig struct {
 	PaygPresets string `json:"paygPresets" gorm:"column:payg_presets;type:text"`
 	// PaygNote is an optional line the buyer reads on the PAYG screen.
 	PaygNote string `json:"paygNote" gorm:"column:payg_note;type:text"`
+	// Branding: the store's display name and tagline shown in the bot.
+	BrandName    string `json:"brandName" gorm:"column:brand_name;type:text"`
+	BrandTagline string `json:"brandTagline" gorm:"column:brand_tagline;type:text"`
+	// TermsEnable requires a buyer to accept TermsText before using the bot or
+	// the shop. Editing the text invalidates old acceptances automatically.
+	TermsEnable bool   `json:"termsEnable" gorm:"column:terms_enable;default:false"`
+	TermsText   string `json:"termsText" gorm:"column:terms_text;type:text"`
+	// AddExistingEnable controls the "Add Existing Account" button, and
+	// AddExistingUsernameEnable controls whether a config username may be used.
+	AddExistingEnable         bool `json:"addExistingEnable" gorm:"column:add_existing_enable;default:false"`
+	AddExistingUsernameEnable bool `json:"addExistingUsernameEnable" gorm:"column:add_existing_username_enable;default:false"`
+	// Channel advertising: an optional banner line and link button shown on the
+	// bot's welcome screen.
+	AdEnable     bool   `json:"adEnable" gorm:"column:ad_enable;default:false"`
+	AdText       string `json:"adText" gorm:"column:ad_text;type:text"`
+	AdButtonText string `json:"adButtonText" gorm:"column:ad_button_text;type:text"`
+	AdButtonURL  string `json:"adButtonUrl" gorm:"column:ad_button_url;type:text"`
+	// ExpiredCleanupEnable removes clients whose expiry passed more than
+	// ExpiredCleanupDays days ago; ExpiredCleanupDays 0 means right after expiry.
+	ExpiredCleanupEnable bool `json:"expiredCleanupEnable" gorm:"column:expired_cleanup_enable;default:false"`
+	ExpiredCleanupDays   int  `json:"expiredCleanupDays" gorm:"column:expired_cleanup_days;default:0"`
 }
 
 func (ShopConfig) TableName() string { return "shop_configs" }
@@ -258,6 +279,8 @@ const (
 	ShopWalletReferral      = "referral"
 	ShopWalletReferralBonus = "referral_bonus"
 	ShopWalletTopupBonus    = "topup_bonus"
+	// ShopWalletPayg is a usage-based PayG cycle charge deducted from the wallet.
+	ShopWalletPayg = "payg"
 )
 
 // ShopWalletEntry is one line of the wallet ledger. Amount is signed: a credit

@@ -44,6 +44,7 @@ import {
   ShopOutlined,
   ShoppingCartOutlined,
   TagsOutlined,
+  ThunderboltOutlined,
   UnorderedListOutlined,
   WalletOutlined,
 } from '@ant-design/icons';
@@ -73,6 +74,7 @@ import {
 import AppSidebar from '@/layouts/AppSidebar';
 import ShopDiscounts from './ShopDiscounts';
 import ShopTopups from './ShopTopups';
+import ShopUsagePayg from './ShopUsagePayg';
 import './ShopPage.css';
 
 // The section switch is URL-addressable, so the page's tests can open a tab and
@@ -139,6 +141,18 @@ export const emptySettings: ShopSettings = {
   paygPerBuyer: 0,
   paygPresets: [],
   paygNote: '',
+  brandName: '',
+  brandTagline: '',
+  termsEnable: false,
+  termsText: '',
+  addExistingEnable: false,
+  addExistingUsernameEnable: false,
+  adEnable: false,
+  adText: '',
+  adButtonText: '',
+  adButtonUrl: '',
+  expiredCleanupEnable: false,
+  expiredCleanupDays: 0,
 };
 
 const planDefaults = {
@@ -179,7 +193,7 @@ const shopKeys = {
 // The page is split into tabs and the open one lives in the URL (?tab=orders),
 // so a reload keeps the section and a link can point at it. Orders come first:
 // a waiting order is the reason an admin opens this page at all.
-const shopTabs = ['orders', 'plans', 'coupons', 'wallet', 'settings'] as const;
+const shopTabs = ['orders', 'plans', 'coupons', 'wallet', 'settings', 'payg'] as const;
 type ShopTab = (typeof shopTabs)[number];
 const defaultShopTab: ShopTab = 'orders';
 
@@ -309,8 +323,10 @@ export default function ShopPage() {
       if (!settings.walletEnable) {
         errors.referral = t('pages.shop.errReferralWallet');
       } else if (
-        (settings.referralMode === 'percent' && settings.referralPercent < 1) ||
-        (settings.referralMode === 'fixed' && settings.referralFixed < 1)
+        ((settings.referralMode === 'percent' || settings.referralMode === 'both') &&
+          settings.referralPercent < 1) ||
+        ((settings.referralMode === 'fixed' || settings.referralMode === 'both') &&
+          settings.referralFixed < 1)
       ) {
         errors.referral = t('pages.shop.errReferralReward');
       }
@@ -369,6 +385,38 @@ export default function ShopPage() {
     // a link Telegram would refuse must not reach the bot.
     if (settings.paymentNote.length > 300) {
       errors.paymentNote = t('pages.shop.errPaymentNote');
+    }
+    if (settings.brandName.trim().length > 64) {
+      errors.brandName = t('pages.shop.errBrandName');
+    }
+    if (settings.brandTagline.trim().length > 200) {
+      errors.brandTagline = t('pages.shop.errBrandTagline');
+    }
+    if (settings.termsText.trim().length > 4000) {
+      errors.termsText = t('pages.shop.errTermsText');
+    } else if (settings.termsEnable && !settings.termsText.trim()) {
+      errors.termsText = t('pages.shop.errTermsText');
+    }
+    if (settings.adText.trim().length > 500) {
+      errors.adText = t('pages.shop.errAdText');
+    }
+    if (settings.adButtonText.trim().length > 64) {
+      errors.adButtonText = t('pages.shop.errAdButtonText');
+    }
+    if (settings.adButtonUrl.trim().length > 0) {
+      if (
+        settings.adButtonUrl.trim().length > 300 ||
+        !/^(https?:\/\/|tg:\/\/)/i.test(settings.adButtonUrl.trim())
+      ) {
+        errors.adButtonUrl = t('pages.shop.errAdButtonUrl');
+      }
+    }
+    if (
+      !Number.isInteger(settings.expiredCleanupDays) ||
+      settings.expiredCleanupDays < 0 ||
+      settings.expiredCleanupDays > 3650
+    ) {
+      errors.expiredCleanup = t('pages.shop.errExpiredCleanup');
     }
     if (settings.supportLink.length > 0) {
       if (settings.supportLink.length > 256) {
@@ -1240,6 +1288,15 @@ export default function ShopPage() {
                             </Space>
                           ),
                         },
+                        {
+                          key: 'payg',
+                          label: (
+                            <Space size={6}>
+                              <ThunderboltOutlined aria-hidden />
+                              <span>{t('pages.shop.tabUsagePayg')}</span>
+                            </Space>
+                          ),
+                        },
                       ]}
                     />
                   </Col>
@@ -1370,6 +1427,219 @@ export default function ShopPage() {
                                   value={settings.supportLink}
                                   onChange={(event) =>
                                     patchSettings({ supportLink: event.target.value })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} md={12}>
+                              <Form.Item
+                                label={t('pages.shop.brandName')}
+                                htmlFor="shop-brand-name"
+                                validateStatus={showSettingsError('brandName') ? 'error' : undefined}
+                                help={showSettingsError('brandName') ?? t('pages.shop.brandNameHint')}
+                              >
+                                <Input
+                                  id="shop-brand-name"
+                                  maxLength={64}
+                                  value={settings.brandName}
+                                  onChange={(event) => patchSettings({ brandName: event.target.value })}
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} md={12}>
+                              <Form.Item
+                                label={t('pages.shop.brandTagline')}
+                                htmlFor="shop-brand-tagline"
+                                validateStatus={
+                                  showSettingsError('brandTagline') ? 'error' : undefined
+                                }
+                                help={
+                                  showSettingsError('brandTagline') ??
+                                  t('pages.shop.brandTaglineHint')
+                                }
+                              >
+                                <Input
+                                  id="shop-brand-tagline"
+                                  maxLength={200}
+                                  value={settings.brandTagline}
+                                  onChange={(event) =>
+                                    patchSettings({ brandTagline: event.target.value })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} md={12}>
+                              <Form.Item
+                                label={t('pages.shop.addExistingEnable')}
+                                htmlFor="shop-add-existing-enable"
+                              >
+                                <Switch
+                                  id="shop-add-existing-enable"
+                                  checked={settings.addExistingEnable}
+                                  onChange={(checked) =>
+                                    patchSettings({ addExistingEnable: checked })
+                                  }
+                                />
+                              </Form.Item>
+                              <Form.Item
+                                label={t('pages.shop.addExistingUsernameEnable')}
+                                htmlFor="shop-add-existing-username"
+                              >
+                                <Switch
+                                  id="shop-add-existing-username"
+                                  checked={settings.addExistingUsernameEnable}
+                                  onChange={(checked) =>
+                                    patchSettings({ addExistingUsernameEnable: checked })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} md={12}>
+                              <Form.Item
+                                label={t('pages.shop.termsEnable')}
+                                htmlFor="shop-terms-enable"
+                              >
+                                <Switch
+                                  id="shop-terms-enable"
+                                  checked={settings.termsEnable}
+                                  onChange={(checked) => patchSettings({ termsEnable: checked })}
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24}>
+                              <Form.Item
+                                label={t('pages.shop.termsText')}
+                                htmlFor="shop-terms-text"
+                                validateStatus={
+                                  showSettingsError('termsText') ? 'error' : undefined
+                                }
+                                help={showSettingsError('termsText') ?? t('pages.shop.termsTextHint')}
+                              >
+                                <Input.TextArea
+                                  id="shop-terms-text"
+                                  autoSize={{ minRows: 3, maxRows: 8 }}
+                                  maxLength={4000}
+                                  showCount
+                                  value={settings.termsText}
+                                  onChange={(event) =>
+                                    patchSettings({ termsText: event.target.value })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} md={12}>
+                              <Form.Item
+                                label={t('pages.shop.adEnable')}
+                                htmlFor="shop-ad-enable"
+                                help={t('pages.shop.adTextHint')}
+                              >
+                                <Switch
+                                  id="shop-ad-enable"
+                                  checked={settings.adEnable}
+                                  onChange={(checked) => patchSettings({ adEnable: checked })}
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} md={12}>
+                              <Form.Item
+                                label={t('pages.shop.adButtonText')}
+                                htmlFor="shop-ad-button-text"
+                                validateStatus={
+                                  showSettingsError('adButtonText') ? 'error' : undefined
+                                }
+                                help={
+                                  showSettingsError('adButtonText') ??
+                                  t('pages.shop.adButtonTextHint')
+                                }
+                              >
+                                <Input
+                                  id="shop-ad-button-text"
+                                  maxLength={64}
+                                  value={settings.adButtonText}
+                                  onChange={(event) =>
+                                    patchSettings({ adButtonText: event.target.value })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} md={12}>
+                              <Form.Item
+                                label={t('pages.shop.adText')}
+                                htmlFor="shop-ad-text"
+                                validateStatus={showSettingsError('adText') ? 'error' : undefined}
+                                help={showSettingsError('adText') ?? t('pages.shop.adTextHint')}
+                              >
+                                <Input.TextArea
+                                  id="shop-ad-text"
+                                  autoSize={{ minRows: 2, maxRows: 5 }}
+                                  maxLength={500}
+                                  showCount
+                                  value={settings.adText}
+                                  onChange={(event) => patchSettings({ adText: event.target.value })}
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} md={12}>
+                              <Form.Item
+                                label={t('pages.shop.adButtonUrl')}
+                                htmlFor="shop-ad-button-url"
+                                validateStatus={
+                                  showSettingsError('adButtonUrl') ? 'error' : undefined
+                                }
+                                help={
+                                  showSettingsError('adButtonUrl') ??
+                                  t('pages.shop.adButtonUrlHint')
+                                }
+                              >
+                                <Input
+                                  id="shop-ad-button-url"
+                                  maxLength={300}
+                                  placeholder="https://t.me/…"
+                                  value={settings.adButtonUrl}
+                                  onChange={(event) =>
+                                    patchSettings({ adButtonUrl: event.target.value })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} md={12}>
+                              <Form.Item
+                                label={t('pages.shop.expiredCleanupEnable')}
+                                htmlFor="shop-expired-cleanup-enable"
+                                help={t('pages.shop.expiredCleanupEnableHint')}
+                              >
+                                <Switch
+                                  id="shop-expired-cleanup-enable"
+                                  checked={settings.expiredCleanupEnable}
+                                  onChange={(checked) =>
+                                    patchSettings({ expiredCleanupEnable: checked })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} md={12}>
+                              <Form.Item
+                                label={t('pages.shop.expiredCleanupDays')}
+                                htmlFor="shop-expired-cleanup-days"
+                                validateStatus={
+                                  showSettingsError('expiredCleanup') ? 'error' : undefined
+                                }
+                                help={
+                                  showSettingsError('expiredCleanup') ??
+                                  t('pages.shop.expiredCleanupDaysHint')
+                                }
+                              >
+                                <InputNumber
+                                  id="shop-expired-cleanup-days"
+                                  min={0}
+                                  max={3650}
+                                  precision={0}
+                                  style={{ width: '100%' }}
+                                  value={settings.expiredCleanupDays}
+                                  onChange={(value) =>
+                                    patchSettings({
+                                      expiredCleanupDays: Number(value ?? 0),
+                                    })
                                   }
                                 />
                               </Form.Item>
@@ -2069,12 +2339,17 @@ export default function ShopPage() {
                                           value: 'fixed',
                                           label: t('pages.shop.referralModeFixed'),
                                         },
+                                        {
+                                          value: 'both',
+                                          label: t('pages.shop.referralModeBoth'),
+                                        },
                                       ]}
                                     />
                                   </Form.Item>
                                 </Col>
-                                <Col xs={24} sm={8} md={6}>
-                                  {settings.referralMode === 'percent' ? (
+                                {(settings.referralMode === 'percent' ||
+                                  settings.referralMode === 'both') && (
+                                  <Col xs={24} sm={8} md={6}>
                                     <Form.Item
                                       label={t('pages.shop.referralPercent')}
                                       htmlFor="shop-referral-percent"
@@ -2095,7 +2370,11 @@ export default function ShopPage() {
                                         }
                                       />
                                     </Form.Item>
-                                  ) : (
+                                  </Col>
+                                )}
+                                {(settings.referralMode === 'fixed' ||
+                                  settings.referralMode === 'both') && (
+                                  <Col xs={24} sm={8} md={6}>
                                     <Form.Item
                                       label={t('pages.shop.referralFixed')}
                                       htmlFor="shop-referral-fixed"
@@ -2114,8 +2393,8 @@ export default function ShopPage() {
                                         }
                                       />
                                     </Form.Item>
-                                  )}
-                                </Col>
+                                  </Col>
+                                )}
                                 <Col xs={24} sm={8} md={6}>
                                   <Form.Item
                                     label={t('pages.shop.referralNewUserCredit')}
@@ -2679,6 +2958,12 @@ export default function ShopPage() {
                           )}
                         </Form>
                       </Card>
+                    </Col>
+                  )}
+
+                  {tab === 'payg' && (
+                    <Col span={24}>
+                      <ShopUsagePayg />
                     </Col>
                   )}
 

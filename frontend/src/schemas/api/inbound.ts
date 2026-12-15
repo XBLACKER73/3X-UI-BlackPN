@@ -35,6 +35,7 @@ export const InboundCoreSchema = z.object({
   tag: z.string().default(''),
   shareAddrStrategy: z.enum(['node', 'listen', 'custom']).default('node'),
   shareAddr: z.string().default(''),
+  speedLimitMbps: z.number().int().min(0).optional(),
   sniffing: SniffingSchema.default({
     enabled: false,
     destOverride: ['http', 'tls', 'quic', 'fakedns'],

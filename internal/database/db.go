@@ -114,6 +114,12 @@ func allModels() []any {
 		&model.InboundMoveParticipant{},
 		&model.InboundMoveParticipantAction{},
 		&model.InboundMovePeer{},
+		&model.AuditLog{},
+		&model.SupportTicket{},
+		&model.SupportTicketMessage{},
+		&model.TermsAcceptance{},
+		&model.PaygSubscription{},
+		&model.PaygUsageInvoice{},
 	}
 }
 
@@ -139,6 +145,21 @@ func migrateInboundExcludeFromSubColumn() error {
 		return nil
 	}
 	return migrator.AddColumn(&model.Inbound{}, "ExcludeFromSub")
+}
+
+func migrateSpeedLimitColumns() error {
+	migrator := db.Migrator()
+	if migrator.HasTable(&model.Inbound{}) && !migrator.HasColumn(&model.Inbound{}, "speed_limit_mbps") {
+		if err := migrator.AddColumn(&model.Inbound{}, "SpeedLimitMbps"); err != nil {
+			return err
+		}
+	}
+	if migrator.HasTable(&model.ClientRecord{}) && !migrator.HasColumn(&model.ClientRecord{}, "speed_limit_mbps") {
+		if err := migrator.AddColumn(&model.ClientRecord{}, "SpeedLimitMbps"); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func migrateInboundPreserveClientTrafficColumn(tx *gorm.DB) error {
@@ -200,6 +221,9 @@ func initModels() error {
 		return err
 	}
 	if err := migrateInboundExcludeFromSubColumn(); err != nil {
+		return err
+	}
+	if err := migrateSpeedLimitColumns(); err != nil {
 		return err
 	}
 	if err := migrateInboundPreserveClientTrafficColumn(db); err != nil {

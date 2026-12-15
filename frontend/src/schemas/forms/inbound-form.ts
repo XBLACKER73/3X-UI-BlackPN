@@ -84,6 +84,7 @@ export const InboundDbFieldsSchema = z.object({
   subSortIndex: z.number().int().default(1),
   excludeFromSub: z.boolean().default(false),
   disableFlow: z.boolean().default(false),
+  speedLimitMbps: z.number().int().min(0).default(0),
 });
 export type InboundDbFields = z.infer<typeof InboundDbFieldsSchema>;
 

@@ -29,6 +29,7 @@ type InboundSummaryRow struct {
 	ExcludeFromSub    bool                    `json:"excludeFromSub"`
 	ShareAddrStrategy string                  `json:"shareAddrStrategy"`
 	ShareAddr         string                  `json:"shareAddr"`
+	SpeedLimitMbps    int                     `json:"speedLimitMbps"`
 	FallbackParent    *InboundSummaryFallback `json:"fallbackParent,omitempty"`
 	Network           string                  `json:"network"`
 	Security          string                  `json:"security"`

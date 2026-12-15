@@ -221,7 +221,8 @@ func inboundSummaryMetadata(ib *model.Inbound) inboundsummary.Row {
 		Tag: ib.Tag, Listen: ib.Listen, SubSortIndex: ib.SubSortIndex,
 		TrafficReset: ib.TrafficReset, TrafficResetDay: ib.TrafficResetDay, LastResetTime: ib.LastTrafficResetTime,
 		ExcludeFromSub: ib.ExcludeFromSub, ShareAddrStrategy: ib.ShareAddrStrategy, ShareAddr: ib.ShareAddr,
-		NodeID: ib.NodeID, OriginNodeGUID: ib.OriginNodeGuid, Up: ib.Up, Down: ib.Down, Total: ib.Total,
+		SpeedLimitMbps: ib.SpeedLimitMbps,
+		NodeID:         ib.NodeID, OriginNodeGUID: ib.OriginNodeGuid, Up: ib.Up, Down: ib.Down, Total: ib.Total,
 		ExpiryTime: ib.ExpiryTime, OnlineAttribution: "unsupported",
 	}
 	if parent := ib.FallbackParent; parent != nil {

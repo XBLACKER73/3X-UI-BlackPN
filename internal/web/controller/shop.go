@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
@@ -41,6 +42,86 @@ func (a *ShopController) initRouter(g *gin.RouterGroup) {
 	g.POST("/discounts", a.saveDiscount)
 	g.POST("/discounts/:id/toggle", a.toggleDiscount)
 	g.POST("/discounts/:id/delete", a.deleteDiscount)
+	g.GET("/payg-usage", a.getUsagePaygSettings)
+	g.POST("/payg-usage", a.saveUsagePaygSettings)
+	g.GET("/payg-usage/subscriptions", a.usagePaygSubscriptions)
+	g.GET("/payg-usage/invoices", a.usagePaygInvoices)
+	g.POST("/payg-usage/subscriptions/:id/suspend", a.suspendUsagePayg)
+	g.POST("/payg-usage/subscriptions/:id/resume", a.resumeUsagePayg)
+}
+
+func (a *ShopController) getUsagePaygSettings(c *gin.Context) {
+	settings, err := service.GetUsagePaygSettings()
+	if err != nil {
+		jsonMsg(c, "failed to load usage PayG settings", err)
+		return
+	}
+	jsonObj(c, settings, nil)
+}
+
+func (a *ShopController) saveUsagePaygSettings(c *gin.Context) {
+	var body service.UsagePaygSettings
+	if err := c.ShouldBindJSON(&body); err != nil {
+		jsonMsg(c, "invalid usage PayG settings", err)
+		return
+	}
+	if err := service.SaveUsagePaygSettings(body); err != nil {
+		jsonMsg(c, "failed to save usage PayG settings", err)
+		return
+	}
+	saved, err := service.GetUsagePaygSettings()
+	if err != nil {
+		jsonMsg(c, "failed to save usage PayG settings", err)
+		return
+	}
+	jsonMsgObj(c, "Usage PayG settings saved", saved, nil)
+}
+
+func (a *ShopController) usagePaygSubscriptions(c *gin.Context) {
+	rows, err := a.shopService.ListPaygSubscriptions(0)
+	if err != nil {
+		jsonMsg(c, "failed to load usage PayG services", err)
+		return
+	}
+	jsonObj(c, rows, nil)
+}
+
+func (a *ShopController) usagePaygInvoices(c *gin.Context) {
+	serviceID, _ := strconv.Atoi(c.Query("serviceId"))
+	tgUserID, _ := strconv.ParseInt(c.Query("tgUserId"), 10, 64)
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
+	rows, err := a.shopService.PaygInvoices(serviceID, tgUserID, limit)
+	if err != nil {
+		jsonMsg(c, "failed to load usage PayG invoices", err)
+		return
+	}
+	jsonObj(c, rows, nil)
+}
+
+func (a *ShopController) suspendUsagePayg(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		jsonMsg(c, "invalid service id", errors.New("bad id"))
+		return
+	}
+	if err := a.shopService.SuspendPaygSubscription(id); err != nil {
+		jsonMsg(c, "failed to suspend usage PayG service", err)
+		return
+	}
+	jsonMsg(c, "usage PayG service suspended", nil)
+}
+
+func (a *ShopController) resumeUsagePayg(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		jsonMsg(c, "invalid service id", errors.New("bad id"))
+		return
+	}
+	if err := a.shopService.ResumePaygSubscription(id); err != nil {
+		jsonMsg(c, "failed to resume usage PayG service", err)
+		return
+	}
+	jsonMsg(c, "usage PayG service resumed", nil)
 }
 
 func (a *ShopController) getConfig(c *gin.Context) {

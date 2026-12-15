@@ -261,12 +261,23 @@ func (t *Tgbot) screenShop(chatID int64) {
 		if row := t.shopSupportRow(cfg.SupportLink); row != nil {
 			rows = append(rows, row)
 		}
+		if row := t.addExistingRowFor(cfg); row != nil {
+			rows = append(rows, row)
+		}
+		if row := t.paygUsageRow(cfg); row != nil {
+			rows = append(rows, row)
+		}
+		if row := t.adButtonRow(cfg); row != nil {
+			rows = append(rows, row)
+		}
+		rows = append(rows, t.supportBotRow())
 		// A shop that only sells pay-as-you-go has nothing sold out; it opens
 		// straight on its offer. A sold-out shop still says so.
 		body := t.I18nBot("tgbot.messages.shopSoldOut")
 		if len(activeShopPlans(cfg)) == 0 {
 			body = t.I18nBot("tgbot.messages.shopChoosePlan")
 		}
+		body += t.adText(cfg)
 		t.renderScreen(chatID, t.newScreen("shop", body, rows...))
 		return
 	}
@@ -293,10 +304,21 @@ func (t *Tgbot) screenShop(chatID int64) {
 	if row := t.shopSupportRow(cfg.SupportLink); row != nil {
 		rows = append(rows, row)
 	}
+	if row := t.addExistingRowFor(cfg); row != nil {
+		rows = append(rows, row)
+	}
+	if row := t.paygUsageRow(cfg); row != nil {
+		rows = append(rows, row)
+	}
+	if row := t.adButtonRow(cfg); row != nil {
+		rows = append(rows, row)
+	}
+	rows = append(rows, t.supportBotRow())
 	body := t.I18nBot("tgbot.messages.shopChoosePlan")
 	if percent := service.SalePercentAt(&cfg.ShopSettings, time.Now()); percent > 0 {
 		body = t.I18nBot("tgbot.messages.shopSaleBanner", "Percent=="+strconv.Itoa(percent)) + body
 	}
+	body += t.adText(cfg)
 	t.renderScreen(chatID, t.newScreen("shop", body, rows...))
 }
 
@@ -352,6 +374,13 @@ func (t *Tgbot) screenShopReferral(chatID, userID int64) {
 	if cfg.ReferralMode == service.ShopReferralPercent {
 		reward = t.I18nBot("tgbot.messages.shopReferralRewardPercent",
 			"Percent=="+strconv.Itoa(cfg.ReferralPercent))
+	}
+	if cfg.ReferralMode == service.ShopReferralBoth {
+		reward = t.botTextParams("tgbot.messages.shopReferralRewardBoth",
+			formatShopPrice(cfg.ReferralFixed)+" + "+strconv.Itoa(cfg.ReferralPercent)+"%",
+			"Amount=="+formatShopPrice(cfg.ReferralFixed),
+			"Percent=="+strconv.Itoa(cfg.ReferralPercent),
+			"Currency=="+currency)
 	}
 	body := t.I18nBot("tgbot.messages.shopReferral",
 		"Link=="+html.EscapeString(link),
@@ -1498,6 +1527,7 @@ func (t *Tgbot) screenShopSettings(chatID int64) {
 			t.btn("tgbot.buttons.shopBlocked", cbShopBlocked),
 		),
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.paygSettings", cbShopPaygSettings)),
+		tu.InlineKeyboardRow(t.btnLabel("tgbot.buttons.usagePaygSettings", "📈 تنظیمات PayG مصرفی", cbUsagePaygAdmin)),
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopOrders", cbShopOrders)),
 	}
 	if cfg.WalletEnable {

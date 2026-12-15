@@ -778,6 +778,14 @@ export default function InboundFormModal({
       </FormField>
 
       <FormField
+        name="speedLimitMbps"
+        label={t('pages.inbounds.form.speedLimit')}
+        tooltip={t('pages.inbounds.form.speedLimitHelp')}
+      >
+        <InputNumber min={0} step={1} />
+      </FormField>
+
+      <FormField
         name="excludeFromSub"
         valueProp="checked"
         label={t('pages.inbounds.form.excludeFromSub')}

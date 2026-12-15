@@ -39,7 +39,7 @@ func (t *Tgbot) levelOf(tgUserID int64) userLevel {
 var commandsByLevel = map[userLevel]map[string]bool{
 	// /id stays open because an admin binding by hand still asks for the ChatID.
 	levelStranger: {"start": true, "id": true},
-	levelClient:   {"start": true, "help": true, "status": true, "id": true, "usage": true},
+	levelClient:   {"start": true, "help": true, "status": true, "id": true, "usage": true, "payg": true, "payg_history": true},
 }
 
 func commandAllowed(level userLevel, command string) bool {
@@ -86,6 +86,9 @@ func (t *Tgbot) gateCallback(query *telego.CallbackQuery) (isAdmin bool, ok bool
 
 // strangerCallbackAllowed lists the buttons an account with no client may press.
 func strangerCallbackAllowed(data string) bool {
+	if isExtrasClientCallback(data) {
+		return true
+	}
 	switch data {
 	case cbProfile, cbMySubs, cbShop, cbShopOrders, cbShopWallet, cbShopWalletCharge,
 		cbShopTrial, cbShopReferral, shopCallbackWalletCancel, cbClientGuide, "home", "hide",

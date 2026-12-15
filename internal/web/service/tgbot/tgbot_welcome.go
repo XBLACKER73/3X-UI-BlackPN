@@ -84,6 +84,15 @@ func (t *Tgbot) welcomeBody(user *telego.User, configs int) string {
 			"📦 Active configs: "+strconv.Itoa(configs),
 			"Count=="+strconv.Itoa(configs))
 	}
+	if cfg, _ := t.shopService.GetConfig(); cfg != nil {
+		if brand := strings.TrimSpace(cfg.BrandName); brand != "" {
+			body += "\r\n🏷 <b>" + html.EscapeString(brand) + "</b>"
+		}
+		if tagline := strings.TrimSpace(cfg.BrandTagline); tagline != "" {
+			body += "\r\n" + html.EscapeString(tagline)
+		}
+		body += t.adText(cfg)
+	}
 	return body
 }
 
@@ -99,6 +108,17 @@ func (t *Tgbot) welcomeRows() [][]telego.InlineKeyboardButton {
 		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
 	}
 	rows = append(rows, t.walletButtonRow()...)
+	cfg, _ := t.shopService.GetConfig()
+	if row := t.addExistingRowFor(cfg); row != nil {
+		rows = append(rows, row)
+	}
+	if row := t.paygUsageRow(cfg); row != nil {
+		rows = append(rows, row)
+	}
+	if row := t.adButtonRow(cfg); row != nil {
+		rows = append(rows, row)
+	}
+	rows = append(rows, t.supportBotRow())
 	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.setupGuide", cbClientGuide)))
 	return rows
 }
@@ -133,6 +153,7 @@ func (t *Tgbot) screenProfile(chatID int64, user *telego.User) {
 	if traffics, err := t.inboundService.GetClientTrafficTgBot(userID); err == nil {
 		configs = len(traffics)
 	}
+	cfg, _ := t.shopService.GetConfig()
 	body := t.botTextParams("tgbot.messages.profileBody",
 		"👤 <b>Profile</b>\r\n\r\nName: "+html.EscapeString(name)+
 			"\r\nUsername: "+html.EscapeString(username)+
@@ -140,12 +161,31 @@ func (t *Tgbot) screenProfile(chatID int64, user *telego.User) {
 			"\r\nConfigs: "+strconv.Itoa(configs),
 		"Name=="+name, "Username=="+username,
 		"TgUserID=="+strconv.FormatInt(userID, 10), "Count=="+strconv.Itoa(configs))
+	if cfg != nil {
+		if brand := strings.TrimSpace(cfg.BrandName); brand != "" {
+			body += "\r\n🏷 <b>" + html.EscapeString(brand) + "</b>"
+		}
+		if tagline := strings.TrimSpace(cfg.BrandTagline); tagline != "" {
+			body += "\r\n" + html.EscapeString(tagline)
+		}
+		body += t.adText(cfg)
+	}
 	rows := [][]telego.InlineKeyboardButton{
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.mySubs", cbMySubs)),
 	}
 	if t.shopEnabled() {
 		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
 	}
+	if row := t.addExistingRowFor(cfg); row != nil {
+		rows = append(rows, row)
+	}
+	if row := t.paygUsageRow(cfg); row != nil {
+		rows = append(rows, row)
+	}
+	if row := t.adButtonRow(cfg); row != nil {
+		rows = append(rows, row)
+	}
+	rows = append(rows, t.supportBotRow())
 	t.renderScreen(chatID, t.newScreen("main", body, rows...))
 }
 

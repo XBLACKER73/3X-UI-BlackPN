@@ -2551,6 +2551,10 @@ export const SCHEMAS: Record<string, unknown> = {
         "description": "Security method (e.g., \"auto\", \"aes-128-gcm\")",
         "type": "string"
       },
+      "speedLimitMbps": {
+        "description": "Per-client bandwidth cap in Mbps (0 = unlimited)",
+        "type": "integer"
+      },
       "subId": {
         "description": "Subscription identifier",
         "type": "string"
@@ -2607,6 +2611,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "resetMax",
       "resetWeekday",
       "security",
+      "speedLimitMbps",
       "subId",
       "tgId",
       "totalGB"
@@ -2921,6 +2926,9 @@ export const SCHEMAS: Record<string, unknown> = {
       "security": {
         "type": "string"
       },
+      "speedLimitMbps": {
+        "type": "integer"
+      },
       "subId": {
         "type": "string"
       },
@@ -2982,6 +2990,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "reverse",
       "secret",
       "security",
+      "speedLimitMbps",
       "subId",
       "tgId",
       "totalGB",
@@ -3159,6 +3168,10 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": 0,
         "type": "integer"
       },
+      "speedLimitMbps": {
+        "example": 0,
+        "type": "integer"
+      },
       "subId": {
         "example": "abcd1234",
         "type": "string"
@@ -3194,6 +3207,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "resetDay",
       "resetMax",
       "resetWeekday",
+      "speedLimitMbps",
       "subId",
       "totalGB",
       "updatedAt"
@@ -4481,6 +4495,11 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "sniffing": {},
+      "speedLimitMbps": {
+        "example": 0,
+        "minimum": 0,
+        "type": "integer"
+      },
       "streamSettings": {},
       "subSortIndex": {
         "description": "Sort order of this inbound's links in subscription output only (lower first; negatives allowed; 0/omitted → 1; ties by id)",
@@ -4537,6 +4556,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "shareAddr",
       "shareAddrStrategy",
       "sniffing",
+      "speedLimitMbps",
       "streamSettings",
       "subSortIndex",
       "tag",
@@ -5016,6 +5036,9 @@ export const SCHEMAS: Record<string, unknown> = {
       "shareAddrStrategy": {
         "type": "string"
       },
+      "speedLimitMbps": {
+        "type": "integer"
+      },
       "subSortIndex": {
         "type": "integer"
       },
@@ -5058,6 +5081,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "security",
       "shareAddr",
       "shareAddrStrategy",
+      "speedLimitMbps",
       "subSortIndex",
       "tag",
       "total",
@@ -7508,10 +7532,23 @@ export const SCHEMAS: Record<string, unknown> = {
   "User": {
     "description": "User represents a user account in the 3x-ui panel.",
     "properties": {
+      "createdAt": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "disabled": {
+        "description": "Disabled blocks login and drops existing sessions without deleting the row.",
+        "type": "boolean"
+      },
       "id": {
         "type": "integer"
       },
-      "password": {
+      "permissions": {
+        "description": "Permissions is a JSON array of section keys. Empty means the role defaults.",
+        "type": "string"
+      },
+      "role": {
+        "description": "Role is one of the panel roles (owner, admin, support). An empty role on\na legacy row means owner, so the original single account keeps full access.",
         "type": "string"
       },
       "username": {
@@ -7519,8 +7556,11 @@ export const SCHEMAS: Record<string, unknown> = {
       }
     },
     "required": [
+      "createdAt",
+      "disabled",
       "id",
-      "password",
+      "permissions",
+      "role",
       "username"
     ],
     "type": "object"

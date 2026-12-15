@@ -20,6 +20,7 @@ export interface DbInboundLike {
   total?: number;
   shareAddrStrategy?: string;
   shareAddr?: string;
+  speedLimitMbps?: number;
 }
 
 function fillProtocolSettingsDefaults(
@@ -56,6 +57,7 @@ export function inboundFromDb(raw: DbInboundLike): Inbound {
     total: raw.total ?? 0,
     shareAddrStrategy: raw.shareAddrStrategy ?? 'node',
     shareAddr: raw.shareAddr ?? '',
+    speedLimitMbps: raw.speedLimitMbps ?? 0,
     settings,
     streamSettings,
     sniffing,

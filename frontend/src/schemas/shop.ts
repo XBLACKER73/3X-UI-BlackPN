@@ -48,7 +48,7 @@ export const ShopSettingsSchema = z.object({
   renewMode: z.enum(['add', 'reset']),
   // A referral pays the inviter from the wallet, so the two travel together.
   referralEnable: z.boolean(),
-  referralMode: z.enum(['percent', 'fixed']),
+  referralMode: z.enum(['percent', 'fixed', 'both']),
   referralPercent: z.number().int().min(0).max(100),
   referralFixed: z.number().int().nonnegative(),
   referralNewUserCredit: z.number().int().nonnegative(),
@@ -107,7 +107,177 @@ export const ShopSettingsSchema = z.object({
   paygPerBuyer: z.number().int(),
   paygPresets: z.array(ShopPaygPresetSchema),
   paygNote: z.string(),
+  brandName: z.string(),
+  brandTagline: z.string(),
+  termsEnable: z.boolean(),
+  termsText: z.string(),
+  addExistingEnable: z.boolean(),
+  addExistingUsernameEnable: z.boolean(),
+  adEnable: z.boolean(),
+  adText: z.string(),
+  adButtonText: z.string(),
+  adButtonUrl: z.string(),
+  expiredCleanupEnable: z.boolean(),
+  expiredCleanupDays: z.number().int().min(0).max(3650),
 });
+
+// One volume slice of a per-GB rate; upToGb is cumulative and 0 means the rest.
+export const PaygTierSchema = z.object({
+  upToGb: z.number().int().min(0),
+  pricePerGb: z.number().int().min(0),
+});
+
+export type PaygTier = z.infer<typeof PaygTierSchema>;
+
+// A usage-based PayG rate matched against a panel, group or inbound.
+export const PaygRateSchema = z.object({
+  key: z.string(),
+  title: z.string().optional(),
+  panelServerId: z.string().optional(),
+  groupName: z.string().optional(),
+  inboundId: z.number().int().min(0).optional(),
+  pricePerGb: z.number().int().min(0),
+  pricePerDay: z.number().int().min(0),
+  pricePerExtraUser: z.number().int().min(0),
+  tiers: z.array(PaygTierSchema).optional(),
+});
+
+export type PaygRate = z.infer<typeof PaygRateSchema>;
+
+export const UsagePaygSettingsSchema = z.object({
+  enabled: z.boolean(),
+  rates: z.array(PaygRateSchema),
+  maxServicesPerUser: z.number().int().min(1).max(1000),
+  panelServerId: z.string(),
+  cycleSeconds: z.number().int().min(1).max(86400),
+  lowBalanceThreshold: z.number().int().min(0),
+});
+
+export type UsagePaygSettings = z.infer<typeof UsagePaygSettingsSchema>;
+
+export const UsagePaygSubscriptionSchema = z.object({
+  id: z.number(),
+  tgUserId: z.number(),
+  email: z.string(),
+  inboundIds: z.string().optional(),
+  groupName: z.string().optional(),
+  panelServerId: z.string().optional(),
+  rateKey: z.string().optional(),
+  status: z.string(),
+  provisionedAt: z.number().optional(),
+  lastBilledAt: z.number().optional(),
+  lastTrafficBytes: z.number().optional(),
+  lastExtraUsers: z.number().optional(),
+  suspendedAt: z.number().optional(),
+  createdAt: z.number().optional(),
+  updatedAt: z.number().optional(),
+});
+
+export type UsagePaygSubscription = z.infer<typeof UsagePaygSubscriptionSchema>;
+
+export const UsagePaygInvoiceSchema = z.object({
+  id: z.number(),
+  serviceId: z.number(),
+  tgUserId: z.number(),
+  email: z.string().optional(),
+  periodStart: z.number().optional(),
+  periodEnd: z.number().optional(),
+  trafficBytes: z.number().optional(),
+  extraUsers: z.number().optional(),
+  days: z.number().optional(),
+  amount: z.number().optional(),
+  charged: z.number().optional(),
+  balanceAfter: z.number().optional(),
+  suspended: z.boolean().optional(),
+  createdAt: z.number().optional(),
+});
+
+export type UsagePaygInvoice = z.infer<typeof UsagePaygInvoiceSchema>;
+
+export function parseUsagePaygSettings(raw: unknown): UsagePaygSettings {
+  const value = (raw ?? {}) as Record<string, unknown>;
+  const rates = Array.isArray(value.rates) ? value.rates : [];
+  return UsagePaygSettingsSchema.parse({
+    enabled: Boolean(value.enabled),
+    maxServicesPerUser: Math.max(1, Math.min(1000, Number(value.maxServicesPerUser ?? 5) || 5)),
+    panelServerId: String(value.panelServerId ?? ''),
+    cycleSeconds: Math.max(1, Math.min(86400, Number(value.cycleSeconds ?? 600) || 600)),
+    lowBalanceThreshold: Math.max(0, Number(value.lowBalanceThreshold ?? 0) || 0),
+    rates: rates.map((entry) => {
+      const row = (entry ?? {}) as Record<string, unknown>;
+      return {
+        key: String(row.key ?? ''),
+        title: row.title ? String(row.title) : undefined,
+        panelServerId: row.panelServerId ? String(row.panelServerId) : undefined,
+        groupName: row.groupName ? String(row.groupName) : undefined,
+        inboundId: row.inboundId ? Number(row.inboundId) : undefined,
+        pricePerGb: Number(row.pricePerGb ?? 0) || 0,
+        pricePerDay: Number(row.pricePerDay ?? 0) || 0,
+        pricePerExtraUser: Number(row.pricePerExtraUser ?? 0) || 0,
+        tiers: Array.isArray(row.tiers)
+          ? row.tiers.map((tier) => {
+              const t = (tier ?? {}) as Record<string, unknown>;
+              return {
+                upToGb: Number(t.upToGb ?? 0) || 0,
+                pricePerGb: Number(t.pricePerGb ?? 0) || 0,
+              };
+            })
+          : undefined,
+      };
+    }),
+  });
+}
+
+export function parseUsagePaygSubscriptions(raw: unknown): UsagePaygSubscription[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((row) => {
+    const value = (row ?? {}) as Record<string, unknown>;
+    const parsed = UsagePaygSubscriptionSchema.safeParse({
+      ...value,
+      id: Number(value.id ?? 0),
+      tgUserId: Number(value.tgUserId ?? 0),
+      email: String(value.email ?? ''),
+      inboundIds: String(value.inboundIds ?? ''),
+      groupName: value.groupName ? String(value.groupName) : undefined,
+      panelServerId: value.panelServerId ? String(value.panelServerId) : undefined,
+      rateKey: value.rateKey ? String(value.rateKey) : undefined,
+      status: String(value.status ?? ''),
+      provisionedAt: Number(value.provisionedAt ?? 0),
+      lastBilledAt: Number(value.lastBilledAt ?? 0),
+      lastTrafficBytes: Number(value.lastTrafficBytes ?? 0),
+      lastExtraUsers: Number(value.lastExtraUsers ?? 0),
+      suspendedAt: Number(value.suspendedAt ?? 0),
+      createdAt: Number(value.createdAt ?? 0),
+      updatedAt: Number(value.updatedAt ?? 0),
+    });
+    return parsed.success ? [parsed.data] : [];
+  });
+}
+
+export function parseUsagePaygInvoices(raw: unknown): UsagePaygInvoice[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((row) => {
+    const value = (row ?? {}) as Record<string, unknown>;
+    const parsed = UsagePaygInvoiceSchema.safeParse({
+      ...value,
+      id: Number(value.id ?? 0),
+      serviceId: Number(value.serviceId ?? 0),
+      tgUserId: Number(value.tgUserId ?? 0),
+      email: String(value.email ?? ''),
+      periodStart: Number(value.periodStart ?? 0),
+      periodEnd: Number(value.periodEnd ?? 0),
+      trafficBytes: Number(value.trafficBytes ?? 0),
+      extraUsers: Number(value.extraUsers ?? 0),
+      days: Number(value.days ?? 0),
+      amount: Number(value.amount ?? 0),
+      charged: Number(value.charged ?? 0),
+      balanceAfter: Number(value.balanceAfter ?? 0),
+      suspended: Boolean(value.suspended),
+      createdAt: Number(value.createdAt ?? 0),
+    });
+    return parsed.success ? [parsed.data] : [];
+  });
+}
 
 export type ShopSettings = z.infer<typeof ShopSettingsSchema>;
 
@@ -203,7 +373,12 @@ export function parseShopSettings(raw: unknown): ShopSettings {
     // An old row carries no referral settings; the form shows the defaults the
     // service also assumes.
     referralEnable: Boolean(value.referralEnable),
-    referralMode: value.referralMode === 'fixed' ? 'fixed' : 'percent',
+    referralMode:
+      value.referralMode === 'fixed'
+        ? 'fixed'
+        : value.referralMode === 'both'
+          ? 'both'
+          : 'percent',
     referralPercent: Number(value.referralPercent ?? 0),
     referralFixed: Number(value.referralFixed ?? 0),
     referralNewUserCredit: Number(value.referralNewUserCredit ?? 0),
@@ -267,6 +442,21 @@ export function parseShopSettings(raw: unknown): ShopSettings {
           preset.days > 0,
       ),
     paygNote: String(value.paygNote ?? ''),
+    brandName: String(value.brandName ?? ''),
+    brandTagline: String(value.brandTagline ?? ''),
+    termsEnable: Boolean(value.termsEnable),
+    termsText: String(value.termsText ?? ''),
+    addExistingEnable: Boolean(value.addExistingEnable),
+    addExistingUsernameEnable: Boolean(value.addExistingUsernameEnable),
+    adEnable: Boolean(value.adEnable),
+    adText: String(value.adText ?? ''),
+    adButtonText: String(value.adButtonText ?? ''),
+    adButtonUrl: String(value.adButtonUrl ?? ''),
+    expiredCleanupEnable: Boolean(value.expiredCleanupEnable),
+    expiredCleanupDays: Math.max(
+      0,
+      Math.min(3650, Math.trunc(Number(value.expiredCleanupDays ?? 0) || 0)),
+    ),
   });
 }
 

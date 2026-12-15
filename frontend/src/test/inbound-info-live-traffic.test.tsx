@@ -66,6 +66,7 @@ it.each([false, true])(
       excludeFromSub: false,
       shareAddrStrategy: 'node',
       shareAddr: '',
+      speedLimitMbps: 0,
       network: 'tcp',
       security: 'none',
       udpSupported: false,

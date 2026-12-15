@@ -83,6 +83,12 @@ func migrationModels() []any {
 		&model.InboundMoveParticipant{},
 		&model.InboundMoveParticipantAction{},
 		&model.InboundMovePeer{},
+		&model.AuditLog{},
+		&model.SupportTicket{},
+		&model.SupportTicketMessage{},
+		&model.TermsAcceptance{},
+		&model.PaygSubscription{},
+		&model.PaygUsageInvoice{},
 	}
 }
 

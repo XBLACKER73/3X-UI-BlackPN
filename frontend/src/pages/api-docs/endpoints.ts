@@ -3004,6 +3004,180 @@ export const sections: readonly Section[] = [
         summary: 'Delete one discount code. Orders that used it keep their snapshot.',
         params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Discount ID.' }],
       },
+      {
+        method: 'GET',
+        path: '/panel/api/shop/payg-usage',
+        summary:
+          'Read the usage-based pay-as-you-go settings: switch, per-user service cap, cycle length, low-balance threshold and the per-GB/per-day/per-extra-user rates.',
+        response:
+          '{\n  "success": true,\n  "obj": {\n    "enabled": true,\n    "rates": [\n      {\n        "key": "default",\n        "title": "Default",\n        "pricePerGb": 1000,\n        "pricePerDay": 500,\n        "pricePerExtraUser": 0\n      }\n    ],\n    "maxServicesPerUser": 5,\n    "panelServerId": "",\n    "cycleSeconds": 600,\n    "lowBalanceThreshold": 0\n  }\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/shop/payg-usage',
+        summary:
+          'Save the usage-based pay-as-you-go settings. Rates match a panel server, group or inbound, with key "default" as the fallback; higher specificity wins.',
+        body: '{\n  "enabled": true,\n  "rates": [\n    {\n      "key": "default",\n      "title": "Default",\n      "pricePerGb": 1000,\n      "pricePerDay": 500,\n      "pricePerExtraUser": 0\n    }\n  ],\n  "maxServicesPerUser": 5,\n  "panelServerId": "",\n  "cycleSeconds": 600,\n  "lowBalanceThreshold": 0\n}',
+        response:
+          '{\n  "success": true,\n  "msg": "Usage PayG settings saved",\n  "obj": { "enabled": true, "rates": [], "maxServicesPerUser": 5, "panelServerId": "", "cycleSeconds": 600, "lowBalanceThreshold": 0 }\n}',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/shop/payg-usage/subscriptions',
+        summary:
+          'List every service provisioned through usage-based Pay As You Go with its owner, rate, status and last billed traffic.',
+        response:
+          '{\n  "success": true,\n  "obj": [\n    {\n      "id": 1,\n      "tgUserId": 8494425182,\n      "email": "user-1",\n      "inboundIds": "[1]",\n      "rateKey": "default",\n      "status": "active",\n      "lastBilledAt": 1760000000000,\n      "lastTrafficBytes": 1073741824\n    }\n  ]\n}',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/shop/payg-usage/invoices',
+        summary:
+          'List billing-cycle invoices, optionally narrowed to one service or Telegram user, newest first.',
+        params: [
+          { name: 'serviceId', in: 'query', type: 'integer', desc: 'Narrow to one PayG service.', optional: true },
+          { name: 'tgUserId', in: 'query', type: 'integer', desc: 'Narrow to one Telegram user.', optional: true },
+          { name: 'limit', in: 'query', type: 'integer', desc: 'Maximum rows to return.', optional: true, defaultValue: 50 },
+        ],
+        response:
+          '{\n  "success": true,\n  "obj": [\n    {\n      "id": 1,\n      "serviceId": 1,\n      "tgUserId": 8494425182,\n      "email": "user-1",\n      "trafficBytes": 1073741824,\n      "amount": 1000,\n      "charged": 1000,\n      "balanceAfter": 4000,\n      "suspended": false,\n      "createdAt": 1760000000000\n    }\n  ]\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/shop/payg-usage/subscriptions/:id/suspend',
+        summary: 'Suspend one usage-based PayG service and disable its client until it is resumed.',
+        params: [{ name: 'id', in: 'path', type: 'integer', desc: 'PayG service ID.' }],
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/shop/payg-usage/subscriptions/:id/resume',
+        summary: 'Resume a suspended usage-based PayG service and re-enable its client.',
+        params: [{ name: 'id', in: 'path', type: 'integer', desc: 'PayG service ID.' }],
+      },
+    ],
+  },
+
+  {
+    id: 'panel-users',
+    title: 'Panel users',
+    description:
+      'Panel accounts with roles and per-section permissions. All endpoints except /users/me require the owner role. The users section itself can only be granted to the owner.',
+    endpoints: [
+      {
+        method: 'GET',
+        path: '/panel/api/users/me',
+        summary: 'Return the signed-in account, its role and the sections it may open.',
+        response:
+          '{\n  "success": true,\n  "obj": {\n    "id": 1,\n    "username": "admin",\n    "role": "owner",\n    "permissions": ["dashboard", "inbounds", "clients", "shop", "nodes", "hosts", "xray", "settings", "users", "audit", "tickets"],\n    "isOwner": true,\n    "disabled": false\n  }\n}',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/users',
+        summary: 'List every panel account with its role, permissions and access state.',
+        response:
+          '{\n  "success": true,\n  "obj": [\n    {\n      "id": 2,\n      "username": "support1",\n      "role": "support",\n      "permissions": ["dashboard", "inbounds", "clients", "shop", "tickets"],\n      "disabled": false,\n      "createdAt": 1760000000000\n    }\n  ]\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/users',
+        summary: 'Create a panel account with a role and section permissions.',
+        body: '{\n  "username": "support1",\n  "password": "change-me",\n  "role": "support",\n  "permissions": ["dashboard", "tickets"]\n}',
+        response:
+          '{\n  "success": true,\n  "obj": {\n    "id": 2,\n    "username": "support1",\n    "role": "support",\n    "permissions": ["dashboard", "tickets"],\n    "disabled": false,\n    "createdAt": 1760000000000\n  }\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/users/:id/update',
+        summary:
+          'Update a panel account. An empty password keeps the current one; the last enabled owner cannot be demoted or disabled.',
+        params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Panel user ID.' }],
+        body: '{\n  "username": "support1",\n  "password": "",\n  "role": "admin",\n  "permissions": ["dashboard", "inbounds", "clients"],\n  "disabled": false\n}',
+        response:
+          '{\n  "success": true,\n  "obj": {\n    "id": 2,\n    "username": "support1",\n    "role": "admin",\n    "permissions": ["dashboard", "inbounds", "clients"],\n    "disabled": false,\n    "createdAt": 1760000000000\n  }\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/users/:id/delete',
+        summary: 'Delete a panel account. You cannot delete your own account.',
+        params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Panel user ID.' }],
+      },
+    ],
+  },
+
+  {
+    id: 'audit',
+    title: 'Audit log',
+    description:
+      'The administrator audit trail: state-changing panel requests with the user, method, path, status and source IP.',
+    endpoints: [
+      {
+        method: 'GET',
+        path: '/panel/api/audit',
+        summary: 'List audit entries newest first, optionally filtered by path, username or method.',
+        params: [
+          { name: 'limit', in: 'query', type: 'integer', desc: 'Rows to return (1-500).', optional: true, defaultValue: 100 },
+          { name: 'offset', in: 'query', type: 'integer', desc: 'Rows to skip.', optional: true, defaultValue: 0 },
+          { name: 'q', in: 'query', type: 'string', desc: 'Substring match on path, username or method.', optional: true },
+        ],
+        response:
+          '{\n  "success": true,\n  "obj": {\n    "items": [\n      {\n        "id": 1,\n        "userId": 1,\n        "username": "admin",\n        "method": "POST",\n        "path": "/panel/api/inbounds/add",\n        "status": 200,\n        "ip": "192.0.2.10",\n        "createdAt": 1760000000000\n      }\n    ],\n    "total": 1\n  }\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/audit/clear',
+        summary: 'Delete every audit entry. Owner access required.',
+      },
+    ],
+  },
+
+  {
+    id: 'tickets',
+    title: 'Support tickets',
+    description:
+      'Customer support threads opened in the Telegram bot, including outage reports. Staff can read, reply, close, reopen or delete a ticket; replies notify the customer in the bot.',
+    endpoints: [
+      {
+        method: 'GET',
+        path: '/panel/api/tickets',
+        summary: 'List support tickets, newest updated first, optionally filtered by status and department.',
+        params: [
+          { name: 'status', in: 'query', type: 'string', desc: 'Filter by ticket status.', optional: true, enum: ['open', 'closed'] },
+          { name: 'department', in: 'query', type: 'string', desc: 'Filter by department.', optional: true, enum: ['technical', 'billing', 'sales', 'outage'] },
+          { name: 'limit', in: 'query', type: 'integer', desc: 'Rows to return (1-500).', optional: true, defaultValue: 100 },
+        ],
+        response:
+          '{\n  "success": true,\n  "obj": [\n    {\n      "id": 1,\n      "tgUserId": 8494425182,\n      "tgUsername": "buyer",\n      "department": "technical",\n      "subject": "Connection drops",\n      "status": "open",\n      "createdAt": 1760000000000,\n      "updatedAt": 1760000000000\n    }\n  ]\n}',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/tickets/:id',
+        summary: 'Read one support ticket and its full message thread.',
+        params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Ticket ID.' }],
+        response:
+          '{\n  "success": true,\n  "obj": {\n    "ticket": {\n      "id": 1,\n      "tgUserId": 8494425182,\n      "tgUsername": "buyer",\n      "department": "technical",\n      "subject": "Connection drops",\n      "status": "open"\n    },\n    "messages": [\n      {\n        "id": 1,\n        "ticketId": 1,\n        "fromAdmin": false,\n        "author": "buyer",\n        "body": "Connection drops",\n        "createdAt": 1760000000000\n      }\n    ]\n  }\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/tickets/:id/reply',
+        summary: 'Post a staff reply on a ticket as the signed-in panel user and notify the customer.',
+        params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Ticket ID.' }],
+        body: '{\n  "body": "We fixed the route, please try again."\n}',
+        response:
+          '{\n  "success": true,\n  "obj": {\n    "ticket": { "id": 1, "status": "open" },\n    "message": { "id": 2, "ticketId": 1, "fromAdmin": true, "author": "admin", "body": "We fixed the route, please try again." }\n  }\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/tickets/:id/status',
+        summary: 'Close or reopen a support ticket.',
+        params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Ticket ID.' }],
+        body: '{\n  "status": "closed"\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/tickets/:id/delete',
+        summary: 'Delete a support ticket together with its message thread.',
+        params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Ticket ID.' }],
+      },
     ],
   },
 

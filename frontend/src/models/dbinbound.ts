@@ -47,6 +47,7 @@ export type DBInboundInit = Partial<{
   subSortIndex: number;
   excludeFromSub: boolean;
   disableFlow: boolean;
+  speedLimitMbps: number;
   originNodeGuid: string;
   fallbackParent: FallbackParentRef | null;
 }>;
@@ -98,6 +99,7 @@ export class DBInbound {
   subSortIndex: number;
   excludeFromSub: boolean;
   disableFlow: boolean;
+  speedLimitMbps: number;
   originNodeGuid: string;
   fallbackParent: FallbackParentRef | null;
 
@@ -131,6 +133,7 @@ export class DBInbound {
     this.subSortIndex = 1;
     this.excludeFromSub = false;
     this.disableFlow = false;
+    this.speedLimitMbps = 0;
     this.originNodeGuid = '';
     this.fallbackParent = null;
     if (data == null) {

@@ -74,7 +74,18 @@ func (t *Tgbot) screenClientHome(chatID, userID int64, delivery ...screenDeliver
 	if t.shopEnabled() {
 		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
 	}
+	cfg, _ := t.shopService.GetConfig()
+	if row := t.addExistingRowFor(cfg); row != nil {
+		rows = append(rows, row)
+	}
 	rows = append(rows, t.walletButtonRow()...)
+	if row := t.paygUsageRow(cfg); row != nil {
+		rows = append(rows, row)
+	}
+	if row := t.adButtonRow(cfg); row != nil {
+		rows = append(rows, row)
+	}
+	rows = append(rows, t.supportBotRow())
 	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.profile", cbProfile)))
 	t.renderScreen(chatID, t.rootScreen("main", body.String(), rows...), delivery...)
 }

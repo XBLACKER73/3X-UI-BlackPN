@@ -159,6 +159,9 @@ func getUserByID(id int) (*model.User, error) {
 	if err := db.Model(model.User{}).Where("id = ?", id).First(user).Error; err != nil {
 		return nil, err
 	}
+	if user.Disabled {
+		return nil, http.ErrServerClosed
+	}
 	return user, nil
 }
 

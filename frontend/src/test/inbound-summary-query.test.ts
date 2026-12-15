@@ -17,6 +17,7 @@ const row = {
   excludeFromSub: false,
   shareAddrStrategy: 'node',
   shareAddr: '',
+  speedLimitMbps: 0,
   network: 'tcp',
   security: 'tls',
   udpSupported: false,

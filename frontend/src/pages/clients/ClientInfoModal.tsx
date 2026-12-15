@@ -456,6 +456,16 @@ export default function ClientInfoModal({
                   <td>{!client.limitIp ? <Tag>∞</Tag> : <Tag>{client.limitIp}</Tag>}</td>
                 </tr>
                 <tr>
+                  <td>{t('pages.clients.speedLimit')}</td>
+                  <td>
+                    {!client.speedLimitMbps ? (
+                      <Tag>∞</Tag>
+                    ) : (
+                      <Tag>{client.speedLimitMbps} Mbps</Tag>
+                    )}
+                  </td>
+                </tr>
+                <tr>
                   <td>{t('pages.inbounds.IPLimitlog')}</td>
                   <td>
                     <Button

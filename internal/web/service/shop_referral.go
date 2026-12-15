@@ -148,10 +148,14 @@ func referralRewardAmount(cfg *ShopConfig, price int64) int64 {
 	if cfg == nil || price <= 0 {
 		return 0
 	}
-	if cfg.ReferralMode == ShopReferralFixed {
+	switch cfg.ReferralMode {
+	case ShopReferralFixed:
 		return cfg.ReferralFixed
+	case ShopReferralBoth:
+		return cfg.ReferralFixed + price*int64(cfg.ReferralPercent)/100
+	default:
+		return price * int64(cfg.ReferralPercent) / 100
 	}
-	return price * int64(cfg.ReferralPercent) / 100
 }
 
 // payReferralReward credits the inviter (and the welcome bonus to the new

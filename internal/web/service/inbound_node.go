@@ -1301,6 +1301,7 @@ func (s *InboundService) setRemoteTrafficObserved(ctx context.Context, nodeID in
 					Down:                  snapIb.Down,
 					ShareAddrStrategy:     "node",
 					DisableFlow:           snapIb.DisableFlow,
+					SpeedLimitMbps:        snapIb.SpeedLimitMbps,
 					PreserveClientTraffic: snapIb.PreserveClientTraffic,
 				}
 				if err := tx.Create(&newIb).Error; err != nil {

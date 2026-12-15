@@ -2577,6 +2577,10 @@
             "description": "Security method (e.g., \"auto\", \"aes-128-gcm\")",
             "type": "string"
           },
+          "speedLimitMbps": {
+            "description": "Per-client bandwidth cap in Mbps (0 = unlimited)",
+            "type": "integer"
+          },
           "subId": {
             "description": "Subscription identifier",
             "type": "string"
@@ -2633,6 +2637,7 @@
           "resetMax",
           "resetWeekday",
           "security",
+          "speedLimitMbps",
           "subId",
           "tgId",
           "totalGB"
@@ -2947,6 +2952,9 @@
           "security": {
             "type": "string"
           },
+          "speedLimitMbps": {
+            "type": "integer"
+          },
           "subId": {
             "type": "string"
           },
@@ -3008,6 +3016,7 @@
           "reverse",
           "secret",
           "security",
+          "speedLimitMbps",
           "subId",
           "tgId",
           "totalGB",
@@ -3185,6 +3194,10 @@
             "example": 0,
             "type": "integer"
           },
+          "speedLimitMbps": {
+            "example": 0,
+            "type": "integer"
+          },
           "subId": {
             "example": "abcd1234",
             "type": "string"
@@ -3220,6 +3233,7 @@
           "resetDay",
           "resetMax",
           "resetWeekday",
+          "speedLimitMbps",
           "subId",
           "totalGB",
           "updatedAt"
@@ -4507,6 +4521,11 @@
             "type": "string"
           },
           "sniffing": {},
+          "speedLimitMbps": {
+            "example": 0,
+            "minimum": 0,
+            "type": "integer"
+          },
           "streamSettings": {},
           "subSortIndex": {
             "description": "Sort order of this inbound's links in subscription output only (lower first; negatives allowed; 0/omitted → 1; ties by id)",
@@ -4563,6 +4582,7 @@
           "shareAddr",
           "shareAddrStrategy",
           "sniffing",
+          "speedLimitMbps",
           "streamSettings",
           "subSortIndex",
           "tag",
@@ -5042,6 +5062,9 @@
           "shareAddrStrategy": {
             "type": "string"
           },
+          "speedLimitMbps": {
+            "type": "integer"
+          },
           "subSortIndex": {
             "type": "integer"
           },
@@ -5084,6 +5107,7 @@
           "security",
           "shareAddr",
           "shareAddrStrategy",
+          "speedLimitMbps",
           "subSortIndex",
           "tag",
           "total",
@@ -7534,10 +7558,23 @@
       "User": {
         "description": "User represents a user account in the 3x-ui panel.",
         "properties": {
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "disabled": {
+            "description": "Disabled blocks login and drops existing sessions without deleting the row.",
+            "type": "boolean"
+          },
           "id": {
             "type": "integer"
           },
-          "password": {
+          "permissions": {
+            "description": "Permissions is a JSON array of section keys. Empty means the role defaults.",
+            "type": "string"
+          },
+          "role": {
+            "description": "Role is one of the panel roles (owner, admin, support). An empty role on\na legacy row means owner, so the original single account keeps full access.",
             "type": "string"
           },
           "username": {
@@ -7545,8 +7582,11 @@
           }
         },
         "required": [
+          "createdAt",
+          "disabled",
           "id",
-          "password",
+          "permissions",
+          "role",
           "username"
         ],
         "type": "object"
@@ -7659,6 +7699,18 @@
     {
       "name": "Telegram shop",
       "description": "Settings, plans, orders and wallet top-ups of the Telegram bot shop. Settings and plans are separate resources: a plan editor saves one package and the card details save on their own, so the two never overwrite each other. Approving an order creates the client and delivers the links; approving a top-up credits the buyer wallet once. All endpoints under /panel/api/shop."
+    },
+    {
+      "name": "Panel users",
+      "description": "Panel accounts with roles and per-section permissions. All endpoints except /users/me require the owner role. The users section itself can only be granted to the owner."
+    },
+    {
+      "name": "Audit log",
+      "description": "The administrator audit trail: state-changing panel requests with the user, method, path, status and source IP."
+    },
+    {
+      "name": "Support tickets",
+      "description": "Customer support threads opened in the Telegram bot, including outage reports. Staff can read, reply, close, reopen or delete a ticket; replies notify the customer in the bot."
     },
     {
       "name": "REALITY watch",
@@ -8015,6 +8067,7 @@
                       "shareAddr": "",
                       "shareAddrStrategy": "node",
                       "sniffing": null,
+                      "speedLimitMbps": 0,
                       "streamSettings": null,
                       "subSortIndex": 1,
                       "tag": "in-443-tcp",
@@ -8817,6 +8870,7 @@
                       "security": "",
                       "shareAddr": "",
                       "shareAddrStrategy": "",
+                      "speedLimitMbps": 0,
                       "subSortIndex": 0,
                       "tag": "",
                       "total": 0,
@@ -12712,6 +12766,7 @@
                         "resetDay": 0,
                         "resetMax": 0,
                         "resetWeekday": 0,
+                        "speedLimitMbps": 0,
                         "subId": "abcd1234",
                         "totalGB": 53687091200,
                         "traffic": null,
@@ -20444,6 +20499,1029 @@
         }
       }
     },
+    "/panel/api/shop/payg-usage": {
+      "get": {
+        "tags": [
+          "Telegram shop"
+        ],
+        "summary": "Read the usage-based pay-as-you-go settings: switch, per-user service cap, cycle length, low-balance threshold and the per-GB/per-day/per-extra-user rates.",
+        "operationId": "get_panel_api_shop_payg_usage",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "enabled": true,
+                    "rates": [
+                      {
+                        "key": "default",
+                        "title": "Default",
+                        "pricePerGb": 1000,
+                        "pricePerDay": 500,
+                        "pricePerExtraUser": 0
+                      }
+                    ],
+                    "maxServicesPerUser": 5,
+                    "panelServerId": "",
+                    "cycleSeconds": 600,
+                    "lowBalanceThreshold": 0
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Telegram shop"
+        ],
+        "summary": "Save the usage-based pay-as-you-go settings. Rates match a panel server, group or inbound, with key \"default\" as the fallback; higher specificity wins.",
+        "operationId": "post_panel_api_shop_payg_usage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "enabled": true,
+                "rates": [
+                  {
+                    "key": "default",
+                    "title": "Default",
+                    "pricePerGb": 1000,
+                    "pricePerDay": 500,
+                    "pricePerExtraUser": 0
+                  }
+                ],
+                "maxServicesPerUser": 5,
+                "panelServerId": "",
+                "cycleSeconds": 600,
+                "lowBalanceThreshold": 0
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "msg": "Usage PayG settings saved",
+                  "obj": {
+                    "enabled": true,
+                    "rates": [],
+                    "maxServicesPerUser": 5,
+                    "panelServerId": "",
+                    "cycleSeconds": 600,
+                    "lowBalanceThreshold": 0
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/shop/payg-usage/subscriptions": {
+      "get": {
+        "tags": [
+          "Telegram shop"
+        ],
+        "summary": "List every service provisioned through usage-based Pay As You Go with its owner, rate, status and last billed traffic.",
+        "operationId": "get_panel_api_shop_payg_usage_subscriptions",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "id": 1,
+                      "tgUserId": 8494425182,
+                      "email": "user-1",
+                      "inboundIds": "[1]",
+                      "rateKey": "default",
+                      "status": "active",
+                      "lastBilledAt": 1760000000000,
+                      "lastTrafficBytes": 1073741824
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/shop/payg-usage/invoices": {
+      "get": {
+        "tags": [
+          "Telegram shop"
+        ],
+        "summary": "List billing-cycle invoices, optionally narrowed to one service or Telegram user, newest first.",
+        "operationId": "get_panel_api_shop_payg_usage_invoices",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "in": "query",
+            "required": false,
+            "description": "Narrow to one PayG service.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "tgUserId",
+            "in": "query",
+            "required": false,
+            "description": "Narrow to one Telegram user.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Maximum rows to return.",
+            "schema": {
+              "type": "integer",
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "id": 1,
+                      "serviceId": 1,
+                      "tgUserId": 8494425182,
+                      "email": "user-1",
+                      "trafficBytes": 1073741824,
+                      "amount": 1000,
+                      "charged": 1000,
+                      "balanceAfter": 4000,
+                      "suspended": false,
+                      "createdAt": 1760000000000
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/shop/payg-usage/subscriptions/{id}/suspend": {
+      "post": {
+        "tags": [
+          "Telegram shop"
+        ],
+        "summary": "Suspend one usage-based PayG service and disable its client until it is resumed.",
+        "operationId": "post_panel_api_shop_payg_usage_subscriptions_id_suspend",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "PayG service ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/shop/payg-usage/subscriptions/{id}/resume": {
+      "post": {
+        "tags": [
+          "Telegram shop"
+        ],
+        "summary": "Resume a suspended usage-based PayG service and re-enable its client.",
+        "operationId": "post_panel_api_shop_payg_usage_subscriptions_id_resume",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "PayG service ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/users/me": {
+      "get": {
+        "tags": [
+          "Panel users"
+        ],
+        "summary": "Return the signed-in account, its role and the sections it may open.",
+        "operationId": "get_panel_api_users_me",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "id": 1,
+                    "username": "admin",
+                    "role": "owner",
+                    "permissions": [
+                      "dashboard",
+                      "inbounds",
+                      "clients",
+                      "shop",
+                      "nodes",
+                      "hosts",
+                      "xray",
+                      "settings",
+                      "users",
+                      "audit",
+                      "tickets"
+                    ],
+                    "isOwner": true,
+                    "disabled": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/users": {
+      "get": {
+        "tags": [
+          "Panel users"
+        ],
+        "summary": "List every panel account with its role, permissions and access state.",
+        "operationId": "get_panel_api_users",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "id": 2,
+                      "username": "support1",
+                      "role": "support",
+                      "permissions": [
+                        "dashboard",
+                        "inbounds",
+                        "clients",
+                        "shop",
+                        "tickets"
+                      ],
+                      "disabled": false,
+                      "createdAt": 1760000000000
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Panel users"
+        ],
+        "summary": "Create a panel account with a role and section permissions.",
+        "operationId": "post_panel_api_users",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "username": "support1",
+                "password": "change-me",
+                "role": "support",
+                "permissions": [
+                  "dashboard",
+                  "tickets"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "id": 2,
+                    "username": "support1",
+                    "role": "support",
+                    "permissions": [
+                      "dashboard",
+                      "tickets"
+                    ],
+                    "disabled": false,
+                    "createdAt": 1760000000000
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/users/{id}/update": {
+      "post": {
+        "tags": [
+          "Panel users"
+        ],
+        "summary": "Update a panel account. An empty password keeps the current one; the last enabled owner cannot be demoted or disabled.",
+        "operationId": "post_panel_api_users_id_update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Panel user ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "username": "support1",
+                "password": "",
+                "role": "admin",
+                "permissions": [
+                  "dashboard",
+                  "inbounds",
+                  "clients"
+                ],
+                "disabled": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "id": 2,
+                    "username": "support1",
+                    "role": "admin",
+                    "permissions": [
+                      "dashboard",
+                      "inbounds",
+                      "clients"
+                    ],
+                    "disabled": false,
+                    "createdAt": 1760000000000
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/users/{id}/delete": {
+      "post": {
+        "tags": [
+          "Panel users"
+        ],
+        "summary": "Delete a panel account. You cannot delete your own account.",
+        "operationId": "post_panel_api_users_id_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Panel user ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/audit": {
+      "get": {
+        "tags": [
+          "Audit log"
+        ],
+        "summary": "List audit entries newest first, optionally filtered by path, username or method.",
+        "operationId": "get_panel_api_audit",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Rows to return (1-500).",
+            "schema": {
+              "type": "integer",
+              "default": 100
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Rows to skip.",
+            "schema": {
+              "type": "integer",
+              "default": 0
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Substring match on path, username or method.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "items": [
+                      {
+                        "id": 1,
+                        "userId": 1,
+                        "username": "admin",
+                        "method": "POST",
+                        "path": "/panel/api/inbounds/add",
+                        "status": 200,
+                        "ip": "192.0.2.10",
+                        "createdAt": 1760000000000
+                      }
+                    ],
+                    "total": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/audit/clear": {
+      "post": {
+        "tags": [
+          "Audit log"
+        ],
+        "summary": "Delete every audit entry. Owner access required.",
+        "operationId": "post_panel_api_audit_clear",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tickets": {
+      "get": {
+        "tags": [
+          "Support tickets"
+        ],
+        "summary": "List support tickets, newest updated first, optionally filtered by status and department.",
+        "operationId": "get_panel_api_tickets",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Filter by ticket status.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed"
+              ]
+            }
+          },
+          {
+            "name": "department",
+            "in": "query",
+            "required": false,
+            "description": "Filter by department.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "technical",
+                "billing",
+                "sales",
+                "outage"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Rows to return (1-500).",
+            "schema": {
+              "type": "integer",
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "id": 1,
+                      "tgUserId": 8494425182,
+                      "tgUsername": "buyer",
+                      "department": "technical",
+                      "subject": "Connection drops",
+                      "status": "open",
+                      "createdAt": 1760000000000,
+                      "updatedAt": 1760000000000
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tickets/{id}": {
+      "get": {
+        "tags": [
+          "Support tickets"
+        ],
+        "summary": "Read one support ticket and its full message thread.",
+        "operationId": "get_panel_api_tickets_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Ticket ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "ticket": {
+                      "id": 1,
+                      "tgUserId": 8494425182,
+                      "tgUsername": "buyer",
+                      "department": "technical",
+                      "subject": "Connection drops",
+                      "status": "open"
+                    },
+                    "messages": [
+                      {
+                        "id": 1,
+                        "ticketId": 1,
+                        "fromAdmin": false,
+                        "author": "buyer",
+                        "body": "Connection drops",
+                        "createdAt": 1760000000000
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tickets/{id}/reply": {
+      "post": {
+        "tags": [
+          "Support tickets"
+        ],
+        "summary": "Post a staff reply on a ticket as the signed-in panel user and notify the customer.",
+        "operationId": "post_panel_api_tickets_id_reply",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Ticket ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "body": "We fixed the route, please try again."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "ticket": {
+                      "id": 1,
+                      "status": "open"
+                    },
+                    "message": {
+                      "id": 2,
+                      "ticketId": 1,
+                      "fromAdmin": true,
+                      "author": "admin",
+                      "body": "We fixed the route, please try again."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tickets/{id}/status": {
+      "post": {
+        "tags": [
+          "Support tickets"
+        ],
+        "summary": "Close or reopen a support ticket.",
+        "operationId": "post_panel_api_tickets_id_status",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Ticket ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "status": "closed"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tickets/{id}/delete": {
+      "post": {
+        "tags": [
+          "Support tickets"
+        ],
+        "summary": "Delete a support ticket together with its message thread.",
+        "operationId": "post_panel_api_tickets_id_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Ticket ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/realityWatch/list": {
       "get": {
         "tags": [
@@ -24556,6 +25634,7 @@
                   "shareAddr": "",
                   "shareAddrStrategy": "node",
                   "sniffing": null,
+                  "speedLimitMbps": 0,
                   "streamSettings": null,
                   "subSortIndex": 1,
                   "tag": "in-443-tcp",

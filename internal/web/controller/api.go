@@ -215,6 +215,126 @@ func (a *APIController) enforceTokenScope(c *gin.Context) {
 	deny()
 }
 
+// enforceUserAccess applies section-level permissions to session-login users.
+// Restricted API tokens and mTLS callers keep their own allowlists, so only
+// requests without api_token_scope are checked here.
+func (a *APIController) enforceUserAccess(c *gin.Context) {
+	if _, token := c.Get("api_token_scope"); token {
+		c.Next()
+		return
+	}
+	user := session.GetLoginUser(c)
+	if user == nil {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"success": false, "msg": "not logged in"})
+		return
+	}
+	if user.IsOwner() {
+		c.Next()
+		return
+	}
+	rel := relAPIPath(c.FullPath())
+	section := panelSectionForPath(rel)
+	if section == "" {
+		c.Next()
+		return
+	}
+	if !user.HasPermission(section) {
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+			"success": false,
+			"msg":     "your account does not have access to this section",
+		})
+		return
+	}
+	c.Next()
+}
+
+// panelSectionForPath maps an API route relative to /panel/api to its permission
+// section. An empty result is open to every signed-in user.
+func panelSectionForPath(rel string) string {
+	switch {
+	case rel == "/openapi.json":
+		return ""
+	case strings.HasPrefix(rel, "/users"):
+		return model.PermUsers
+	case strings.HasPrefix(rel, "/audit"):
+		return model.PermAudit
+	case strings.HasPrefix(rel, "/tickets"):
+		return model.PermTickets
+	case strings.HasPrefix(rel, "/inbounds"), strings.HasPrefix(rel, "/realityWatch"):
+		return model.PermInbounds
+	case strings.HasPrefix(rel, "/clients"):
+		return model.PermClients
+	case strings.HasPrefix(rel, "/shop"):
+		return model.PermShop
+	case strings.HasPrefix(rel, "/nodes"):
+		return model.PermNodes
+	case strings.HasPrefix(rel, "/hosts"):
+		return model.PermHosts
+	case strings.HasPrefix(rel, "/xray"), strings.HasPrefix(rel, "/sub-balancers"):
+		return model.PermXray
+	case strings.HasPrefix(rel, "/setting"):
+		// Every page needs the settings snapshot and its own profile form.
+		if rel == "/setting/all" || rel == "/setting/updateUser" || rel == "/setting/getDefaultJsonConfig" {
+			return ""
+		}
+		return model.PermSettings
+	case strings.HasPrefix(rel, "/server"):
+		if strings.HasPrefix(rel, "/server/clientIps") {
+			return model.PermClients
+		}
+		if strings.HasPrefix(rel, "/server/descendants") {
+			return model.PermNodes
+		}
+		for _, safe := range []string{
+			"/server/status", "/server/cpuHistory/", "/server/history/",
+			"/server/overviewHistory/", "/server/xrayMetrics", "/server/xrayObservatory",
+			"/server/getXrayVersion", "/server/getPanelUpdateInfo", "/server/getUpdateStatus",
+		} {
+			if strings.HasPrefix(rel, safe) {
+				return model.PermDashboard
+			}
+		}
+		return model.PermSettings
+	default:
+		// Anything not mapped above needs settings access, so a new route is
+		// never silently exposed to a limited role.
+		return model.PermSettings
+	}
+}
+
+// auditMutations records every successful state-changing API request.
+func (a *APIController) auditMutations(c *gin.Context) {
+	method := c.Request.Method
+	if method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions {
+		c.Next()
+		return
+	}
+	c.Next()
+	status := c.Writer.Status()
+	if status < 200 || status >= 400 {
+		return
+	}
+	entry := model.AuditLog{
+		Method: method,
+		Path:   c.Request.URL.Path,
+		Status: status,
+		IP:     getRemoteIp(c),
+	}
+	if scope, ok := c.Get("api_token_scope"); ok {
+		entry.Username = "api-token"
+		if s, _ := scope.(string); s != "" {
+			entry.Username = "api-token:" + s
+		}
+	} else if user := session.GetLoginUser(c); user != nil {
+		entry.UserId = user.Id
+		entry.Username = user.Username
+	} else {
+		return
+	}
+	auditSvc := service.AuditService{}
+	auditSvc.Record(entry)
+}
+
 func relAPIPath(fullPath string) string {
 	const marker = "/panel/api"
 	_, after, ok := strings.Cut(fullPath, marker)
@@ -231,6 +351,8 @@ func (a *APIController) initRouter(g *gin.RouterGroup, router http.Handler) {
 	api := g.Group("/panel/api")
 	api.Use(a.checkAPIAuth)
 	api.Use(a.enforceTokenScope)
+	api.Use(a.enforceUserAccess)
+	api.Use(a.auditMutations)
 	// Decode + verify the node config envelope (zstd + X-Config-Sha256) and
 	// advertise support, before CSRF/handlers read the body.
 	api.Use(middleware.ConfigEnvelopeMiddleware())
@@ -267,6 +389,15 @@ func (a *APIController) initRouter(g *gin.RouterGroup, router http.Handler) {
 	// /panel/api/xray/*.
 	a.settingController = NewSettingController(api)
 	a.xraySettingController = NewXraySettingController(api)
+
+	// Panel users, roles and section permissions.
+	NewUserController(api)
+
+	// Administrator audit trail.
+	NewAuditController(api)
+
+	// Customer support tickets and their reply threads.
+	NewTicketsController(api)
 
 	// Subscription balancers — client-side balancers for the JSON sub output
 	NewSubBalancerController(api)

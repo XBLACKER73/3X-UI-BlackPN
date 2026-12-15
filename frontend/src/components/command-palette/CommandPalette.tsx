@@ -38,6 +38,7 @@ import { activateOnKey } from '@/utils/a11y';
 import { useInboundOptions } from '@/api/queries/useInboundOptions';
 import { useAllSettings } from '@/api/queries/useAllSettings';
 import { themeModeKey, useTheme } from '@/hooks/useTheme';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { PANEL_ROUTES } from '@/routes/panelRoutes';
 import type { ClientRecord, InboundOption } from '@/schemas/client';
 import { commandPaletteStore, useCommandPalette } from './useCommandPalette';
@@ -84,6 +85,9 @@ export const PALETTE_KEYWORDS: Record<string, string[]> = {
   '/routing': ['routing', 'rules', 'geoip', 'geosite', 'direct', 'block'],
   '/settings': ['settings', 'config', 'port', 'password', 'ssl', 'telegram'],
   '/xray': ['xray', 'templates', 'balancer', 'dns'],
+  '/users': ['users', 'panel users', 'accounts', 'roles', 'permissions', 'staff'],
+  '/audit': ['audit', 'audit log', 'history', 'activity', 'trail'],
+  '/tickets': ['tickets', 'support', 'help desk', 'messages', 'outage reports'],
   '/api-docs': ['api', 'api docs', 'swagger', 'rest api', 'endpoints'],
   '/sponsors': ['sponsors', 'sponsor', 'partners'],
 };
@@ -96,6 +100,7 @@ export default function CommandPalette() {
   const { isOpen, close } = useCommandPalette();
   const { allSetting } = useAllSettings();
   const { data: inbounds = [] } = useInboundOptions();
+  const { can } = useCurrentUser();
 
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -361,7 +366,7 @@ export default function CommandPalette() {
       });
     });
 
-    const pages = PANEL_ROUTES.map((route) => ({
+    const pages = PANEL_ROUTES.filter((route) => can(route.permission)).map((route) => ({
       path: route.path,
       title: t(route.titleKey),
       keywords: PALETTE_KEYWORDS[route.path] ?? [],
@@ -600,6 +605,7 @@ export default function CommandPalette() {
     copySubscription,
     restartXray,
     cycleTheme,
+    can,
   ]);
 
   const clampedActiveIndex = Math.min(activeIndex, Math.max(0, items.length - 1));

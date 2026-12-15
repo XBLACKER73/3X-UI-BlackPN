@@ -45,8 +45,16 @@ const (
 type User struct {
 	Id         int    `json:"id" gorm:"primaryKey;autoIncrement"`
 	Username   string `json:"username"`
-	Password   string `json:"password"`
+	Password   string `json:"-"`
 	LoginEpoch int64  `json:"-" gorm:"default:0"`
+	// Role is one of the panel roles (owner, admin, support). An empty role on
+	// a legacy row means owner, so the original single account keeps full access.
+	Role string `json:"role" gorm:"column:role;type:varchar(32);not null;default:''"`
+	// Permissions is a JSON array of section keys. Empty means the role defaults.
+	Permissions string `json:"permissions" gorm:"column:permissions;type:text;not null;default:''"`
+	// Disabled blocks login and drops existing sessions without deleting the row.
+	Disabled  bool  `json:"disabled" gorm:"column:disabled;not null;default:false"`
+	CreatedAt int64 `json:"createdAt" gorm:"column:created_at;default:0"`
 }
 
 // Inbound represents an Xray inbound configuration with traffic statistics and settings.
@@ -82,7 +90,8 @@ type Inbound struct {
 	ShareAddrStrategy string   `json:"shareAddrStrategy" form:"shareAddrStrategy" gorm:"column:share_addr_strategy;default:node" validate:"omitempty,oneof=node listen custom"`
 	ShareAddr         string   `json:"shareAddr" form:"shareAddr" gorm:"column:share_addr"`
 
-	DisableFlow bool `json:"disableFlow" form:"disableFlow" gorm:"column:disable_flow;default:false" example:"false"`
+	DisableFlow    bool `json:"disableFlow" form:"disableFlow" gorm:"column:disable_flow;default:false" example:"false"`
+	SpeedLimitMbps int  `json:"speedLimitMbps" form:"speedLimitMbps" gorm:"column:speed_limit_mbps;default:0" validate:"omitempty,gte=0" example:"0"`
 
 	// OriginNodeGuid is the panelGuid of the node that physically hosts this
 	// inbound, propagated up across hops (#4983). Empty for an inbound that
@@ -1022,19 +1031,20 @@ type Client struct {
 	ForwardedPorts      *string          `json:"forwardedPorts,omitempty"` // AmneziaWG port-forwarding spec, e.g. "80,443,8000-8100"; "" withdraws the forwards, omit to keep them
 	Secret              string           `json:"secret,omitempty" example:"ee1234567890abcdef1234567890abcd7777772e636c6f7564666c6172652e636f6d"`
 	AdTag               string           `json:"adTag,omitempty" example:"0123456789abcdef0123456789abcdef"`
-	Email               string           `json:"email"`                            // Client email identifier
-	LimitIP             int              `json:"limitIp"`                          // IP limit for this client
-	TotalGB             int64            `json:"totalGB" form:"totalGB"`           // Total traffic limit in GB
-	ExpiryTime          int64            `json:"expiryTime" form:"expiryTime"`     // Expiration timestamp
-	Enable              bool             `json:"enable" form:"enable"`             // Whether the client is enabled
-	TgID                int64            `json:"tgId" form:"tgId"`                 // Telegram user ID for notifications
-	SubID               string           `json:"subId" form:"subId"`               // Subscription identifier
-	Group               string           `json:"group,omitempty" form:"group"`     // Logical grouping label
-	Comment             string           `json:"comment" form:"comment"`           // Client comment
-	Reset               int              `json:"reset" form:"reset"`               // Reset period in days
-	ResetDay            int              `json:"resetDay" form:"resetDay"`         // Calendar renewal day 1-31, 0 disables monthly renewal
-	ResetWeekday        int              `json:"resetWeekday" form:"resetWeekday"` // Calendar weekday 1-7 (Mon-Sun), 0 disables weekly renewal
-	ResetMax            int              `json:"resetMax" form:"resetMax"`         // Max auto-renew count, 0 = unlimited
+	Email               string           `json:"email"`                                // Client email identifier
+	LimitIP             int              `json:"limitIp"`                              // IP limit for this client
+	SpeedLimitMbps      int              `json:"speedLimitMbps" form:"speedLimitMbps"` // Per-client bandwidth cap in Mbps (0 = unlimited)
+	TotalGB             int64            `json:"totalGB" form:"totalGB"`               // Total traffic limit in GB
+	ExpiryTime          int64            `json:"expiryTime" form:"expiryTime"`         // Expiration timestamp
+	Enable              bool             `json:"enable" form:"enable"`                 // Whether the client is enabled
+	TgID                int64            `json:"tgId" form:"tgId"`                     // Telegram user ID for notifications
+	SubID               string           `json:"subId" form:"subId"`                   // Subscription identifier
+	Group               string           `json:"group,omitempty" form:"group"`         // Logical grouping label
+	Comment             string           `json:"comment" form:"comment"`               // Client comment
+	Reset               int              `json:"reset" form:"reset"`                   // Reset period in days
+	ResetDay            int              `json:"resetDay" form:"resetDay"`             // Calendar renewal day 1-31, 0 disables monthly renewal
+	ResetWeekday        int              `json:"resetWeekday" form:"resetWeekday"`     // Calendar weekday 1-7 (Mon-Sun), 0 disables weekly renewal
+	ResetMax            int              `json:"resetMax" form:"resetMax"`             // Max auto-renew count, 0 = unlimited
 	// Per-client traffic reset cycle, independent of the inbound's own (#5497).
 	TrafficReset    string `json:"trafficReset,omitempty" form:"trafficReset" validate:"omitempty,oneof=never hourly daily weekly monthly"`
 	TrafficResetDay int    `json:"trafficResetDay,omitempty" form:"trafficResetDay" validate:"omitempty,gte=1,lte=31"`
@@ -1068,6 +1078,7 @@ type ClientRecord struct {
 	AdTag             string            `json:"adTag" gorm:"column:ad_tag;default:''"`
 	LimitIP           int               `json:"limitIp" gorm:"column:limit_ip"`
 	LimitHwid         int               `json:"limitHwid" gorm:"column:limit_hwid;default:0"`
+	SpeedLimitMbps    int               `json:"speedLimitMbps" gorm:"column:speed_limit_mbps;default:0"`
 	TotalGB           int64             `json:"totalGB" gorm:"column:total_gb"`
 	ExpiryTime        int64             `json:"expiryTime" gorm:"column:expiry_time"`
 	Enable            bool              `json:"enable" gorm:"default:true"`
@@ -1393,6 +1404,7 @@ func (c *Client) ToRecord() *ClientRecord {
 		Security:          c.Security,
 		ClientHostRuleIds: CloneClientHostRuleIds(c.ClientHostRuleIds),
 		LimitIP:           c.LimitIP,
+		SpeedLimitMbps:    c.SpeedLimitMbps,
 		TotalGB:           c.TotalGB,
 		ExpiryTime:        c.ExpiryTime,
 		Enable:            c.Enable,
@@ -1455,6 +1467,7 @@ func (r *ClientRecord) ToClient() *Client {
 		Security:          r.Security,
 		ClientHostRuleIds: CloneClientHostRuleIds(r.ClientHostRuleIds),
 		LimitIP:           r.LimitIP,
+		SpeedLimitMbps:    r.SpeedLimitMbps,
 		TotalGB:           r.TotalGB,
 		ExpiryTime:        r.ExpiryTime,
 		Enable:            r.Enable,
@@ -1686,6 +1699,12 @@ func MergeClientRecord(existing *ClientRecord, incoming *ClientRecord) []ClientM
 		if picked != existing.LimitHwid {
 			keep("limitHwid", existing.LimitHwid, incoming.LimitHwid, picked)
 			existing.LimitHwid = picked
+		}
+	}
+	if existing.SpeedLimitMbps != incoming.SpeedLimitMbps && incoming.SpeedLimitMbps != 0 {
+		if incomingNewer || existing.SpeedLimitMbps == 0 {
+			keep("speedLimitMbps", existing.SpeedLimitMbps, incoming.SpeedLimitMbps, incoming.SpeedLimitMbps)
+			existing.SpeedLimitMbps = incoming.SpeedLimitMbps
 		}
 	}
 	if existing.TgID != incoming.TgID && incoming.TgID != 0 {

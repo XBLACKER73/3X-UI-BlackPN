@@ -614,6 +614,7 @@ export interface Client {
   reverse?: ClientReverse | null;
   secret?: string;
   security: string;
+  speedLimitMbps: number;
   subId: string;
   tgId: number;
   totalGB: number;
@@ -703,6 +704,7 @@ export interface ClientRecord {
   reverse: unknown;
   secret: string;
   security: string;
+  speedLimitMbps: number;
   subId: string;
   tgId: number;
   totalGB: number;
@@ -753,6 +755,7 @@ export interface ClientSlim {
   resetDay: number;
   resetMax: number;
   resetWeekday: number;
+  speedLimitMbps: number;
   subId: string;
   totalGB: number;
   traffic?: ClientTraffic | null;
@@ -1045,6 +1048,7 @@ export interface Inbound {
   shareAddr: string;
   shareAddrStrategy: string;
   sniffing: unknown;
+  speedLimitMbps: number;
   streamSettings: unknown;
   subSortIndex: number;
   tag: string;
@@ -1179,6 +1183,7 @@ export interface InboundSummaryRow {
   security: string;
   shareAddr: string;
   shareAddrStrategy: string;
+  speedLimitMbps: number;
   subSortIndex: number;
   tag: string;
   total: number;
@@ -1732,8 +1737,11 @@ export interface TuicServerSettings {
 }
 
 export interface User {
+  createdAt: number;
+  disabled: boolean;
   id: number;
-  password: string;
+  permissions: string;
+  role: string;
   username: string;
 }
 

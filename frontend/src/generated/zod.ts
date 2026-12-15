@@ -659,6 +659,7 @@ export const ClientSchema = z.object({
   reverse: z.lazy(() => ClientReverseSchema).nullable().optional(),
   secret: z.string().optional(),
   security: z.string(),
+  speedLimitMbps: z.number().int(),
   subId: z.string(),
   tgId: z.number().int(),
   totalGB: z.number().int(),
@@ -756,6 +757,7 @@ export const ClientRecordSchema = z.object({
   reverse: z.unknown(),
   secret: z.string(),
   security: z.string(),
+  speedLimitMbps: z.number().int(),
   subId: z.string(),
   tgId: z.number().int(),
   totalGB: z.number().int(),
@@ -810,6 +812,7 @@ export const ClientSlimSchema = z.object({
   resetDay: z.number().int(),
   resetMax: z.number().int(),
   resetWeekday: z.number().int(),
+  speedLimitMbps: z.number().int(),
   subId: z.string(),
   totalGB: z.number().int(),
   traffic: z.lazy(() => ClientTrafficSchema).nullable().optional(),
@@ -1129,6 +1132,7 @@ export const InboundSchema = z.object({
   shareAddr: z.string(),
   shareAddrStrategy: z.enum(['node', 'listen', 'custom']),
   sniffing: z.unknown(),
+  speedLimitMbps: z.number().int().min(0),
   streamSettings: z.unknown(),
   subSortIndex: z.number().int(),
   tag: z.string(),
@@ -1274,6 +1278,7 @@ export const InboundSummaryRowSchema = z.object({
   security: z.string(),
   shareAddr: z.string(),
   shareAddrStrategy: z.string(),
+  speedLimitMbps: z.number().int(),
   subSortIndex: z.number().int(),
   tag: z.string(),
   total: z.number().int(),
@@ -1873,8 +1878,11 @@ export const TuicServerSettingsSchema = z.object({
 export type TuicServerSettings = z.infer<typeof TuicServerSettingsSchema>;
 
 export const UserSchema = z.object({
+  createdAt: z.number().int(),
+  disabled: z.boolean(),
   id: z.number().int(),
-  password: z.string(),
+  permissions: z.string(),
+  role: z.string(),
   username: z.string(),
 });
 export type User = z.infer<typeof UserSchema>;

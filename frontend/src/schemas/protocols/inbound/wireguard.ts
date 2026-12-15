@@ -37,6 +37,7 @@ export const WireguardClientSchema = z.object({
   keepAlive: optionalClearedInt(z.number().int().min(0)),
   email: z.string().min(1),
   limitIp: z.number().int().min(0).default(0),
+  speedLimitMbps: z.number().int().min(0).default(0),
   totalGB: z.number().int().min(0).default(0),
   expiryTime: z.number().int().default(0),
   enable: z.boolean().default(true),
