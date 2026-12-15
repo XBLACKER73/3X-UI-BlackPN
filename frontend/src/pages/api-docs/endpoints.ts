@@ -106,9 +106,9 @@ const outboundSubscriptionBodyParams: EndpointParam[] = [
     name: 'userAgent',
     in: 'body (form)',
     type: 'string',
-    desc: 'Custom User-Agent sent when fetching this subscription. Defaults to "3x-ui-outbound-sub/1.0".',
+    desc: 'Custom User-Agent sent when fetching this subscription. Defaults to "BPN-outbound-sub/1.0".',
     optional: true,
-    defaultValue: '3x-ui-outbound-sub/1.0',
+    defaultValue: 'BPN-outbound-sub/1.0',
   },
   {
     name: 'updateInterval',
@@ -247,13 +247,6 @@ export const sections: readonly Section[] = [
         summary:
           'Mint a CSRF token for the current session. The SPA replays it in the X-CSRF-Token header on unsafe requests. Bearer-token callers can skip this — the middleware short-circuits CSRF for authenticated API requests.',
         response: '{\n  "success": true,\n  "obj": "csrf-token-string"\n}',
-      },
-      {
-        method: 'GET',
-        path: '/sponsors',
-        summary:
-          'Public. Active paid sponsor placements read from the project sponsors.json (cached for 1h); entries outside their from/until window are dropped. Logos are proxied by the panel at /sponsors/logo/{name}. Used by the login page and panel sponsor slots.',
-        responseSchema: 'SponsorList',
       },
       {
         method: 'POST',
@@ -839,7 +832,7 @@ export const sections: readonly Section[] = [
       {
         method: 'GET',
         path: '/panel/api/server/getPanelUpdateInfo',
-        summary: 'Check whether a newer 3x-ui release is available on GitHub.',
+        summary: 'Check whether a newer BPN release is available on GitHub.',
       },
       {
         method: 'GET',
@@ -2610,7 +2603,7 @@ export const sections: readonly Section[] = [
     id: 'nodes',
     title: 'Nodes',
     description:
-      'Manage remote 3x-ui panels acting as nodes for a central panel. All endpoints under /panel/api/nodes.',
+      'Manage remote BPN panels acting as nodes for a central panel. All endpoints under /panel/api/nodes.',
     endpoints: [
       {
         method: 'GET',
@@ -3245,6 +3238,72 @@ export const sections: readonly Section[] = [
   },
 
   {
+    id: 'tunnel',
+    title: 'Reverse tunnel (Overal-Tun)',
+    description:
+      'Manages Overal-Tun reverse tunnels from the panel server, which is always the Kharej (foreign) side. The panel installs the bundled engine locally, verifies SSH credentials and deploys/configure the remote Iran side automatically through the engine zero-touch deploy helper. Requires the <code>settings</code> section permission, a Linux panel host running as root, and <code>python3</code> for the deploy helper. SSH passwords are passed only through a 0600 temporary file and are scrubbed from every response and job log.',
+    endpoints: [
+      {
+        method: 'GET',
+        path: '/panel/api/tunnel/status',
+        summary:
+          'Report whether the tunnel engine can run on this host, whether it and its deploy helper are installed, the detected local (Kharej) IP, and any running deployment job.',
+        response:
+          '{\n  "success": true,\n  "obj": {\n    "available": true,\n    "installed": true,\n    "engineReady": true,\n    "localIp": "203.0.113.10",\n    "busy": false\n  }\n}',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/tunnel/list',
+        summary: 'List tunnels installed on the panel (Kharej) server.',
+        response:
+          '{\n  "success": true,\n  "obj": [\n    {\n      "id": "main",\n      "name": "bpn-tunnel",\n      "role": "kharej",\n      "transport": "wss",\n      "port": "8443",\n      "ports": "2022,2053",\n      "active": "active"\n    }\n  ]\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/tunnel/install',
+        summary:
+          'Install or refresh the bundled Overal-Tun engine and prepare its deploy helper on the panel server.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/tunnel/test-ssh',
+        summary:
+          'Verify the SSH login and hardware of the remote Iran server through the deploy helper.',
+        body: '{\n  "remoteIp": "198.51.100.7",\n  "sshPort": 22,\n  "sshUser": "root",\n  "sshPass": "********"\n}',
+        response:
+          '{\n  "success": true,\n  "obj": {\n    "ok": true,\n    "output": "SSH connection OK (Debian 12 - 4 cores - 4096MB RAM)",\n    "arch": "x86_64",\n    "cores": 4,\n    "ramMb": 4096,\n    "os": "Debian 12",\n    "hasOvertun": false\n  }\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/tunnel/deploy',
+        summary:
+          'Start a background zero-touch deployment: create the tunnel on the remote Iran server, read its connection code and connect this Kharej server, with optional DPI shield and IP lock hardening.',
+        body: '{\n  "iranIp": "198.51.100.7",\n  "kharejIp": "203.0.113.10",\n  "sshPort": 22,\n  "sshUser": "root",\n  "sshPass": "********",\n  "name": "bpn-tunnel",\n  "method": "auto",\n  "mode": "advanced",\n  "tport": "auto",\n  "ports": "2022,2053",\n  "udp": false,\n  "domain": "",\n  "autoShield": true,\n  "autoIpLock": false\n}',
+        response:
+          '{\n  "success": true,\n  "obj": {\n    "id": "a1b2c3d4e5f60708",\n    "action": "deploy",\n    "running": true,\n    "success": false,\n    "message": "Tunnel deployment started",\n    "log": "",\n    "startedAt": 1760000000000\n  }\n}',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/tunnel/job/:id',
+        summary:
+          'Poll a deployment job: running flag, final success, status message and the scrubbed deployment log.',
+        params: [{ name: 'id', in: 'path', type: 'string', desc: 'Job ID returned by deploy.' }],
+        response:
+          '{\n  "success": true,\n  "obj": {\n    "id": "a1b2c3d4e5f60708",\n    "action": "deploy",\n    "running": false,\n    "success": true,\n    "message": "Tunnel deployed successfully",\n    "log": "[STEP 1/6] ...",\n    "startedAt": 1760000000000,\n    "finishedAt": 1760000009000\n  }\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/tunnel/action',
+        summary:
+          'Run a lifecycle or tuning action: start, stop, restart, remove, rename, portAdd, portDel, mode, spoofOn or spoofOff.',
+        body: '{\n  "id": "main",\n  "action": "restart",\n  "value": ""\n}',
+        response:
+          '{\n  "success": true,\n  "obj": {\n    "success": true,\n    "output": "OK: tunnel bpn-tunnel restarted"\n  }\n}',
+      },
+    ],
+  },
+
+  {
     id: 'reality-watch',
     title: 'REALITY watch',
     description:
@@ -3413,7 +3472,7 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/setting/restartPanel',
         summary:
-          'Restart the entire 3x-ui process after a 3-second grace period. The connection drops immediately; the panel comes back online ~5-10 seconds later.',
+          'Restart the entire BPN process after a 3-second grace period. The connection drops immediately; the panel comes back online ~5-10 seconds later.',
         description:
           'The answer names the listener that took the call (port, tls) and the one the restarted panel opens (nextPort, nextTls), with XUI_PORT and an unloadable certificate pair already applied. A client reaching the panel through a proxy or a port mapping compares port and tls with the address it used, and follows a change only where they match.',
         responseSchema: 'PanelRestart',

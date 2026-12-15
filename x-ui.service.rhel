@@ -44,7 +44,7 @@ ProtectSystem=full
 # through a transient systemd-run unit, which does not inherit these settings.
 # Its plain-child fallback (taken when systemd-run is unavailable) cannot work
 # here -- update.sh stages the release archive beside the main folder, replaces
-# /usr/bin/x-ui and calls the package manager -- so it stops with one clear
+# /usr/bin/bpn and calls the package manager -- so it stops with one clear
 # message instead of failing halfway, and the sandbox deliberately does not
 # grant /usr or /etc to accommodate it.
 # ReadWritePaths= requires systemd >= 231; ReadWriteDirectories= is the deprecated

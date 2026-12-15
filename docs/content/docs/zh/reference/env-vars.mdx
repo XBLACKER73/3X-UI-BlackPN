@@ -1,10 +1,10 @@
 ---
 title: 环境变量
-description: 3x-ui 的 XUI_* 环境变量完整参考——涵盖数据库、面板、日志、内存、节点令牌加密以及隧道健康监测器。
+description: BPN 的 XUI_* 环境变量完整参考——涵盖数据库、面板、日志、内存、节点令牌加密以及隧道健康监测器。
 icon: Variable
 ---
 
-3x-ui 从 `XUI_*` 环境变量中读取其运行时配置。使用脚本安装时，安装程序会将
+BPN 从 `XUI_*` 环境变量中读取其运行时配置。使用脚本安装时，安装程序会将
 这些变量写入服务环境文件（`/etc/default/x-ui`，或视发行版而定的
 `/etc/conf.d/x-ui` / `/etc/sysconfig/x-ui`）；使用 Docker 时，则在
 `docker-compose.yml` 或 `docker run -e` 中设置。默认值已足够合理——只需设置
@@ -53,11 +53,11 @@ icon: Variable
 模式后，用活动密钥重新加密数据库中已有的记录：
 
 ```bash
-x-ui encrypt-tokens
+bpn encrypt-tokens
 ```
 
 该命令处理节点记录；PIA 令牌会在下次读取时重新加密。轮换密钥时，将新密钥加入
-`keys`，把 `active` 指向它，保留旧密钥用于解密，然后再次运行 `x-ui encrypt-tokens`。
+`keys`，把 `active` 指向它，保留旧密钥用于解密，然后再次运行 `bpn encrypt-tokens`。
 
 ## 日志与二进制文件
 

@@ -155,11 +155,11 @@ setup_fail2ban_iplimit() {
 	} else {
 		cli += "setup_fail2ban_iplimit;;\n"
 	}
-	writeFail2banFixture(t, dir, "x-ui", cli+"esac\n")
+	writeFail2banFixture(t, dir, "bpn", cli+"esac\n")
 	for script, name := range map[string]string{"install.sh": "setup_install", "update.sh": "setup_update"} {
 		wrapper := scriptFunction(t, script, "setup_fail2ban")
 		wrapper = strings.Replace(wrapper, "setup_fail2ban() {", name+"() {", 1)
-		wrapper = strings.ReplaceAll(wrapper, "/usr/bin/x-ui", filepath.Join(dir, "x-ui"))
+		wrapper = strings.ReplaceAll(wrapper, "/usr/bin/bpn", filepath.Join(dir, "bpn"))
 		driver += wrapper
 	}
 	driver += "\nexport NONINTERACTIVE=1\n"

@@ -1,6 +1,6 @@
-# 3X-UI BlackPN
+# BPN
 
-Fork of [3X-UI](https://github.com/MHSanaei/3x-ui) with a config shop in the Telegram bot.
+Fork of [the upstream project](https://github.com/MHSanaei/3x-ui) with a config shop in the Telegram bot.
 The panel version is the same as upstream: **3.12.0**.
 
 ## Features
@@ -17,7 +17,7 @@ The panel version is the same as upstream: **3.12.0**.
 - **Outbound and routing** — WARP, NordVPN, PIA, custom rules, load balancers, proxy chaining, and browsable geosite/geoip categories.
 - **Subscription server** — raw, JSON, and Clash output, selected by User-Agent, with custom page templates.
 - **Telegram and Discord bots** — remote monitoring and management.
-- **Telegram config shop** (BlackPN) — a client buys a plan in the bot and an admin only approves the payment; the bot creates the config and sends the links.
+- **Telegram config shop** (BPN) — a client buys a plan in the bot and an admin only approves the payment; the bot creates the config and sends the links.
 - **RESTful API** — scoped tokens with optional expiry, and an in-panel API reference.
 - **Installable panel (PWA)** — pin the panel to a desktop or phone home screen.
 - **Flexible storage** — SQLite (default) or PostgreSQL.
@@ -38,7 +38,7 @@ Update an existing install from this fork:
 bash <(curl -Ls https://raw.githubusercontent.com/XBLACKER73/3X-UI-BlackPN/main/update.sh)
 ```
 
-After install, run `x-ui` to open the management menu (start, stop, settings, SSL, logs, update).
+After install, run `bpn` to open the management menu (start, stop, settings, SSL, logs, update).
 
 The installer is quiet: it shows one line that says what it does now, writes the full output to `/tmp/x-ui-install.log`, and prints the panel URL, username, and password at the end. To see all output, run it with `XUI_QUIET=0`.
 

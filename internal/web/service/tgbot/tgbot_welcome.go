@@ -71,7 +71,7 @@ func (t *Tgbot) welcomeBody(user *telego.User, configs int) string {
 	body := t.I18nBot("tgbot.messages.welcomeClient", "Name=="+name)
 	if strings.TrimSpace(body) == "" {
 		body = "👋 <b>Welcome, " + html.EscapeString(name) + "!</b>\r\n" +
-			"🛍 3X-UI BlackPN store\r\n\r\n" +
+			"🛍 BPN store\r\n\r\n" +
 			"Choose an option below."
 	}
 	if user != nil {

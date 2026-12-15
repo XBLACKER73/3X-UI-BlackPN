@@ -1,10 +1,10 @@
 ---
 title: Environment Variables
-description: Complete reference for 3x-ui's XUI_* environment variables — database, panel, logging, memory, node token encryption, and the tunnel health monitor.
+description: Complete reference for BPN's XUI_* environment variables — database, panel, logging, memory, node token encryption, and the tunnel health monitor.
 icon: Variable
 ---
 
-3x-ui reads its runtime configuration from `XUI_*` environment variables. On a
+BPN reads its runtime configuration from `XUI_*` environment variables. On a
 script install the installer writes them to the service environment file
 (`/etc/default/x-ui`, or `/etc/conf.d/x-ui` / `/etc/sysconfig/x-ui` depending on
 the distro); for Docker you set them in `docker-compose.yml` or `docker run -e`.
@@ -56,12 +56,12 @@ command-line arguments. After enabling a mode, re-encrypt the rows already in
 the database under the active key:
 
 ```bash
-x-ui encrypt-tokens
+bpn encrypt-tokens
 ```
 
 That covers node rows; the PIA token is re-encrypted the next time it is read.
 To rotate, add the new key to `keys`, point `active` at it, keep the old key for
-decryption, and run `x-ui encrypt-tokens` again.
+decryption, and run `bpn encrypt-tokens` again.
 
 ## Logging & binaries
 

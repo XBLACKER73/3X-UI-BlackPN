@@ -17,7 +17,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// APIController handles the main API routes for the 3x-ui panel, including inbounds and server management.
+// APIController handles the main API routes for the BPN panel, including inbounds and server management.
 type APIController struct {
 	BaseController
 	inboundController     *InboundController
@@ -260,6 +260,8 @@ func panelSectionForPath(rel string) string {
 		return model.PermAudit
 	case strings.HasPrefix(rel, "/tickets"):
 		return model.PermTickets
+	case strings.HasPrefix(rel, "/tunnel"):
+		return model.PermSettings
 	case strings.HasPrefix(rel, "/inbounds"), strings.HasPrefix(rel, "/realityWatch"):
 		return model.PermInbounds
 	case strings.HasPrefix(rel, "/clients"):
@@ -398,6 +400,9 @@ func (a *APIController) initRouter(g *gin.RouterGroup, router http.Handler) {
 
 	// Customer support tickets and their reply threads.
 	NewTicketsController(api)
+
+	// Reverse tunnel (Overal-Tun) management: panel = Kharej, remote = Iran.
+	NewTunnelController(api)
 
 	// Subscription balancers — client-side balancers for the JSON sub output
 	NewSubBalancerController(api)

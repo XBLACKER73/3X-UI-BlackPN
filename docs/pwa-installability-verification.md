@@ -39,9 +39,9 @@ entries.
 
 ## Live rollout checks
 
-Before replacing a server binary, record the current x-ui binary checksum and
+Before replacing a server binary, record the current panel binary checksum and
 create a timestamped copy of the binary and `/etc/x-ui/x-ui.db`. Restart only
-the `x-ui` service after the candidate is staged. Because x-ui manages Xray as
+the `x-ui` service after the candidate is staged. Because BPN manages Xray as
 a child process, the restart can briefly interrupt VPN connections.
 
 After the restart, verify:

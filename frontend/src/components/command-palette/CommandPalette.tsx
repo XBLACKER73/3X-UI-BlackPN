@@ -81,6 +81,7 @@ export const PALETTE_KEYWORDS: Record<string, string[]> = {
   '/shop': ['shop', 'store', 'plans', 'orders', 'telegram shop'],
   '/nodes': ['nodes', 'servers', 'cluster', 'remote nodes'],
   '/hosts': ['hosts', 'sni', 'domains'],
+  '/tunnel': ['tunnel', 'overal-tun', 'reverse tunnel', 'iran', 'kharej', 'ssh'],
   '/outbound': ['outbounds', 'freedom', 'blackhole', 'socks', 'http', 'warp', 'nord', 'pia'],
   '/routing': ['routing', 'rules', 'geoip', 'geosite', 'direct', 'block'],
   '/settings': ['settings', 'config', 'port', 'password', 'ssl', 'telegram'],
@@ -89,7 +90,6 @@ export const PALETTE_KEYWORDS: Record<string, string[]> = {
   '/audit': ['audit', 'audit log', 'history', 'activity', 'trail'],
   '/tickets': ['tickets', 'support', 'help desk', 'messages', 'outage reports'],
   '/api-docs': ['api', 'api docs', 'swagger', 'rest api', 'endpoints'],
-  '/sponsors': ['sponsors', 'sponsor', 'partners'],
 };
 
 export default function CommandPalette() {
@@ -765,7 +765,7 @@ export default function CommandPalette() {
                 {t('close')}
               </span>
             </div>
-            <span>3X-UI BlackPN Command Palette</span>
+            <span>BPN Command Palette</span>
           </div>
         </div>
       </div>

@@ -78,5 +78,5 @@ if [ -f /root/.acme.sh/acme.sh ]; then
     crond
 fi
 
-# Run x-ui
+# Run BPN
 exec /app/x-ui

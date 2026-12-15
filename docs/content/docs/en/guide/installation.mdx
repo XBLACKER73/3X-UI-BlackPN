@@ -1,17 +1,17 @@
 ---
 title: Installation
-description: Install 3x-ui via the official script (stable, pinned, or dev-latest), unattended/cloud-init, or Docker — and choose SQLite or PostgreSQL.
+description: Install BPN via the official script (stable, pinned, or dev-latest), unattended/cloud-init, or Docker — and choose SQLite or PostgreSQL.
 icon: Download
 ---
 
-3x-ui runs on a wide range of Linux distributions — Ubuntu, Debian, Armbian,
+BPN runs on a wide range of Linux distributions — Ubuntu, Debian, Armbian,
 Fedora, CentOS, RHEL, AlmaLinux, Rocky Linux, Oracle Linux, Amazon Linux,
 Virtuozzo, Arch, Manjaro, openSUSE (Tumbleweed/Leap), Alpine — and Windows,
 across `amd64`, `386`, `arm64`, `armv7`, `armv6`, `armv5`, and `s390x`.
 
 <Callout type="warn">
   Run the script installer as **root** (or with `sudo`). It installs a service,
-  sets up the `x-ui` management command, and enables the panel on boot.
+  sets up the `bpn` management command, and enables the panel on boot.
 </Callout>
 
 <Tabs items={['Script', 'Docker', 'Manual']}>
@@ -20,27 +20,27 @@ across `amd64`, `386`, `arm64`, `armv7`, `armv6`, `armv5`, and `s390x`.
 
 The official script is the recommended path. During installation it generates a
 **random** username, password, and access (web base) path, sets up the service,
-and installs the `x-ui` management command.
+and installs the `bpn` management command.
 
 ```bash title="latest stable"
-bash <(curl -Ls https://raw.githubusercontent.com/mhsanaei/3x-ui/master/install.sh)
+bash <(curl -Ls https://raw.githubusercontent.com/XBLACKER73/3X-UI-BlackPN/main/install.sh)
 ```
 
 Install a **specific version** by appending its tag:
 
 ```bash title="pinned version"
-bash <(curl -Ls https://raw.githubusercontent.com/mhsanaei/3x-ui/master/install.sh) v3.4.0
+bash <(curl -Ls https://raw.githubusercontent.com/XBLACKER73/3X-UI-BlackPN/main/install.sh) v3.4.0
 ```
 
 Install the rolling **dev** build (the latest per-commit pre-release from `main`
 — not a stable release) by passing `dev-latest`:
 
 ```bash title="rolling dev build"
-bash <(curl -Ls https://raw.githubusercontent.com/mhsanaei/3x-ui/master/install.sh) dev-latest
+bash <(curl -Ls https://raw.githubusercontent.com/XBLACKER73/3X-UI-BlackPN/main/install.sh) dev-latest
 ```
 
-When it finishes, note the printed login details and run `x-ui` to open the
-[management menu](/docs/guide/update-uninstall#the-x-ui-management-menu), then
+When it finishes, note the printed login details and run `bpn` to open the
+[management menu](/docs/guide/update-uninstall#the-bpn-management-menu), then
 continue to [First login](/docs/guide/first-login).
 
 </Tab>
@@ -75,7 +75,7 @@ docker run -d \
   -v $PWD/cert/:/root/cert/ \
   --network=host \
   --restart=unless-stopped \
-  --name 3x-ui \
+  --name BPN \
   ghcr.io/mhsanaei/3x-ui:latest
 ```
 
@@ -120,7 +120,7 @@ prompts, generating random credentials and writing them to
 `/etc/x-ui/install-result.env`:
 
 ```bash
-XUI_NONINTERACTIVE=1 bash <(curl -Ls https://raw.githubusercontent.com/mhsanaei/3x-ui/master/install.sh)
+XUI_NONINTERACTIVE=1 bash <(curl -Ls https://raw.githubusercontent.com/XBLACKER73/3X-UI-BlackPN/main/install.sh)
 ```
 
 The repo's [`deploy/`](https://github.com/MHSanaei/3x-ui/tree/main/deploy)
@@ -138,7 +138,7 @@ cloud (Hetzner, AWS, DigitalOcean, Vultr, GCP, Azure, Oracle).
   <Card
     title="Update & uninstall"
     href="/docs/guide/update-uninstall"
-    description="The x-ui menu, updates, and removal."
+    description="The bpn menu, updates, and removal."
   />
   <Card
     title="REALITY"

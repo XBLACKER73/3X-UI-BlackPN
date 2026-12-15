@@ -151,7 +151,7 @@ async function main() {
   const transport = new StreamableHTTPClientTransport(new URL(MCP_URL), {
     requestInit: { headers: { Authorization: `Bearer ${apiKey}` } },
   });
-  const client = new Client({ name: "3x-ui-brew-mcp", version: "1.0.0" });
+  const client = new Client({ name: "bpn-brew-mcp", version: "1.0.0" });
 
   try {
     log(`connecting to ${MCP_URL}`);
@@ -237,7 +237,7 @@ async function main() {
     const created = await callTool(
       client,
       "create_email",
-      brandArgs({ prompt, groupName: "3X-UI" }),
+      brandArgs({ prompt, groupName: "BPN" }),
     );
     const { emailId, email } = await waitForReady(client, brandArgs, created, "create_email");
 

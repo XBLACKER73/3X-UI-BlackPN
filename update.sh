@@ -170,7 +170,7 @@ install_base() {
 config_after_update() {
     local panel_needs_restart=0
 
-    echo -e "${yellow}x-ui settings:${plain}"
+    echo -e "${yellow}BPN settings:${plain}"
     ${xui_folder}/x-ui setting -show true
 
     # Properly detect empty cert by checking if cert: line exists and has content after it
@@ -229,7 +229,7 @@ config_after_update() {
     fi
 
     # An update only updates the panel: TLS stays exactly as configured. Set it up
-    # explicitly from the x-ui menu (SSL Certificate Management).
+    # explicitly from the BPN menu (SSL Certificate Management).
     local access_scheme="http" access_host="${server_ip}"
     if [[ -n "$existing_cert" ]]; then
         access_scheme="https"
@@ -243,7 +243,7 @@ config_after_update() {
     echo -e "${green}═══════════════════════════════════════════${plain}"
     if [[ -z "$existing_cert" ]]; then
         echo -e "${yellow}No SSL certificate is configured; the panel is served over HTTP.${plain}"
-        echo -e "${yellow}Run 'x-ui' and choose SSL Certificate Management to set one up.${plain}"
+        echo -e "${yellow}Run 'bpn' and choose SSL Certificate Management to set one up.${plain}"
     fi
 
     if [[ "$panel_needs_restart" -eq 1 ]]; then
@@ -254,11 +254,11 @@ config_after_update() {
 
 # Delegate only to releases that can honor and persist the administrator's choice.
 setup_fail2ban() {
-    if [[ ! -x /usr/bin/x-ui ]] || ! grep -Fq 'setup_fail2ban_for_lifecycle()' /usr/bin/x-ui; then
+    if [[ ! -x /usr/bin/bpn ]] || ! grep -Fq 'setup_fail2ban_for_lifecycle()' /usr/bin/bpn; then
         echo -e "${yellow}This release does not support the persistent IP Limit setup policy. Skipping automatic setup.${plain}"
         return 0
     fi
-    if ! /usr/bin/x-ui setup-fail2ban update; then
+    if ! /usr/bin/bpn setup-fail2ban update; then
         echo -e "${yellow}Fail2ban setup did not finish. Use the IP Limit menu to check its configuration.${plain}"
     fi
     return 0
@@ -279,7 +279,7 @@ require_writable_update_paths() {
         # permission bit means little and the test only reflects the file mode
         # and the mount flags, not an immutable attribute or a full filesystem.
         if ! : > "$probe" 2> /dev/null; then
-            _fail "ERROR: ${dir} is not writable for this process (read-only mount, attribute or full filesystem). The panel's fallback updater cannot run inside the hardened systemd sandbox; update from the panel UI (which uses systemd-run) or run 'x-ui update' in a shell."
+            _fail "ERROR: ${dir} is not writable for this process (read-only mount, attribute or full filesystem). The panel's fallback updater cannot run inside the hardened systemd sandbox; update from the panel UI (which uses systemd-run) or run 'bpn update' in a shell."
         fi
         rm -f "$probe"
     done
@@ -499,12 +499,12 @@ update_x-ui() {
 
     if [ -f "${xui_folder}/x-ui" ]; then
         current_xui_version=$(${xui_folder}/x-ui -v)
-        echo -e "${green}Current x-ui version: ${current_xui_version}${plain}"
+        echo -e "${green}Current BPN version: ${current_xui_version}${plain}"
     else
-        _fail "ERROR: Current x-ui version: unknown"
+        _fail "ERROR: Current BPN version: unknown"
     fi
 
-    echo -e "${green}Downloading new x-ui version...${plain}"
+    echo -e "${green}Downloading new BPN version...${plain}"
 
     # XUI_UPDATE_TAG lets the panel target a specific release tag (e.g. the
     # rolling dev-latest pre-release). Empty keeps the default latest-stable flow.
@@ -514,10 +514,10 @@ update_x-ui() {
     else
         tag_version=$(${curl_bin} -Ls "https://api.github.com/repos/XBLACKER73/3X-UI-BlackPN/releases/latest" 2> /dev/null | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
         if [[ ! -n "$tag_version" ]]; then
-            _fail "ERROR: Failed to fetch x-ui version, it may be due to GitHub API restrictions, please try it later"
+            _fail "ERROR: Failed to fetch BPN version, it may be due to GitHub API restrictions, please try it later"
         fi
     fi
-    echo -e "Got x-ui latest version: ${tag_version}, beginning the installation..."
+    echo -e "Got BPN latest version: ${tag_version}, beginning the installation..."
     # x-ui.rc and the unit files must come from the binary's own release; only the
     # rolling dev build tracks main. x-ui.sh ships in the archive and needs no GitHub check.
     script_ref="${tag_version}"
@@ -529,11 +529,11 @@ update_x-ui() {
     [[ $release == "alpine" ]] && require_repo_files "${script_ref}" "x-ui.rc"
     ${curl_bin} -fLRo ${xui_folder}-linux-$(arch).tar.gz https://github.com/XBLACKER73/3X-UI-BlackPN/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz 2> /dev/null
     if [[ $? -ne 0 ]]; then
-        _fail "ERROR: Failed to download x-ui, please be sure that your server can access GitHub"
+        _fail "ERROR: Failed to download BPN, please be sure that your server can access GitHub"
     fi
     if [[ ! -s ${xui_folder}-linux-$(arch).tar.gz ]]; then
         rm ${xui_folder}-linux-$(arch).tar.gz -f > /dev/null 2>&1
-        _fail "ERROR: Downloaded x-ui release archive is empty, please be sure that your server can access GitHub"
+        _fail "ERROR: Downloaded BPN release archive is empty, please be sure that your server can access GitHub"
     fi
     # Releases publish <asset>.sha256 next to each archive. A mismatch or a
     # failed sidecar download aborts the update; only a 404 (releases
@@ -558,7 +558,7 @@ update_x-ui() {
         _fail "ERROR: Failed to download the checksum for x-ui-linux-$(arch).tar.gz (HTTP ${sidecar_code})"
     fi
 
-    # Download everything before x-ui stops, because its Xray and any panel egress bridge
+    # Download everything before BPN stops, because its Xray and any panel egress bridge
     # stop with it. Alpine's init script is the only file the archive lacks.
     if [[ $release == "alpine" ]]; then
         echo -e "${green}Downloading startup unit x-ui.rc...${plain}"
@@ -576,7 +576,7 @@ update_x-ui() {
     fi
 
     if [[ -e ${xui_folder}/ ]]; then
-        echo -e "${green}Stopping x-ui...${plain}"
+        echo -e "${green}Stopping BPN...${plain}"
         # Keep the stopped, disabled unit in place so an update can be retried
         # if migration fails before the replacement unit is installed.
         if [[ $release == "alpine" ]]; then
@@ -585,7 +585,7 @@ update_x-ui() {
                 rc-update del x-ui > /dev/null 2>&1
             else
                 rm x-ui-linux-$(arch).tar.gz -f > /dev/null 2>&1
-                _fail "ERROR: x-ui service unit not installed."
+                _fail "ERROR: BPN service unit not installed."
             fi
         else
             if [ -f "${xui_service}/x-ui.service" ]; then
@@ -593,16 +593,16 @@ update_x-ui() {
                 systemctl disable x-ui > /dev/null 2>&1
             else
                 rm x-ui-linux-$(arch).tar.gz -f > /dev/null 2>&1
-                _fail "ERROR: x-ui systemd unit not installed."
+                _fail "ERROR: BPN systemd unit not installed."
             fi
         fi
-        # Kill any leftover mtg (MTProto) sidecars. x-ui runs them outside its own
+        # Kill any leftover mtg (MTProto) sidecars. BPN runs them outside its own
         # lifecycle, so on Linux a stale one can survive the stop and keep holding
         # an inbound port with an outdated secret, silently breaking new clients.
         # The new panel respawns a clean mtg per inbound on next start.
         pkill -f 'mtg-linux-[^ ]* run ' > /dev/null 2>&1 || true
         pkill -f 'tuic-server.*-c .*bin/tuic/tuic_[0-9]+\.json' > /dev/null 2>&1 || true
-        echo -e "${green}Removing old x-ui version...${plain}"
+        echo -e "${green}Removing old BPN version...${plain}"
         rm ${xui_folder} -f > /dev/null 2>&1
         local template
         for template in x-ui.service x-ui.service.debian x-ui.service.arch x-ui.service.rhel; do
@@ -623,19 +623,19 @@ update_x-ui() {
         rm ${xui_folder}/bin/tuic -rf > /dev/null 2>&1
     else
         rm x-ui-linux-$(arch).tar.gz -f > /dev/null 2>&1
-        _fail "ERROR: x-ui not installed."
+        _fail "ERROR: BPN not installed."
     fi
 
-    echo -e "${green}Installing new x-ui version...${plain}"
+    echo -e "${green}Installing new BPN version...${plain}"
     tar zxvf x-ui-linux-$(arch).tar.gz > /dev/null 2>&1
     if [[ $? -ne 0 ]]; then
         rm x-ui-linux-$(arch).tar.gz -f > /dev/null 2>&1
-        _fail "ERROR: Failed to extract the x-ui release archive -- the previous installation has already been removed, so the panel will not start until this is fixed; try running the update again"
+        _fail "ERROR: Failed to extract the BPN release archive -- the previous installation has already been removed, so the panel will not start until this is fixed; try running the update again"
     fi
     rm x-ui-linux-$(arch).tar.gz -f > /dev/null 2>&1
     cd x-ui > /dev/null 2>&1
     if [[ $? -ne 0 || ! -s x-ui ]]; then
-        _fail "ERROR: Extracted x-ui archive is missing the x-ui binary -- the previous installation has already been removed, so the panel will not start until this is fixed; try running the update again"
+        _fail "ERROR: Extracted BPN archive is missing the BPN binary -- the previous installation has already been removed, so the panel will not start until this is fixed; try running the update again"
     fi
     chmod +x x-ui > /dev/null 2>&1
 
@@ -659,15 +659,19 @@ update_x-ui() {
     fi
 
     # The archive's x-ui.sh is built from the same commit as the binary.
-    echo -e "${green}Installing x-ui.sh script...${plain}"
-    local xui_script_temp="/usr/bin/x-ui-temp.$$"
-    if ! cp -f x-ui.sh "${xui_script_temp}" || ! mv -f "${xui_script_temp}" /usr/bin/x-ui; then
+    echo -e "${green}Installing the BPN management script...${plain}"
+    local xui_script_temp="/usr/bin/bpn-temp.$$"
+    if ! cp -f x-ui.sh "${xui_script_temp}" || ! mv -f "${xui_script_temp}" /usr/bin/bpn; then
         rm -f "${xui_script_temp}"
-        _fail "ERROR: Failed to install x-ui.sh script"
+        _fail "ERROR: Failed to install the BPN management script"
     fi
 
     chmod +x ${xui_folder}/x-ui.sh > /dev/null 2>&1
-    chmod +x /usr/bin/x-ui > /dev/null 2>&1
+    chmod +x /usr/bin/bpn > /dev/null 2>&1
+    # Drop the management script path used by older releases.
+    if [ -f /usr/bin/x-ui ] && ! [ /usr/bin/x-ui -ef /usr/bin/bpn ]; then
+        rm -f /usr/bin/x-ui > /dev/null 2>&1
+    fi
     mkdir -p /var/log/x-ui > /dev/null 2>&1
 
     echo -e "${green}Changing owner...${plain}"
@@ -684,7 +688,7 @@ update_x-ui() {
         if [[ $release == "alpine" ]]; then
             rm -f "${xui_rc_temp}"
         fi
-        _fail "ERROR: Database migration failed; x-ui was not started. Fix the migration error and rerun the update."
+        _fail "ERROR: Database migration failed; BPN was not started. Fix the migration error and rerun the update."
     fi
     setup_fail2ban
 
@@ -765,25 +769,25 @@ update_x-ui() {
 
     config_after_update
 
-    echo -e "${green}x-ui ${tag_version}${plain} updating finished, it is running now..."
+    echo -e "${green}BPN ${tag_version}${plain} updating finished, it is running now..."
     echo -e ""
     echo -e "┌───────────────────────────────────────────────────────┐
-│  ${blue}x-ui control menu usages (subcommands):${plain}              │
+│  ${blue}bpn control menu usages (subcommands):${plain}               │
 │                                                       │
-│  ${blue}x-ui${plain}              - Admin Management Script          │
-│  ${blue}x-ui start${plain}        - Start                            │
-│  ${blue}x-ui stop${plain}         - Stop                             │
-│  ${blue}x-ui restart${plain}      - Restart                          │
-│  ${blue}x-ui status${plain}       - Current Status                   │
-│  ${blue}x-ui settings${plain}     - Current Settings                 │
-│  ${blue}x-ui enable${plain}       - Enable Autostart on OS Startup   │
-│  ${blue}x-ui disable${plain}      - Disable Autostart on OS Startup  │
-│  ${blue}x-ui log${plain}          - Check logs                       │
-│  ${blue}x-ui banlog${plain}       - Check Fail2ban ban logs          │
-│  ${blue}x-ui update${plain}       - Update                           │
-│  ${blue}x-ui legacy${plain}       - Legacy version                   │
-│  ${blue}x-ui install${plain}      - Install                          │
-│  ${blue}x-ui uninstall${plain}    - Uninstall                        │
+│  ${blue}bpn${plain}              - Admin Management Script           │
+│  ${blue}bpn start${plain}        - Start                             │
+│  ${blue}bpn stop${plain}         - Stop                              │
+│  ${blue}bpn restart${plain}      - Restart                           │
+│  ${blue}bpn status${plain}       - Current Status                    │
+│  ${blue}bpn settings${plain}     - Current Settings                  │
+│  ${blue}bpn enable${plain}       - Enable Autostart on OS Startup    │
+│  ${blue}bpn disable${plain}      - Disable Autostart on OS Startup   │
+│  ${blue}bpn log${plain}          - Check logs                        │
+│  ${blue}bpn banlog${plain}       - Check Fail2ban ban logs           │
+│  ${blue}bpn update${plain}       - Update                            │
+│  ${blue}bpn legacy${plain}       - Legacy version                    │
+│  ${blue}bpn install${plain}      - Install                           │
+│  ${blue}bpn uninstall${plain}    - Uninstall                         │
 └───────────────────────────────────────────────────────┘"
 }
 

@@ -1,8 +1,8 @@
-# 3x-ui threat model
+# BPN threat model
 
 ## What this project does and why it matters
 
-3x-ui is a self-hosted web control panel for Xray-core. One Go binary stores
+BPN is a self-hosted web control panel for Xray-core. One Go binary stores
 inbounds, clients and settings in SQLite (default) or PostgreSQL, renders an
 Xray JSON config from that state, supervises Xray-core and the `mtg-multi`
 MTProto sidecar as child processes, runs AmneziaWG and TUIC servers in-process,
@@ -206,7 +206,7 @@ or the admin's browser as something other than data.
 
 ## How to exercise it
 
-- Checkout at `/src`. The panel binary is `/usr/local/bin/x-ui` (built with
+- Checkout at `/src`. The panel binary is `/usr/local/bin/bpn` (built with
   `-N -l`), Xray-core is `/usr/local/bin/xray` (the release build the panel
   runs), and the sidecars and geo files are in `/src/build/bin`.
   `/usr/local/bin/xray-e2e` is the core built from the `go.mod` pin, which
@@ -221,7 +221,7 @@ or the admin's browser as something other than data.
   `internal/web/controller/api_auth_test.go` show how to drive the real
   router with a token.
 - Master + node end to end:
-  `go build -o /tmp/x-ui . && XUI_NODE_E2E_BINARY=/tmp/x-ui go test -count=1 -v ./internal/nodee2e/`.
+  `go build -o /tmp/bpn . && XUI_NODE_E2E_BINARY=/tmp/bpn go test -count=1 -v ./internal/nodee2e/`.
 - Fuzz targets (`go test -run '^$' -fuzz=<name> -fuzztime=60s <pkg>`):
   `FuzzParseLink` in `./internal/util/link/`, `FuzzDecodeCertPin` in
   `./internal/web/runtime/`, `FuzzParseServerList` in `./internal/pia/`,
@@ -229,11 +229,11 @@ or the admin's browser as something other than data.
 - Frontend: `cd /src/frontend && npx vitest run --project unit --project components`.
   The Storybook browser project needs Chromium and is not provisioned.
 - Live panel:
-  `XUI_DB_FOLDER=/tmp/xui XUI_LOG_FOLDER=/tmp/xui XUI_BIN_FOLDER=/src/build/bin x-ui`.
+  `XUI_DB_FOLDER=/tmp/xui XUI_LOG_FOLDER=/tmp/xui XUI_BIN_FOLDER=/src/build/bin bpn`.
   It prints the generated username and password on first start. With the
-  same environment, `x-ui setting -show true` prints the port and base path,
-  `x-ui setting -username U -password P` sets credentials, and
-  `x-ui setting -getApiToken -tokenName t -tokenScope monitor` (or
+  same environment, `bpn setting -show true` prints the port and base path,
+  `bpn setting -username U -password P` sets credentials, and
+  `bpn setting -getApiToken -tokenName t -tokenScope monitor` (or
   `node-sync`, `admin`) mints a token. Subscription paths are in the
   `settings` table of `/tmp/xui/x-ui.db`.
 - Session requests with an unsafe method need the token from
@@ -295,8 +295,8 @@ separately even when they share a route.
   files, panel update and database import. Admin self-XSS is out; XSS an
   admin triggers by viewing a value someone else planted is in.
 - Vulnerabilities inside Xray-core, mtg-multi, amneziawg-go, gVisor or other
-  dependencies, unless 3x-ui makes them reachable in a way upstream does
-  not; report the 3x-ui path.
+  dependencies, unless BPN makes them reachable in a way upstream does
+  not; report the BPN path.
 - The `skip` node TLS mode accepting any certificate, a panel left on plain
   HTTP, and LDAP `InsecureSkipVerify`: explicit, documented opt-outs.
 - The secrecy of the base path or subscription path. They are obscurity,

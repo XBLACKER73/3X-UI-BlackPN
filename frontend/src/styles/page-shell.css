@@ -5,8 +5,13 @@
 .settings-page,
 .nodes-page,
 .groups-page,
+.hosts-page,
+.shop-page,
 .api-docs-page,
-.sponsors-page {
+.users-page,
+.audit-page,
+.tickets-page,
+.tunnel-page {
   --bg-page: #e6e8ec;
   --bg-card: #ffffff;
   min-height: 100vh;
@@ -20,8 +25,13 @@
 .settings-page.is-dark,
 .nodes-page.is-dark,
 .groups-page.is-dark,
+.hosts-page.is-dark,
+.shop-page.is-dark,
 .api-docs-page.is-dark,
-.sponsors-page.is-dark {
+.users-page.is-dark,
+.audit-page.is-dark,
+.tickets-page.is-dark,
+.tunnel-page.is-dark {
   --bg-page: #1a1b1f;
   --bg-card: #23252b;
 }
@@ -33,8 +43,13 @@
 .settings-page.is-dark.is-ultra,
 .nodes-page.is-dark.is-ultra,
 .groups-page.is-dark.is-ultra,
+.hosts-page.is-dark.is-ultra,
+.shop-page.is-dark.is-ultra,
 .api-docs-page.is-dark.is-ultra,
-.sponsors-page.is-dark.is-ultra {
+.users-page.is-dark.is-ultra,
+.audit-page.is-dark.is-ultra,
+.tickets-page.is-dark.is-ultra,
+.tunnel-page.is-dark.is-ultra {
   --bg-page: #000;
   --bg-card: #101013;
 }
@@ -53,8 +68,20 @@
 .nodes-page .ant-layout-content,
 .groups-page .ant-layout,
 .groups-page .ant-layout-content,
+.hosts-page .ant-layout,
+.hosts-page .ant-layout-content,
+.shop-page .ant-layout,
+.shop-page .ant-layout-content,
 .api-docs-page .ant-layout,
-.api-docs-page .ant-layout-content {
+.api-docs-page .ant-layout-content,
+.users-page .ant-layout,
+.users-page .ant-layout-content,
+.audit-page .ant-layout,
+.audit-page .ant-layout-content,
+.tickets-page .ant-layout,
+.tickets-page .ant-layout-content,
+.tunnel-page .ant-layout,
+.tunnel-page .ant-layout-content {
   background: transparent;
 }
 
@@ -65,7 +92,13 @@
 .settings-page .content-shell,
 .nodes-page .content-shell,
 .groups-page .content-shell,
-.api-docs-page .content-shell {
+.hosts-page .content-shell,
+.shop-page .content-shell,
+.api-docs-page .content-shell,
+.users-page .content-shell,
+.audit-page .content-shell,
+.tickets-page .content-shell,
+.tunnel-page .content-shell {
   background: transparent;
 }
 
@@ -76,7 +109,12 @@
 .settings-page .content-area,
 .nodes-page .content-area,
 .groups-page .content-area,
-.hosts-page .content-area {
+.hosts-page .content-area,
+.shop-page .content-area,
+.users-page .content-area,
+.audit-page .content-area,
+.tickets-page .content-area,
+.tunnel-page .content-area {
   padding: 24px;
 }
 
@@ -86,11 +124,16 @@
   .inbounds-page .content-area,
   .nodes-page .content-area,
   .groups-page .content-area,
-  .hosts-page .content-area {
+  .hosts-page .content-area,
+  .users-page .content-area,
+  .audit-page .content-area,
+  .tickets-page .content-area,
+  .tunnel-page .content-area {
     padding: 60px 8px 8px;
   }
 
   .xray-page .content-area,
+  .shop-page .content-area,
   .settings-page .content-area {
     padding: 60px 12px 12px;
   }
@@ -194,87 +237,6 @@ body.dark .ant-dropdown-menu-item-divider {
   .inbounds-page .summary-card,
   .nodes-page .summary-card,
   .groups-page .summary-card {
-    padding: 8px;
-  }
-}
-
-/* Hosts page shares the standard panel page shell (background, transparent
-   layout, content padding, summary-card padding). */
-.hosts-page {
-  --bg-page: #e6e8ec;
-  --bg-card: #ffffff;
-  min-height: 100vh;
-  background: var(--bg-page);
-}
-
-.hosts-page.is-dark {
-  --bg-page: #1a1b1f;
-  --bg-card: #23252b;
-}
-
-.hosts-page.is-dark.is-ultra {
-  --bg-page: #000;
-  --bg-card: #101013;
-}
-
-.hosts-page .ant-layout,
-.hosts-page .ant-layout-content,
-.hosts-page .content-shell {
-  background: transparent;
-}
-
-.hosts-page .summary-card {
-  padding: 16px;
-}
-
-@media (max-width: 768px) {
-  .hosts-page .summary-card {
-    padding: 8px;
-  }
-}
-
-/* Shop page shares the standard panel page shell (background, transparent
-   layout, content padding, summary-card padding). */
-.shop-page {
-  --bg-page: #e6e8ec;
-  --bg-card: #ffffff;
-  min-height: 100vh;
-  background: var(--bg-page);
-}
-
-.shop-page.is-dark {
-  --bg-page: #1a1b1f;
-  --bg-card: #23252b;
-}
-
-.shop-page.is-dark.is-ultra {
-  --bg-page: #000;
-  --bg-card: #101013;
-}
-
-.shop-page .ant-layout,
-.shop-page .ant-layout-content,
-.shop-page .content-shell {
-  background: transparent;
-}
-
-.shop-page .content-area {
-  padding: 24px;
-}
-
-@media (max-width: 768px) {
-  /* Leave top clearance for the fixed mobile .drawer-handle. */
-  .shop-page .content-area {
-    padding: 60px 12px 12px;
-  }
-}
-
-.shop-page .summary-card {
-  padding: 16px;
-}
-
-@media (max-width: 768px) {
-  .shop-page .summary-card {
     padding: 8px;
   }
 }

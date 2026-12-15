@@ -1305,7 +1305,7 @@ describe('parseOutboundLink — AmneziaWG vpn://', () => {
     expect(await parseOutboundLink(link)).toBeNull();
   });
 
-  // 3x-ui omits S3/S4 when 0 and legacy AmneziaWG never sends them; the form must not
+  // BPN omits S3/S4 when 0 and legacy AmneziaWG never sends them; the form must not
   // fall back to its own 12, or the outbound never completes a handshake with its server.
   it('keeps an absent S3/S4 at 0 through the outbound form', async () => {
     const parsed = await parseOutboundLink(`vpn://${b64url(new TextEncoder().encode(conf))}`);

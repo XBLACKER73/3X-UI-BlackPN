@@ -1,6 +1,6 @@
 {
-  "name": "3x-ui",
-  "short_name": "3x-ui",
+  "name": "BPN",
+  "short_name": "BPN",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

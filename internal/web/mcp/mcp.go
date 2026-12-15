@@ -28,7 +28,7 @@ const Path = "/mcp"
 const apiPrefix = "panel/api"
 
 // serverInstructions reach the agent once per connection, ahead of any tool description.
-const serverInstructions = `These tools manage one 3x-ui panel: Xray inbounds, the clients on them, nodes, host groups and panel settings. They act with the full permissions of the API token in use.
+const serverInstructions = `These tools manage one BPN panel: Xray inbounds, the clients on them, nodes, host groups and panel settings. They act with the full permissions of the API token in use.
 - Look IDs up before acting: list_inbounds gives inbound IDs, list_clients gives client emails. A client is identified by its email.
 - Traffic values such as totalGB are bytes (0 = unlimited). Timestamps such as expiryTime are Unix milliseconds (0 = never).
 - save_inbound, save_node, save_host_group and update_settings replace the whole object: read it, change it, send all of it back. save_client changes only the fields you send.
@@ -58,7 +58,7 @@ func NewHandler(router http.Handler) http.Handler {
 		if err != nil {
 			return nil
 		}
-		s := sdk.NewServer(&sdk.Implementation{Name: "3x-ui", Version: config.GetPanelVersion()},
+		s := sdk.NewServer(&sdk.Implementation{Name: "BPN", Version: config.GetPanelVersion()},
 			&sdk.ServerOptions{
 				Instructions: serverInstructions,
 				SchemaCache:  schemaCache,

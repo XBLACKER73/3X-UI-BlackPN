@@ -14,6 +14,7 @@ import {
   DesktopOutlined,
   DiscordOutlined,
   GithubOutlined,
+  GlobalOutlined,
   HeartOutlined,
   LogoutOutlined,
   MailOutlined,
@@ -28,6 +29,8 @@ import {
   SettingOutlined,
   SunOutlined,
   TelegramFilled,
+  TeamOutlined,
+  ToolOutlined,
   WechatOutlined,
 } from '@ant-design/icons';
 
@@ -39,8 +42,15 @@ import type { ThemeMode } from '@/hooks/useTheme';
 import { useAllSettings } from '@/api/queries/useAllSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useCommandPalette } from '@/components/command-palette/useCommandPalette';
-import { PANEL_ROUTES } from '@/routes/panelRoutes';
+import { PANEL_MENU_GROUPS, PANEL_ROUTES, type PanelRoute } from '@/routes/panelRoutes';
 import './AppSidebar.css';
+
+const GROUP_ICONS: Record<string, ComponentType> = {
+  'group:network': GlobalOutlined,
+  'group:sales': TeamOutlined,
+  'group:xray': ToolOutlined,
+  'group:management': SettingOutlined,
+};
 
 const DONATE_URL = 'https://donate.sanaei.dev/';
 // The palette listens for Ctrl as well as Cmd, so the chip must not show a
@@ -199,20 +209,10 @@ export default function AppSidebar() {
   const currentTheme: 'light' | 'dark' = isDark ? 'dark' : 'light';
   const panelVersion = window.X_UI_CUR_VER || '';
 
-  const tabs = useMemo<{ key: string; icon: ComponentType; title: string }[]>(
-    () => [
-      ...PANEL_ROUTES.filter((route) => can(route.permission)).map((route) => ({
-        key: route.path,
-        icon: route.icon,
-        title: t(route.titleKey),
-      })),
-      { key: LOGOUT_KEY, icon: LogoutOutlined, title: t('logout') },
-    ],
-    [t, can],
+  const permittedRoutes = useMemo(
+    () => PANEL_ROUTES.filter((route) => can(route.permission)),
+    [can],
   );
-
-  const navItems = useMemo(() => tabs.filter((tab) => tab.key !== LOGOUT_KEY), [tabs]);
-  const utilItems = useMemo(() => tabs.filter((tab) => tab.key === LOGOUT_KEY), [tabs]);
 
   const settingsChildren = useMemo<NonNullable<MenuProps['items']>>(() => {
     const children: NonNullable<MenuProps['items']> = [
@@ -301,35 +301,80 @@ export default function AppSidebar() {
         ? '/'
         : pathname;
 
-  const openSubmenu = settingsActive ? '/settings' : xrayActive ? '/xray' : null;
-  const [openKeys, setOpenKeys] = useState<string[]>(() => (openSubmenu ? [openSubmenu] : []));
-  if (openSubmenu && !openKeys.includes(openSubmenu)) {
-    setOpenKeys([...openKeys, openSubmenu]);
+  const activeGroup = PANEL_MENU_GROUPS.find((group) => group.paths.includes(pathname));
+  const requiredOpenKeys = useMemo(() => {
+    const keys: string[] = [];
+    if (activeGroup) keys.push(activeGroup.key);
+    if (pathname === '/settings') keys.push('/settings');
+    if (pathname === '/xray') keys.push('/xray');
+    return keys;
+  }, [activeGroup, pathname]);
+  const [openKeys, setOpenKeys] = useState<string[]>(() => [...requiredOpenKeys]);
+  const [lastPathname, setLastPathname] = useState(pathname);
+  if (lastPathname !== pathname) {
+    setLastPathname(pathname);
+    setOpenKeys((previous) => {
+      const missing = requiredOpenKeys.filter((key) => !previous.includes(key));
+      return missing.length === 0 ? previous : [...previous, ...missing];
+    });
   }
 
-  const toMenuItems = useCallback(
-    (items: typeof tabs): MenuProps['items'] =>
-      items.map((tab) => {
-        const Icon = tab.icon;
-        if (tab.key === '/settings') {
-          return {
-            key: tab.key,
-            icon: <Icon aria-hidden />,
-            label: tab.title,
-            children: settingsChildren,
-          };
-        }
-        if (tab.key === '/xray') {
-          return {
-            key: tab.key,
-            icon: <Icon aria-hidden />,
-            label: tab.title,
-            children: xrayChildren,
-          };
-        }
-        return { key: tab.key, icon: <Icon aria-hidden />, label: tab.title, title: '' };
-      }),
-    [settingsChildren, xrayChildren],
+  const routeToItem = useCallback(
+    (route: PanelRoute): NonNullable<MenuProps['items']>[number] => {
+      const Icon = route.icon;
+      if (route.path === '/settings') {
+        return {
+          key: route.path,
+          icon: <Icon aria-hidden />,
+          label: t(route.titleKey),
+          children: settingsChildren,
+        };
+      }
+      if (route.path === '/xray') {
+        return {
+          key: route.path,
+          icon: <Icon aria-hidden />,
+          label: t(route.titleKey),
+          children: xrayChildren,
+        };
+      }
+      return { key: route.path, icon: <Icon aria-hidden />, label: t(route.titleKey) };
+    },
+    [settingsChildren, xrayChildren, t],
+  );
+
+  const navItems = useMemo<NonNullable<MenuProps['items']>>(() => {
+    const byPath = new Map(permittedRoutes.map((route) => [route.path, route]));
+    const items: NonNullable<MenuProps['items']> = [];
+    const placed = new Set<string>();
+    const home = byPath.get('/');
+    if (home) {
+      items.push(routeToItem(home));
+      placed.add('/');
+    }
+    for (const group of PANEL_MENU_GROUPS) {
+      const children = group.paths
+        .map((routePath) => byPath.get(routePath))
+        .filter((route): route is PanelRoute => Boolean(route));
+      if (children.length === 0) continue;
+      const GroupIcon = GROUP_ICONS[group.key] ?? ApartmentOutlined;
+      items.push({
+        key: group.key,
+        icon: <GroupIcon aria-hidden />,
+        label: t(group.titleKey),
+        children: children.map((route) => routeToItem(route)),
+      });
+      for (const routePath of group.paths) placed.add(routePath);
+    }
+    for (const route of permittedRoutes) {
+      if (!placed.has(route.path)) items.push(routeToItem(route));
+    }
+    return items;
+  }, [permittedRoutes, routeToItem, t]);
+
+  const utilItems = useMemo<NonNullable<MenuProps['items']>>(
+    () => [{ key: LOGOUT_KEY, icon: <LogoutOutlined aria-hidden />, label: t('logout') }],
+    [t],
   );
 
   const openLink = useCallback(
@@ -378,7 +423,7 @@ export default function AppSidebar() {
       >
         <div className="sider-brand">
           <div className="brand-block">
-            <span className="brand-text">{railCollapsed ? '3X' : '3X-UI BlackPN'}</span>
+            <span className="brand-text">BPN</span>
           </div>
           {!railCollapsed && (
             <div className="brand-actions">
@@ -436,7 +481,7 @@ export default function AppSidebar() {
           openKeys={railCollapsed ? undefined : openKeys}
           onOpenChange={(keys) => setOpenKeys(keys as string[])}
           className="sider-nav"
-          items={toMenuItems(navItems)}
+          items={navItems}
           onClick={onMenuClick}
         />
         <Menu
@@ -444,7 +489,7 @@ export default function AppSidebar() {
           mode="inline"
           selectedKeys={[selectedKey]}
           className="sider-utility"
-          items={toMenuItems(utilItems)}
+          items={utilItems}
           onClick={onMenuClick}
         />
         <div className="sider-footer">
@@ -467,7 +512,7 @@ export default function AppSidebar() {
       >
         <div className="drawer-header">
           <div className="brand-block">
-            <span className="drawer-brand">3X-UI BlackPN</span>
+            <span className="drawer-brand">BPN</span>
           </div>
           <div className="drawer-header-actions">
             <DocsButton ariaLabel={t('menu.docs') || 'Documentation'} />
@@ -516,7 +561,7 @@ export default function AppSidebar() {
           openKeys={openKeys}
           onOpenChange={(keys) => setOpenKeys(keys as string[])}
           className="drawer-menu drawer-nav"
-          items={toMenuItems(navItems)}
+          items={navItems}
           onClick={(info) => {
             onMenuClick(info);
             setDrawerOpen(false);
@@ -527,7 +572,7 @@ export default function AppSidebar() {
           mode="inline"
           selectedKeys={[selectedKey]}
           className="drawer-menu drawer-utility"
-          items={toMenuItems(utilItems)}
+          items={utilItems}
           onClick={(info) => {
             onMenuClick(info);
             setDrawerOpen(false);

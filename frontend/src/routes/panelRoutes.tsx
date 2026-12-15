@@ -3,13 +3,13 @@ import type { ComponentType } from 'react';
 import {
   ApiOutlined,
   ClusterOutlined,
-  CrownOutlined,
   CustomerServiceOutlined,
   DashboardOutlined,
   ExportOutlined,
   FileSearchOutlined,
   GlobalOutlined,
   ImportOutlined,
+  LinkOutlined,
   SettingOutlined,
   ShoppingCartOutlined,
   SwapOutlined,
@@ -29,10 +29,10 @@ const ShopPage = lazy(() => import('@/pages/shop/ShopPage'));
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'));
 const XrayPage = lazy(() => import('@/pages/xray/XrayPage'));
 const ApiDocsPage = lazy(() => import('@/pages/api-docs/ApiDocsPage'));
-const SponsorsPage = lazy(() => import('@/pages/sponsors/SponsorsPage'));
 const UsersPage = lazy(() => import('@/pages/users/UsersPage'));
 const AuditPage = lazy(() => import('@/pages/audit/AuditPage'));
 const TicketsPage = lazy(() => import('@/pages/tickets/TicketsPage'));
+const TunnelPage = lazy(() => import('@/pages/tunnel/TunnelPage'));
 
 export interface PanelRoute {
   path: string;
@@ -41,6 +41,13 @@ export interface PanelRoute {
   component: ComponentType;
   /** Section permission required to open this page; absent means every signed-in user. */
   permission?: string;
+}
+
+export interface PanelMenuGroup {
+  key: string;
+  titleKey: string;
+  /** Routes shown under this submenu, in display order. */
+  paths: string[];
 }
 
 // The router, the sidebar, the page titles and the command palette all read this list, so a
@@ -94,6 +101,13 @@ export const PANEL_ROUTES: PanelRoute[] = [
     icon: GlobalOutlined,
     component: HostsPage,
     permission: 'hosts',
+  },
+  {
+    path: '/tunnel',
+    titleKey: 'menu.tunnel',
+    icon: LinkOutlined,
+    component: TunnelPage,
+    permission: 'settings',
   },
   {
     path: '/outbound',
@@ -151,7 +165,31 @@ export const PANEL_ROUTES: PanelRoute[] = [
     component: ApiDocsPage,
     permission: 'settings',
   },
-  { path: '/sponsors', titleKey: 'menu.sponsors', icon: CrownOutlined, component: SponsorsPage },
+];
+
+// Related pages are folded into a small set of top-level submenus so the default sidebar stays
+// short. The dashboard stays on its own; every other route belongs to one of these groups.
+export const PANEL_MENU_GROUPS: PanelMenuGroup[] = [
+  {
+    key: 'group:network',
+    titleKey: 'menu.sections.network',
+    paths: ['/inbounds', '/hosts', '/nodes', '/tunnel'],
+  },
+  {
+    key: 'group:sales',
+    titleKey: 'menu.sections.sales',
+    paths: ['/clients', '/groups', '/shop'],
+  },
+  {
+    key: 'group:xray',
+    titleKey: 'menu.sections.xray',
+    paths: ['/xray', '/outbound', '/routing'],
+  },
+  {
+    key: 'group:management',
+    titleKey: 'menu.sections.management',
+    paths: ['/settings', '/users', '/tickets', '/audit', '/api-docs'],
+  },
 ];
 
 export const PANEL_ROUTE_PATHS = PANEL_ROUTES.map((route) => route.path);

@@ -1,6 +1,6 @@
 ---
 title: پشتیبان‌گیری و بازیابی
-description: از پایگاه‌داده و گواهی‌های 3x-ui خود به‌صورت دستی یا از طریق ربات Telegram پشتیبان بگیرید و آن‌ها را بازیابی کنید.
+description: از پایگاه‌داده و گواهی‌های BPN خود به‌صورت دستی یا از طریق ربات Telegram پشتیبان بگیرید و آن‌ها را بازیابی کنید.
 icon: DatabaseBackup
 ---
 
@@ -37,12 +37,12 @@ cp /etc/x-ui/x-ui.db /root/x-ui-backup-$(date +%F).db
 
 ## دامپ / بازیابی SQLite
 
-دستور `x-ui migrate-db` پایگاه‌داده‌ی SQLite را به یک دامپ متنی SQL ساده و بالعکس تبدیل
+دستور `bpn migrate-db` پایگاه‌داده‌ی SQLite را به یک دامپ متنی SQL ساده و بالعکس تبدیل
 می‌کند (برای بررسی یا انتقال میان دستگاه‌ها کاربردی است):
 
 ```bash
-x-ui migrate-db --dump /root/x-ui.sql       # SQLite -> SQL text
-x-ui migrate-db --restore /root/x-ui.sql     # SQL text -> SQLite
+bpn migrate-db --dump /root/x-ui.sql       # SQLite -> SQL text
+bpn migrate-db --restore /root/x-ui.sql     # SQL text -> SQLite
 ```
 
 برای مهاجرت به PostgreSQL، به [پایگاه‌داده](/docs/reference/database) مراجعه کنید.

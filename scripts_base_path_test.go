@@ -402,6 +402,7 @@ fake_curl() {
 			driver += scriptFunction(t, "update.sh", "_fail") + scriptFunction(t, "update.sh", "_install_xui_service_unit")
 			driver += strings.NewReplacer(
 				"/etc/init.d/x-ui", "$TEST_ROOT/init.d/x-ui",
+				"/usr/bin/bpn", "$TEST_ROOT/bin/bpn",
 				"/usr/bin/x-ui", "$TEST_ROOT/bin/x-ui",
 				"/var/log/x-ui", "$TEST_ROOT/log",
 			).Replace(scriptFunction(t, "update.sh", "update_x-ui"))

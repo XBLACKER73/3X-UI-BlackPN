@@ -172,7 +172,7 @@ func TestWecomSplitsOnlyAtUTF8BoundariesAndConfirmsErrcode(t *testing.T) {
 	if err := svc.send(context.Background(), "event", "node.down", text, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if len(pieces) != 3 || !strings.HasSuffix(strings.Join(pieces, ""), "\n"+text) || !strings.HasPrefix(pieces[0], "3x-ui · ") {
+	if len(pieces) != 3 || !strings.HasSuffix(strings.Join(pieces, ""), "\n"+text) || !strings.HasPrefix(pieces[0], "BPN · ") {
 		t.Fatalf("segments lost text: count=%d", len(pieces))
 	}
 }

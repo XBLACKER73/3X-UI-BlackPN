@@ -1,9 +1,9 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "3X-UI Panel API",
+    "title": "BPN Panel API",
     "version": "3.x",
-    "description": "Programmatic interface to a 3X-UI panel. Authenticate either by logging in (cookie) or with a scoped API token from Settings → Security → API Token (Bearer). Token access is limited by its admin, monitor, node-sync, or node-admin scope; treat admin tokens like the panel password."
+    "description": "Programmatic interface to a BPN panel. Authenticate either by logging in (cookie) or with a scoped API token from Settings → Security → API Token (Bearer). Token access is limited by its admin, monitor, node-sync, or node-admin scope; treat admin tokens like the panel password."
   },
   "servers": [
     {
@@ -5374,7 +5374,7 @@
         "type": "object"
       },
       "Node": {
-        "description": "Node represents a remote 3x-ui panel registered with the central panel.\nThe central panel polls each node's existing /panel/api/server/status\nendpoint over HTTP using the per-node ApiToken to populate the runtime\nstatus fields below.",
+        "description": "Node represents a remote BPN panel registered with the central panel.\nThe central panel polls each node's existing /panel/api/server/status\nendpoint over HTTP using the per-node ApiToken to populate the runtime\nstatus fields below.",
         "properties": {
           "activeCount": {
             "example": 23,
@@ -7087,7 +7087,7 @@
         "type": "object"
       },
       "Setting": {
-        "description": "Setting stores key-value configuration settings for the 3x-ui panel.",
+        "description": "Setting stores key-value configuration settings for the BPN panel.",
         "properties": {
           "id": {
             "type": "integer"
@@ -7103,90 +7103,6 @@
           "id",
           "key",
           "value"
-        ],
-        "type": "object"
-      },
-      "Sponsor": {
-        "description": "Sponsor is one paid placement published in the repo's sponsors.json.",
-        "properties": {
-          "enable": {
-            "example": true,
-            "nullable": true,
-            "type": "boolean"
-          },
-          "from": {
-            "example": "2026-10-01T00:00:00Z",
-            "format": "date-time",
-            "nullable": true,
-            "type": "string"
-          },
-          "id": {
-            "example": "acme-2026-10",
-            "type": "string"
-          },
-          "link": {
-            "example": "https://acme.example/?utm_source=3x-ui",
-            "type": "string"
-          },
-          "logo": {
-            "example": "/sponsors/logo/acme.png",
-            "type": "string"
-          },
-          "name": {
-            "example": "Acme VPS",
-            "type": "string"
-          },
-          "slots": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "text": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object"
-          },
-          "title": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object"
-          },
-          "until": {
-            "example": "2026-11-01T00:00:00Z",
-            "format": "date-time",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "link",
-          "name",
-          "slots",
-          "text",
-          "title",
-          "until"
-        ],
-        "type": "object"
-      },
-      "SponsorList": {
-        "description": "SponsorList is the active sponsor set plus the contact link for new sponsors.",
-        "properties": {
-          "contact": {
-            "example": "https://t.me/example",
-            "type": "string"
-          },
-          "sponsors": {
-            "items": {
-              "$ref": "#/components/schemas/Sponsor"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "sponsors"
         ],
         "type": "object"
       },
@@ -7604,7 +7520,7 @@
         "type": "object"
       },
       "User": {
-        "description": "User represents a user account in the 3x-ui panel.",
+        "description": "User represents a user account in the BPN panel.",
         "properties": {
           "createdAt": {
             "format": "int64",
@@ -7738,7 +7654,7 @@
     },
     {
       "name": "Nodes",
-      "description": "Manage remote 3x-ui panels acting as nodes for a central panel. All endpoints under /panel/api/nodes."
+      "description": "Manage remote BPN panels acting as nodes for a central panel. All endpoints under /panel/api/nodes."
     },
     {
       "name": "Hosts",
@@ -7759,6 +7675,10 @@
     {
       "name": "Support tickets",
       "description": "Customer support threads opened in the Telegram bot, including outage reports. Staff can read, reply, close, reopen or delete a ticket; replies notify the customer in the bot."
+    },
+    {
+      "name": "Reverse tunnel (Overal-Tun)",
+      "description": "Manages Overal-Tun reverse tunnels from the panel server, which is always the Kharej (foreign) side. The panel installs the bundled engine locally, verifies SSH credentials and deploys/configure the remote Iran side automatically through the engine zero-touch deploy helper. Requires the <code>settings</code> section permission, a Linux panel host running as root, and <code>python3</code> for the deploy helper. SSH passwords are passed only through a 0600 temporary file and are scrubbed from every response and job log."
     },
     {
       "name": "REALITY watch",
@@ -7947,60 +7867,6 @@
                 "example": {
                   "success": true,
                   "obj": "csrf-token-string"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/sponsors": {
-      "get": {
-        "tags": [
-          "Authentication"
-        ],
-        "summary": "Public. Active paid sponsor placements read from the project sponsors.json (cached for 1h); entries outside their from/until window are dropped. Logos are proxied by the panel at /sponsors/logo/{name}. Used by the login page and panel sponsor slots.",
-        "operationId": "get_sponsors",
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean"
-                    },
-                    "msg": {
-                      "type": "string"
-                    },
-                    "obj": {
-                      "$ref": "#/components/schemas/SponsorList"
-                    }
-                  }
-                },
-                "example": {
-                  "success": true,
-                  "obj": {
-                    "contact": "https://t.me/example",
-                    "sponsors": [
-                      {
-                        "enable": true,
-                        "from": "2026-10-01T00:00:00Z",
-                        "id": "acme-2026-10",
-                        "link": "https://acme.example/?utm_source=3x-ui",
-                        "logo": "/sponsors/logo/acme.png",
-                        "name": "Acme VPS",
-                        "slots": [
-                          ""
-                        ],
-                        "text": {},
-                        "title": {},
-                        "until": "2026-11-01T00:00:00Z"
-                      }
-                    ]
-                  }
                 }
               }
             }
@@ -10768,7 +10634,7 @@
         "tags": [
           "Server"
         ],
-        "summary": "Check whether a newer 3x-ui release is available on GitHub.",
+        "summary": "Check whether a newer BPN release is available on GitHub.",
         "operationId": "get_panel_api_server_getPanelUpdateInfo",
         "responses": {
           "200": {
@@ -21576,6 +21442,352 @@
         }
       }
     },
+    "/panel/api/tunnel/status": {
+      "get": {
+        "tags": [
+          "Reverse tunnel (Overal-Tun)"
+        ],
+        "summary": "Report whether the tunnel engine can run on this host, whether it and its deploy helper are installed, the detected local (Kharej) IP, and any running deployment job.",
+        "operationId": "get_panel_api_tunnel_status",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "available": true,
+                    "installed": true,
+                    "engineReady": true,
+                    "localIp": "203.0.113.10",
+                    "busy": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnel/list": {
+      "get": {
+        "tags": [
+          "Reverse tunnel (Overal-Tun)"
+        ],
+        "summary": "List tunnels installed on the panel (Kharej) server.",
+        "operationId": "get_panel_api_tunnel_list",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "id": "main",
+                      "name": "bpn-tunnel",
+                      "role": "kharej",
+                      "transport": "wss",
+                      "port": "8443",
+                      "ports": "2022,2053",
+                      "active": "active"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnel/install": {
+      "post": {
+        "tags": [
+          "Reverse tunnel (Overal-Tun)"
+        ],
+        "summary": "Install or refresh the bundled Overal-Tun engine and prepare its deploy helper on the panel server.",
+        "operationId": "post_panel_api_tunnel_install",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnel/test-ssh": {
+      "post": {
+        "tags": [
+          "Reverse tunnel (Overal-Tun)"
+        ],
+        "summary": "Verify the SSH login and hardware of the remote Iran server through the deploy helper.",
+        "operationId": "post_panel_api_tunnel_test_ssh",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "remoteIp": "198.51.100.7",
+                "sshPort": 22,
+                "sshUser": "root",
+                "sshPass": "********"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "ok": true,
+                    "output": "SSH connection OK (Debian 12 - 4 cores - 4096MB RAM)",
+                    "arch": "x86_64",
+                    "cores": 4,
+                    "ramMb": 4096,
+                    "os": "Debian 12",
+                    "hasOvertun": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnel/deploy": {
+      "post": {
+        "tags": [
+          "Reverse tunnel (Overal-Tun)"
+        ],
+        "summary": "Start a background zero-touch deployment: create the tunnel on the remote Iran server, read its connection code and connect this Kharej server, with optional DPI shield and IP lock hardening.",
+        "operationId": "post_panel_api_tunnel_deploy",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "iranIp": "198.51.100.7",
+                "kharejIp": "203.0.113.10",
+                "sshPort": 22,
+                "sshUser": "root",
+                "sshPass": "********",
+                "name": "bpn-tunnel",
+                "method": "auto",
+                "mode": "advanced",
+                "tport": "auto",
+                "ports": "2022,2053",
+                "udp": false,
+                "domain": "",
+                "autoShield": true,
+                "autoIpLock": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "id": "a1b2c3d4e5f60708",
+                    "action": "deploy",
+                    "running": true,
+                    "success": false,
+                    "message": "Tunnel deployment started",
+                    "log": "",
+                    "startedAt": 1760000000000
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnel/job/{id}": {
+      "get": {
+        "tags": [
+          "Reverse tunnel (Overal-Tun)"
+        ],
+        "summary": "Poll a deployment job: running flag, final success, status message and the scrubbed deployment log.",
+        "operationId": "get_panel_api_tunnel_job_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Job ID returned by deploy.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "id": "a1b2c3d4e5f60708",
+                    "action": "deploy",
+                    "running": false,
+                    "success": true,
+                    "message": "Tunnel deployed successfully",
+                    "log": "[STEP 1/6] ...",
+                    "startedAt": 1760000000000,
+                    "finishedAt": 1760000009000
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnel/action": {
+      "post": {
+        "tags": [
+          "Reverse tunnel (Overal-Tun)"
+        ],
+        "summary": "Run a lifecycle or tuning action: start, stop, restart, remove, rename, portAdd, portDel, mode, spoofOn or spoofOff.",
+        "operationId": "post_panel_api_tunnel_action",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "id": "main",
+                "action": "restart",
+                "value": ""
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "success": true,
+                    "output": "OK: tunnel bpn-tunnel restarted"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/realityWatch/list": {
       "get": {
         "tags": [
@@ -22302,7 +22514,7 @@
         "tags": [
           "Settings"
         ],
-        "summary": "Restart the entire 3x-ui process after a 3-second grace period. The connection drops immediately; the panel comes back online ~5-10 seconds later.",
+        "summary": "Restart the entire BPN process after a 3-second grace period. The connection drops immediately; the panel comes back online ~5-10 seconds later.",
         "operationId": "post_panel_api_setting_restartPanel",
         "description": "The answer names the listener that took the call (port, tls) and the one the restarted panel opens (nextPort, nextTls), with XUI_PORT and an unloadable certificate pair already applied. A client reaching the panel through a proxy or a port mapping compares port and tls with the address it used, and follows a change only where they match.",
         "responses": {
@@ -23877,8 +24089,8 @@
                   },
                   "userAgent": {
                     "type": "string",
-                    "default": "3x-ui-outbound-sub/1.0",
-                    "description": "Custom User-Agent sent when fetching this subscription. Defaults to \"3x-ui-outbound-sub/1.0\"."
+                    "default": "BPN-outbound-sub/1.0",
+                    "description": "Custom User-Agent sent when fetching this subscription. Defaults to \"BPN-outbound-sub/1.0\"."
                   },
                   "updateInterval": {
                     "type": "integer",
@@ -23975,8 +24187,8 @@
                   },
                   "userAgent": {
                     "type": "string",
-                    "default": "3x-ui-outbound-sub/1.0",
-                    "description": "Custom User-Agent sent when fetching this subscription. Defaults to \"3x-ui-outbound-sub/1.0\"."
+                    "default": "BPN-outbound-sub/1.0",
+                    "description": "Custom User-Agent sent when fetching this subscription. Defaults to \"BPN-outbound-sub/1.0\"."
                   },
                   "updateInterval": {
                     "type": "integer",

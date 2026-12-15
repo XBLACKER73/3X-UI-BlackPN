@@ -1,10 +1,10 @@
 ---
 title: Database
-description: 3x-ui storage backends — SQLite (default) and PostgreSQL — the database path, connection pool, and SQLite-to-PostgreSQL migration.
+description: BPN storage backends — SQLite (default) and PostgreSQL — the database path, connection pool, and SQLite-to-PostgreSQL migration.
 icon: Database
 ---
 
-3x-ui stores everything — inbounds, clients, settings — in a database. You choose
+BPN stores everything — inbounds, clients, settings — in a database. You choose
 the backend at install time; both are first-class.
 
 ## SQLite (default)
@@ -45,7 +45,7 @@ Stop the panel, then move the existing SQLite install to PostgreSQL with the
 built-in command:
 
 ```bash
-x-ui migrate-db --dsn "postgres://xui:password@127.0.0.1:5432/xui?sslmode=disable"
+bpn migrate-db --dsn "postgres://xui:password@127.0.0.1:5432/xui?sslmode=disable"
 ```
 
 Then set `XUI_DB_TYPE` and `XUI_DB_DSN` in `/etc/default/x-ui` and restart:
@@ -66,7 +66,7 @@ Whichever backend you use, back it up regularly — see
 
 ## Maintenance locks
 
-Stop the panel before running `x-ui migrate`. The command waits up to five
+Stop the panel before running `bpn migrate`. The command waits up to five
 seconds for the database maintenance lock and reports an error if another panel
 or CLI process still holds it. In-panel restore drains admitted node polls and
 queued database writes before switching their database, then resumes work once
@@ -85,7 +85,7 @@ that migration before serving requests. Cooperating installations share the
 recovery state in `xui_maintenance.restore_pending` in the target database.
 The first restore creates this schema, which needs database-level `CREATE`
 permission. Panel backups and restores exclude it. To recover after an
-interruption, restart the panel or run `x-ui migrate` while the panel is stopped,
+interruption, restart the panel or run `bpn migrate` while the panel is stopped,
 using the original application schema. Archive restore uses `pg_restore` and
 `psql` from a client package with the
 [restricted-mode security fix](https://www.postgresql.org/support/security/CVE-2026-18408/).

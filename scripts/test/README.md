@@ -45,7 +45,7 @@ Test both `net.ipv6.bindv6only=0` and `1` container configurations where availab
 
 The lifecycle test exercises stock `--installcert` and the retry path of stock
 `--renew`. It reproduces the live-file overwrite on a failed upstream reload,
-then checks the x-ui runner against the same behavior using isolated ACME state,
+then checks the BPN runner against the same behavior using isolated ACME state,
 fixture certificates, and no CA requests. CI fetches the two upstream versions
 by commit and runs this test alongside the lifecycle and concurrency regressions.
 

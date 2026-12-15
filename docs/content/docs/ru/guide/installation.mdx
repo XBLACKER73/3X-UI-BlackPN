@@ -1,17 +1,17 @@
 ---
 title: Установка
-description: Установите 3x-ui с помощью официального скрипта (стабильная, фиксированная или dev-сборка), в автоматическом режиме / через cloud-init либо в Docker — и выберите SQLite или PostgreSQL.
+description: Установите BPN с помощью официального скрипта (стабильная, фиксированная или dev-сборка), в автоматическом режиме / через cloud-init либо в Docker — и выберите SQLite или PostgreSQL.
 icon: Download
 ---
 
-3x-ui работает на широком спектре дистрибутивов Linux — Ubuntu, Debian, Armbian,
+BPN работает на широком спектре дистрибутивов Linux — Ubuntu, Debian, Armbian,
 Fedora, CentOS, RHEL, AlmaLinux, Rocky Linux, Oracle Linux, Amazon Linux,
 Virtuozzo, Arch, Manjaro, openSUSE (Tumbleweed/Leap), Alpine — а также в Windows,
 на архитектурах `amd64`, `386`, `arm64`, `armv7`, `armv6`, `armv5` и `s390x`.
 
 <Callout type="warn">
   Запускайте установочный скрипт от имени **root** (или через `sudo`). Он
-  устанавливает службу, настраивает команду управления `x-ui` и включает
+  устанавливает службу, настраивает команду управления `bpn` и включает
   автозапуск панели при загрузке.
 </Callout>
 
@@ -21,27 +21,27 @@ Virtuozzo, Arch, Manjaro, openSUSE (Tumbleweed/Leap), Alpine — а также �
 
 Официальный скрипт — рекомендуемый способ. В процессе установки он генерирует
 **случайные** имя пользователя, пароль и путь доступа (базовый веб-путь),
-настраивает службу и устанавливает команду управления `x-ui`.
+настраивает службу и устанавливает команду управления `bpn`.
 
 ```bash title="latest stable"
-bash <(curl -Ls https://raw.githubusercontent.com/mhsanaei/3x-ui/master/install.sh)
+bash <(curl -Ls https://raw.githubusercontent.com/XBLACKER73/3X-UI-BlackPN/main/install.sh)
 ```
 
 Чтобы установить **конкретную версию**, добавьте её тег:
 
 ```bash title="pinned version"
-bash <(curl -Ls https://raw.githubusercontent.com/mhsanaei/3x-ui/master/install.sh) v3.4.0
+bash <(curl -Ls https://raw.githubusercontent.com/XBLACKER73/3X-UI-BlackPN/main/install.sh) v3.4.0
 ```
 
 Чтобы установить скользящую **dev**-сборку (последний предварительный релиз по
 каждому коммиту из `main` — не стабильный релиз), передайте `dev-latest`:
 
 ```bash title="rolling dev build"
-bash <(curl -Ls https://raw.githubusercontent.com/mhsanaei/3x-ui/master/install.sh) dev-latest
+bash <(curl -Ls https://raw.githubusercontent.com/XBLACKER73/3X-UI-BlackPN/main/install.sh) dev-latest
 ```
 
-По завершении запишите выведенные данные для входа и выполните `x-ui`, чтобы
-открыть [меню управления](/docs/guide/update-uninstall#the-x-ui-management-menu),
+По завершении запишите выведенные данные для входа и выполните `bpn`, чтобы
+открыть [меню управления](/docs/guide/update-uninstall#the-bpn-management-menu),
 а затем переходите к разделу [Первый вход](/docs/guide/first-login).
 
 </Tab>
@@ -76,7 +76,7 @@ docker run -d \
   -v $PWD/cert/:/root/cert/ \
   --network=host \
   --restart=unless-stopped \
-  --name 3x-ui \
+  --name BPN \
   ghcr.io/mhsanaei/3x-ui:latest
 ```
 
@@ -123,7 +123,7 @@ docker run -d \
 записав их в `/etc/x-ui/install-result.env`:
 
 ```bash
-XUI_NONINTERACTIVE=1 bash <(curl -Ls https://raw.githubusercontent.com/mhsanaei/3x-ui/master/install.sh)
+XUI_NONINTERACTIVE=1 bash <(curl -Ls https://raw.githubusercontent.com/XBLACKER73/3X-UI-BlackPN/main/install.sh)
 ```
 
 В каталоге [`deploy/`](https://github.com/MHSanaei/3x-ui/tree/main/deploy)
@@ -141,7 +141,7 @@ XUI_NONINTERACTIVE=1 bash <(curl -Ls https://raw.githubusercontent.com/mhsanaei/
   <Card
     title="Обновление и удаление"
     href="/docs/guide/update-uninstall"
-    description="Меню x-ui, обновления и удаление."
+    description="Меню bpn, обновления и удаление."
   />
   <Card
     title="REALITY"

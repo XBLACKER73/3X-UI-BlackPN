@@ -10,7 +10,7 @@ const xrayCorePatched = true
 
 // errXrayCorePatchedUpdate is returned when the panel's upstream Xray installer
 // is invoked on a build that requires the patched core.
-var errXrayCorePatchedUpdate = errors.New("this panel uses a patched Xray-core with enforced speed limits; update it through a new 3X-UI-BlackPN release instead of the built-in upstream updater")
+var errXrayCorePatchedUpdate = errors.New("this panel uses a patched Xray-core with enforced speed limits; update it through a new BPN release instead of the built-in upstream updater")
 
 // allowUpstreamXrayUpdate lets installer tests exercise the download/swap path
 // that production builds intentionally keep disabled.

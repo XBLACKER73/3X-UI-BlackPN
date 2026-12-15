@@ -1,6 +1,6 @@
 ---
 title: 备份与恢复
-description: 手动或通过 Telegram 机器人备份并恢复你的 3x-ui 数据库与证书。
+description: 手动或通过 Telegram 机器人备份并恢复你的 BPN 数据库与证书。
 icon: DatabaseBackup
 ---
 
@@ -34,12 +34,12 @@ cp /etc/x-ui/x-ui.db /root/x-ui-backup-$(date +%F).db
 
 ## SQLite 转储 / 恢复
 
-`x-ui migrate-db` 命令可在 SQLite 数据库与纯文本 SQL 转储之间相互转换
+`bpn migrate-db` 命令可在 SQLite 数据库与纯文本 SQL 转储之间相互转换
 （便于检查，或在不同机器之间转移）：
 
 ```bash
-x-ui migrate-db --dump /root/x-ui.sql       # SQLite -> SQL text
-x-ui migrate-db --restore /root/x-ui.sql     # SQL text -> SQLite
+bpn migrate-db --dump /root/x-ui.sql       # SQLite -> SQL text
+bpn migrate-db --restore /root/x-ui.sql     # SQL text -> SQLite
 ```
 
 若想改用 PostgreSQL，请参阅[数据库](/docs/reference/database)。

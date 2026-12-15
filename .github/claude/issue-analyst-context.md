@@ -14,7 +14,7 @@ question it already answers.
 
 ## Stack
 
-3x-ui is an open-source web control panel for managing Xray-core servers.
+BPN is an open-source web control panel for managing Xray-core servers.
 
 - Backend: Go 1.27, module `github.com/mhsanaei/3x-ui/v3`, Gin and GORM.
 - It runs Xray-core as a managed child process (`internal/xray/process.go`) and
@@ -41,7 +41,7 @@ question it already answers.
 
 | area | path |
 | --- | --- |
-| entry point + `x-ui` CLI | `main.go` |
+| entry point + `bpn` CLI | `main.go` |
 | env parsing | `internal/config/` |
 | schema, migrations | `internal/database/`, `internal/database/model/` |
 | Xray child process + config | `internal/xray/` |
@@ -171,9 +171,9 @@ test that cannot fail is invisible to CI. `make verify` is the local gate.
 
 ## Support facts reporters get wrong
 
-- Linux install: `bash <(curl -Ls https://raw.githubusercontent.com/mhsanaei/3x-ui/master/install.sh)`
+- Linux install: `bash <(curl -Ls https://raw.githubusercontent.com/XBLACKER73/3X-UI-BlackPN/main/install.sh)`
 - Install generates a RANDOM username, password and web base path — never
-  admin/admin. The `x-ui` menu on the server shows or resets them.
+  admin/admin. The `bpn` menu on the server shows or resets them.
 - The installer service environment file is DISTRO-DEPENDENT:
   `/etc/default/x-ui` (Debian/Ubuntu), `/etc/conf.d/x-ui` (Arch),
   `/etc/sysconfig/x-ui` (RHEL/Fedora). Naming the wrong one means the reporter's
@@ -181,7 +181,7 @@ test that cannot fail is invisible to CI. `make verify` is the local gate.
   and nothing happened".
 - Windows is supported. There the database sits next to the executable, not in
   `/etc` — never quote the Linux path to a Windows user.
-- SQLite to PostgreSQL: `x-ui migrate-db --dsn "postgres://..."`, then set
+- SQLite to PostgreSQL: `bpn migrate-db --dsn "postgres://..."`, then set
   `XUI_DB_TYPE`/`XUI_DB_DSN` in that file and `systemctl restart x-ui`. The
   source SQLite file is left in place.
 - Docker image `ghcr.io/mhsanaei/3x-ui`; PostgreSQL profile

@@ -12,7 +12,7 @@ xui_service="${XUI_SERVICE:=/etc/systemd/system}"
 # check root
 [[ $EUID -ne 0 ]] && echo -e "${red}Fatal error: ${plain} Please run this script with root privilege \n " && exit 1
 
-# BlackPN fork. The installer, the release archive it downloads, and the helper
+# BPN fork. The installer, the release archive it downloads, and the helper
 # scripts it installs all come from this repository.
 XUI_REPO="${XUI_REPO:-XBLACKER73/3X-UI-BlackPN}"
 XUI_BRANCH="${XUI_BRANCH:-main}"
@@ -969,7 +969,7 @@ pg_ensure_hba_password_auth() {
     local tmp
     tmp=$(mktemp) || return 1
     {
-        echo "# Added by 3x-ui: allow password logins for the panel database."
+        echo "# Added by BPN: allow password logins for the panel database."
         echo "host    ${pg_db}    all    127.0.0.1/32    md5"
         echo "host    ${pg_db}    all    ::1/128         md5"
         cat "${hba_file}"
@@ -1234,7 +1234,7 @@ setup_ssl_certificate() {
 
     if [ $? -ne 0 ]; then
         echo -e "${yellow}Failed to issue certificate for ${domain}${plain}"
-        echo -e "${yellow}Please ensure port 80 is open and try again later with: x-ui${plain}"
+        echo -e "${yellow}Please ensure port 80 is open and try again later with: bpn${plain}"
         rm -rf ~/.acme.sh/${domain} ~/.acme.sh/${domain}_ecc 2> /dev/null
         rm -rf "$certPath" 2> /dev/null
         return 1
@@ -1363,7 +1363,7 @@ setup_ip_certificate() {
     fi
 
     echo -e "${green}IP certificate installed and configured successfully!${plain}"
-    echo -e "${green}Certificate valid for ~6 days, auto-renews via the x-ui IP certificate job.${plain}"
+    echo -e "${green}Certificate valid for ~6 days, auto-renews via the BPN IP certificate job.${plain}"
     return 0
 }
 
@@ -1502,7 +1502,7 @@ ssl_cert_issue() {
                 reloadCmd="systemctl reload nginx ; systemctl restart x-ui"
                 ;;
             2)
-                echo -e "${yellow}It's recommended to put x-ui restart at the end${plain}"
+                echo -e "${yellow}It's recommended to put the panel restart at the end${plain}"
                 read -rp "Please enter your custom reloadcmd: " reloadCmd
                 echo -e "${green}Reloadcmd is: ${reloadCmd}${plain}"
                 ;;
@@ -1667,11 +1667,11 @@ prompt_and_setup_ssl() {
 
             local ipv6_addr
             if ! ip_ssl_ipv4 "$server_ip"; then
-                echo -e "${red}✗ IP certificate setup failed. Provide a valid public IPv4 address in the x-ui menu.${plain}"
+                echo -e "${red}✗ IP certificate setup failed. Provide a valid public IPv4 address in the BPN menu.${plain}"
                 SSL_HOST="${server_ip}"
             elif ! ipv6_addr=$(ip_ssl_select_ipv6 "$((1 - NONINTERACTIVE))" "${XUI_SSL_IPV6:-}"); then
                 # A refused address neither shrinks the requested certificate nor aborts the install.
-                echo -e "${red}✗ IP certificate setup failed. Correct XUI_SSL_IPV6, then issue it from the x-ui menu.${plain}"
+                echo -e "${red}✗ IP certificate setup failed. Correct XUI_SSL_IPV6, then issue it from the BPN menu.${plain}"
                 SSL_HOST="${server_ip}"
             else
                 # Stop panel if running (port 80 needed)
@@ -1735,7 +1735,7 @@ prompt_and_setup_ssl() {
                 fi
             done
 
-            # 3.4 Apply Settings via x-ui binary
+            # 3.4 Apply Settings via the BPN binary
             ${xui_folder}/x-ui cert -webCert "$custom_cert" -webCertKey "$custom_key" > /dev/null 2>&1
 
             # Set SSL_HOST for composing Panel URL
@@ -2150,11 +2150,11 @@ load_xui_env() {
 
 # Delegate only to releases that can honor and persist the administrator's choice.
 setup_fail2ban() {
-    if [[ ! -x /usr/bin/x-ui ]] || ! grep -Fq 'setup_fail2ban_for_lifecycle()' /usr/bin/x-ui; then
+    if [[ ! -x /usr/bin/bpn ]] || ! grep -Fq 'setup_fail2ban_for_lifecycle()' /usr/bin/bpn; then
         echo -e "${yellow}This release does not support the persistent IP Limit setup policy. Skipping automatic setup.${plain}"
         return 0
     fi
-    if ! /usr/bin/x-ui setup-fail2ban "${1:-install}"; then
+    if ! /usr/bin/bpn setup-fail2ban "${1:-install}"; then
         echo -e "${yellow}Fail2ban setup did not finish. Use the IP Limit menu to check its configuration.${plain}"
     fi
     return 0
@@ -2309,7 +2309,7 @@ EOF
 # atomic mv, so a failed cp/curl or an interrupted mv never leaves a
 # truncated unit file at the live path -- systemd would then fail to parse
 # it on the next daemon-reload/start. Same pattern already used for
-# /usr/bin/x-ui elsewhere in this script. source_is_url picks cp (from a
+# /usr/bin/bpn elsewhere in this script. source_is_url picks cp (from a
 # file already extracted from the release tarball) vs curl (GitHub fallback).
 _install_xui_service_unit() {
     local source="$1"
@@ -2411,7 +2411,7 @@ print_install_summary() {
     local version="$1" result_file="/etc/x-ui/install-result.env"
     step_finish
     INSTALL_OK=1
-    printf '\033[0;32m\u2714\033[0m 3X-UI BlackPN %s installed and running\n' "${version}" >&3
+    printf '\033[0;32m\u2714\033[0m BPN %s installed and running\n' "${version}" >&3
     if [[ -f "${result_file}" ]]; then
         (
             set -a
@@ -2422,7 +2422,7 @@ print_install_summary() {
         )
         printf '  %-9s %s\n' "saved to:" "${result_file}" >&3
     else
-        printf '  run "x-ui settings" to see the panel port and the login\n' >&3
+        printf '  run "bpn settings" to see the panel port and the login\n' >&3
     fi
     printf '  %-9s %s\n' "log:" "${XUI_LOG}" >&3
 }
@@ -2437,22 +2437,22 @@ install_x-ui() {
 
     # Download resources
     if [ $# == 0 ]; then
-        step "resolving the latest BlackPN release"
+        step "resolving the latest BPN release"
         tag_version=$(resolve_latest_tag)
         if [[ ! -n "$tag_version" ]]; then
-            echo -e "${red}Failed to fetch x-ui version, it may be due to GitHub API restrictions, please try it later${plain}"
+            echo -e "${red}Failed to fetch BPN version, it may be due to GitHub API restrictions, please try it later${plain}"
             exit 1
         fi
-        echo -e "Got x-ui latest version: ${tag_version}, beginning the installation..."
+        echo -e "Got BPN latest version: ${tag_version}, beginning the installation..."
         step "downloading ${tag_version} for $(arch)"
         curl -fLR --retry 5 --retry-delay 3 --connect-timeout 15 --speed-limit 1 --speed-time 300 -o ${xui_folder}-linux-$(arch).tar.gz https://github.com/${XUI_REPO}/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz
         if [[ $? -ne 0 ]]; then
-            echo -e "${red}Downloading x-ui failed, please be sure that your server can access GitHub ${plain}"
+            echo -e "${red}Downloading BPN failed, please be sure that your server can access GitHub ${plain}"
             exit 1
         fi
         if [[ ! -s ${xui_folder}-linux-$(arch).tar.gz ]]; then
             rm ${xui_folder}-linux-$(arch).tar.gz -f
-            echo -e "${red}Downloaded x-ui release archive is empty${plain}"
+            echo -e "${red}Downloaded BPN release archive is empty${plain}"
             exit 1
         fi
         verify_release_checksum "https://github.com/${XUI_REPO}/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz" "${xui_folder}-linux-$(arch).tar.gz"
@@ -2475,16 +2475,16 @@ install_x-ui() {
         fi
 
         url="https://github.com/${XUI_REPO}/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz"
-        echo -e "Beginning to install x-ui ${tag_version}"
+        echo -e "Beginning to install BPN ${tag_version}"
         step "downloading ${tag_version} for $(arch)"
         curl -fLR --retry 5 --retry-delay 3 --connect-timeout 15 --speed-limit 1 --speed-time 300 -o ${xui_folder}-linux-$(arch).tar.gz ${url}
         if [[ $? -ne 0 ]]; then
-            echo -e "${red}Download x-ui ${tag_version} failed, please check if the version exists ${plain}"
+            echo -e "${red}Download BPN ${tag_version} failed, please check if the version exists ${plain}"
             exit 1
         fi
         if [[ ! -s ${xui_folder}-linux-$(arch).tar.gz ]]; then
             rm ${xui_folder}-linux-$(arch).tar.gz -f
-            echo -e "${red}Downloaded x-ui release archive is empty${plain}"
+            echo -e "${red}Downloaded BPN release archive is empty${plain}"
             exit 1
         fi
         verify_release_checksum "${url}" "${xui_folder}-linux-$(arch).tar.gz"
@@ -2500,7 +2500,7 @@ install_x-ui() {
     local required_files=("x-ui.sh")
     [[ $release == "alpine" ]] && required_files+=("x-ui.rc")
     require_repo_files "${script_ref}" "${required_files[@]}"
-    local xui_script_temp="/usr/bin/x-ui-temp.$$"
+    local xui_script_temp="/usr/bin/bpn-temp.$$"
     rm -f "${xui_script_temp}"
     curl -fLRo "${xui_script_temp}" "https://raw.githubusercontent.com/${XUI_REPO}/${script_ref}/x-ui.sh"
     if [[ $? -ne 0 ]]; then
@@ -2514,7 +2514,7 @@ install_x-ui() {
         exit 1
     fi
 
-    # Stop x-ui service and remove old resources
+    # Stop the BPN service and remove old resources
     step "stopping the old service and cleaning files"
     local custom_bin_backup=""
     if [[ -e ${xui_folder}/ ]]; then
@@ -2523,7 +2523,7 @@ install_x-ui() {
         else
             systemctl stop x-ui
         fi
-        # Kill any leftover mtg (MTProto) sidecars. x-ui runs them outside its own
+        # Kill any leftover mtg (MTProto) sidecars. BPN runs them outside its own
         # lifecycle, so on Linux a stale one can survive the stop and keep holding
         # an inbound port with an outdated secret, silently breaking new clients.
         # The freshly installed panel respawns a clean mtg per inbound on start.
@@ -2565,7 +2565,7 @@ install_x-ui() {
     if [[ $? -ne 0 ]]; then
         rm x-ui-linux-$(arch).tar.gz -f
         rm -f "${xui_script_temp}"
-        echo -e "${red}Failed to extract the x-ui release archive -- the previous installation has already been removed, so the panel will not start until this is fixed; try running the installer again${plain}"
+        echo -e "${red}Failed to extract the BPN release archive -- the previous installation has already been removed, so the panel will not start until this is fixed; try running the installer again${plain}"
         exit 1
     fi
     rm x-ui-linux-$(arch).tar.gz -f
@@ -2574,7 +2574,7 @@ install_x-ui() {
     cd x-ui
     if [[ $? -ne 0 || ! -s x-ui ]]; then
         rm -f "${xui_script_temp}"
-        echo -e "${red}Extracted x-ui archive is missing the x-ui binary -- the previous installation has already been removed, so the panel will not start until this is fixed; try running the installer again${plain}"
+        echo -e "${red}Extracted BPN archive is missing the BPN binary -- the previous installation has already been removed, so the panel will not start until this is fixed; try running the installer again${plain}"
         exit 1
     fi
     chmod +x x-ui
@@ -2639,14 +2639,18 @@ install_x-ui() {
     rm -f bin/tuic-server bin/tuic-server-* > /dev/null 2>&1 || true
     rm -rf bin/tuic > /dev/null 2>&1 || true
 
-    # Update x-ui cli and se set permission
-    mv -f "${xui_script_temp}" /usr/bin/x-ui
+    # Install the BPN management script and set permissions
+    mv -f "${xui_script_temp}" /usr/bin/bpn
     if [[ $? -ne 0 ]]; then
         rm -f "${xui_script_temp}"
-        echo -e "${red}Failed to install x-ui.sh${plain}"
+        echo -e "${red}Failed to install the BPN management script${plain}"
         exit 1
     fi
-    chmod +x /usr/bin/x-ui
+    chmod +x /usr/bin/bpn
+    # Drop the management script path used by older releases.
+    if [ -f /usr/bin/x-ui ] && ! [ /usr/bin/x-ui -ef /usr/bin/bpn ]; then
+        rm -f /usr/bin/x-ui
+    fi
     mkdir -p /var/log/x-ui
     step "writing the panel settings (port, random login, access path)"
     config_after_install
@@ -2761,7 +2765,7 @@ install_x-ui() {
             echo -e "${green}Setting up systemd unit...${plain}"
             chown root:root ${xui_service}/x-ui.service > /dev/null 2>&1
             chmod 644 ${xui_service}/x-ui.service > /dev/null 2>&1
-            step "starting the x-ui service"
+            step "starting the BPN service"
             systemctl daemon-reload
             systemctl enable x-ui
             systemctl restart x-ui
@@ -2774,25 +2778,25 @@ install_x-ui() {
     if [[ "${XUI_QUIET}" == "1" ]]; then
         print_install_summary "${tag_version}"
     fi
-    echo -e "${green}x-ui ${tag_version}${plain} installation finished, it is running now..."
+    echo -e "${green}BPN ${tag_version}${plain} installation finished, it is running now..."
     echo -e ""
     echo -e "┌───────────────────────────────────────────────────────┐
-│  ${blue}x-ui control menu usages (subcommands):${plain}              │
+│  ${blue}bpn control menu usages (subcommands):${plain}               │
 │                                                       │
-│  ${blue}x-ui${plain}              - Admin Management Script          │
-│  ${blue}x-ui start${plain}        - Start                            │
-│  ${blue}x-ui stop${plain}         - Stop                             │
-│  ${blue}x-ui restart${plain}      - Restart                          │
-│  ${blue}x-ui status${plain}       - Current Status                   │
-│  ${blue}x-ui settings${plain}     - Current Settings                 │
-│  ${blue}x-ui enable${plain}       - Enable Autostart on OS Startup   │
-│  ${blue}x-ui disable${plain}      - Disable Autostart on OS Startup  │
-│  ${blue}x-ui log${plain}          - Check logs                       │
-│  ${blue}x-ui banlog${plain}       - Check Fail2ban ban logs          │
-│  ${blue}x-ui update${plain}       - Update                           │
-│  ${blue}x-ui legacy${plain}       - Legacy version                   │
-│  ${blue}x-ui install${plain}      - Install                          │
-│  ${blue}x-ui uninstall${plain}    - Uninstall                        │
+│  ${blue}bpn${plain}              - Admin Management Script           │
+│  ${blue}bpn start${plain}        - Start                             │
+│  ${blue}bpn stop${plain}         - Stop                              │
+│  ${blue}bpn restart${plain}      - Restart                           │
+│  ${blue}bpn status${plain}       - Current Status                    │
+│  ${blue}bpn settings${plain}     - Current Settings                  │
+│  ${blue}bpn enable${plain}       - Enable Autostart on OS Startup    │
+│  ${blue}bpn disable${plain}      - Disable Autostart on OS Startup   │
+│  ${blue}bpn log${plain}          - Check logs                        │
+│  ${blue}bpn banlog${plain}       - Check Fail2ban ban logs           │
+│  ${blue}bpn update${plain}       - Update                            │
+│  ${blue}bpn legacy${plain}       - Legacy version                    │
+│  ${blue}bpn install${plain}      - Install                           │
+│  ${blue}bpn uninstall${plain}    - Uninstall                         │
 └───────────────────────────────────────────────────────┘"
 }
 
@@ -2836,7 +2840,7 @@ ask_yes_no() {
 setup_wizard() {
     local choice="" port="" username="" password="" base_path="" ssl="" domain="" use_custom=0
     printf '\033[2J\033[H' >&3
-    printf '\n  \033[1;36m3X-UI BlackPN\033[0m  installer\n' >&3
+    printf '\n  \033[1;36mBPN\033[0m  installer\n' >&3
     printf '  \033[2mAnswer a few questions, then the install runs by itself.\033[0m\n\n' >&3
 
     printf '  \033[1mDatabase\033[0m\n' >&3
@@ -2931,7 +2935,7 @@ if [[ "${XUI_QUIET}" == "1" ]]; then
         setup_wizard
     fi
     printf '\033[2J\033[H' >&3
-    printf '\n  \033[1;36m3X-UI BlackPN\033[0m  installer\n\n' >&3
+    printf '\n  \033[1;36mBPN\033[0m  installer\n\n' >&3
     NONINTERACTIVE=1
     export NONINTERACTIVE
     XUI_ASK=0
