@@ -63,15 +63,16 @@ type execFunc func(ctx context.Context, name string, args []string, env []string
 
 // Service manages local Overal-Tun tunnels and remote Iran deployments.
 type Service struct {
-	commandPath string
-	deployPath  string
-	secretDir   string
-	goos        string
-	isRoot      func() bool
-	lookPath    func(string) (string, error)
-	exec        execFunc
-	localIP     func() string
-	now         func() time.Time
+	commandPath    string
+	deployPath     string
+	secretDir      string
+	goos           string
+	isRoot         func() bool
+	lookPath       func(string) (string, error)
+	exec           execFunc
+	findSystemdRun func() (string, error)
+	localIP        func() string
+	now            func() time.Time
 
 	installMu sync.Mutex
 
@@ -84,16 +85,17 @@ type Service struct {
 // NewService builds a Service wired to the real host.
 func NewService() *Service {
 	return &Service{
-		commandPath: defaultCommandPath,
-		deployPath:  defaultDeployPath,
-		secretDir:   defaultSecretDir(),
-		goos:        runtime.GOOS,
-		isRoot:      func() bool { return os.Geteuid() == 0 },
-		lookPath:    exec.LookPath,
-		exec:        defaultExec,
-		localIP:     detectLocalIP,
-		now:         time.Now,
-		jobs:        map[string]*Job{},
+		commandPath:    defaultCommandPath,
+		deployPath:     defaultDeployPath,
+		secretDir:      defaultSecretDir(),
+		goos:           runtime.GOOS,
+		isRoot:         func() bool { return os.Geteuid() == 0 },
+		lookPath:       exec.LookPath,
+		exec:           defaultExec,
+		findSystemdRun: locateSystemdRun,
+		localIP:        detectLocalIP,
+		now:            time.Now,
+		jobs:           map[string]*Job{},
 	}
 }
 
@@ -244,6 +246,61 @@ func detectLocalIP() string {
 	return ""
 }
 
+// locateSystemdRun reports whether this host can launch transient systemd units.
+// Inside the panel service ProtectSystem=full makes /usr and /etc read-only, so
+// Overal-Tun installs and engine actions must run outside that sandbox via
+// systemd-run, just like the web updater.
+func locateSystemdRun() (string, error) {
+	if info, err := os.Stat("/run/systemd/system"); err != nil || !info.IsDir() {
+		return "", errors.New("systemd is not running")
+	}
+	return exec.LookPath("systemd-run")
+}
+
+// systemdRunUnavailable matches failures to reach the systemd manager (e.g. a
+// container without systemd) so runCommand can fall back to a direct child.
+func systemdRunUnavailable(text string) bool {
+	trimmed := strings.TrimSpace(text)
+	return strings.HasPrefix(trimmed, "System has not been booted with systemd") ||
+		strings.HasPrefix(trimmed, "Failed to connect to bus") ||
+		strings.HasPrefix(trimmed, "Failed to determine whether bus is available")
+}
+
+// runCommand executes a host command. On a systemd host it runs in a transient
+// unit outside the panel service sandbox; otherwise it falls back to a direct
+// child process (writable filesystems in containers/non-systemd hosts).
+func (s *Service) runCommand(ctx context.Context, name string, args []string, env []string, timeout time.Duration, onLine func(string)) (string, string, error) {
+	if s.findSystemdRun == nil {
+		return s.exec(ctx, name, args, env, timeout, onLine)
+	}
+	systemdRun, err := s.findSystemdRun()
+	if err != nil || systemdRun == "" {
+		return s.exec(ctx, name, args, env, timeout, onLine)
+	}
+	command := name
+	if !filepath.IsAbs(command) && s.lookPath != nil {
+		if resolved, lookErr := s.lookPath(name); lookErr == nil {
+			command = resolved
+		}
+	}
+	runArgs := []string{
+		"--quiet",
+		"--pipe",
+		"--wait",
+		"--unit", "bpn-overtun-" + newJobID(),
+	}
+	for _, kv := range env {
+		runArgs = append(runArgs, "--setenv", kv)
+	}
+	runArgs = append(runArgs, command)
+	runArgs = append(runArgs, args...)
+	stdout, stderr, runErr := s.exec(ctx, systemdRun, runArgs, nil, timeout, onLine)
+	if runErr != nil && systemdRunUnavailable(stdout+"\n"+stderr) {
+		return s.exec(ctx, name, args, env, timeout, onLine)
+	}
+	return stdout, stderr, runErr
+}
+
 // defaultExec runs a command with an optional timeout and line streaming.
 func defaultExec(ctx context.Context, name string, args []string, env []string, timeout time.Duration, onLine func(string)) (string, string, error) {
 	if timeout > 0 {
@@ -348,12 +405,6 @@ func (s *Service) fileExists(path string) bool {
 	return err == nil && !info.IsDir()
 }
 
-func sameFile(a, b string) bool {
-	infoA, errA := os.Stat(a)
-	infoB, errB := os.Stat(b)
-	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
-}
-
 func (s *Service) environmentReason() string {
 	if s.goos != "linux" {
 		return "Overal-Tun is only available when the panel runs on a Linux server"
@@ -400,6 +451,56 @@ func (s *Service) Status() StatusResponse {
 	return status
 }
 
+// installEngineScript installs a staged copy of the engine into the target
+// directory, refreshes its aliases and, when needed, creates the deploy helper.
+// It runs outside the panel service sandbox via runCommand.
+const installEngineScript = `set -eu
+stage="$1"
+target="$2"
+deploy="$3"
+bin_dir=$(dirname -- "$target")
+mkdir -p -- "$bin_dir"
+tmp="$target.tmp.$$"
+trap 'rm -f -- "$tmp"' EXIT
+cp -- "$stage" "$tmp"
+chmod 0755 -- "$tmp"
+mv -f -- "$tmp" "$target"
+trap - EXIT
+for alias in overtun Over-Tun; do
+	link="$bin_dir/$alias"
+	if [ "$link" != "$target" ] && [ ! "$link" -ef "$target" ]; then
+		ln -sfn -- "$target" "$link"
+	fi
+done
+if [ ! -f "$deploy" ]; then
+	bash -c 'source "$1" && write_deploy_engine' _ "$target"
+fi
+test -f "$deploy"
+`
+
+func (s *Service) stageEngine() (string, error) {
+	file, err := os.CreateTemp("", "overtun-engine-*.sh")
+	if err != nil {
+		return "", err
+	}
+	name := file.Name()
+	if _, err := file.Write(tunnelScript); err != nil {
+		_ = file.Close()
+		_ = os.Remove(name)
+		return "", err
+	}
+	if err := file.Chmod(0o600); err != nil {
+		_ = file.Close()
+		_ = os.Remove(name)
+		return "", err
+	}
+	if err := file.Close(); err != nil {
+		_ = os.Remove(name)
+		return "", err
+	}
+	return name, nil
+}
+
 // Install writes the bundled tunnel engine and prepares the deploy helper on
 // the panel host. It is safe to call repeatedly.
 func (s *Service) Install(ctx context.Context) error {
@@ -409,36 +510,31 @@ func (s *Service) Install(ctx context.Context) error {
 	s.installMu.Lock()
 	defer s.installMu.Unlock()
 
-	if err := os.MkdirAll(filepath.Dir(s.commandPath), 0o755); err != nil {
-		return fmt.Errorf("create engine directory: %w", err)
-	}
-	current, readErr := os.ReadFile(s.commandPath)
-	if readErr != nil || !bytes.Equal(current, tunnelScript) {
-		tmp := s.commandPath + ".tmp"
-		if err := os.WriteFile(tmp, tunnelScript, 0o755); err != nil {
-			return fmt.Errorf("write tunnel engine: %w", err)
-		}
-		_ = os.Chmod(tmp, 0o755)
-		if err := os.Rename(tmp, s.commandPath); err != nil {
-			_ = os.Remove(tmp)
-			return fmt.Errorf("install tunnel engine: %w", err)
-		}
-	}
 	binDir := filepath.Dir(s.commandPath)
-	for _, alias := range []string{"overtun", "Over-Tun"} {
-		link := filepath.Join(binDir, alias)
-		if sameFile(link, s.commandPath) {
-			// On case-insensitive filesystems the alias already resolves to the
-			// installed script; removing it would delete the engine itself.
-			continue
+	current, readErr := os.ReadFile(s.commandPath)
+	upToDate := readErr == nil && bytes.Equal(current, tunnelScript) && s.fileExists(s.deployPath)
+	if upToDate {
+		aliasesOK := true
+		for _, alias := range []string{"overtun", "Over-Tun"} {
+			if !s.fileExists(filepath.Join(binDir, alias)) {
+				aliasesOK = false
+				break
+			}
 		}
-		_ = os.Remove(link)
-		_ = os.Symlink(s.commandPath, link)
+		if aliasesOK {
+			return nil
+		}
 	}
-	if !s.fileExists(s.deployPath) {
-		if _, stderr, err := s.exec(ctx, "bash", []string{"-c", `source "$1" && write_deploy_engine`, "_", s.commandPath}, nil, commandTimeout, nil); err != nil {
-			return fmt.Errorf("prepare deploy helper: %s", execErrText(stderr, err))
-		}
+	staged, err := s.stageEngine()
+	if err != nil {
+		return fmt.Errorf("stage tunnel engine: %w", err)
+	}
+	defer os.Remove(staged)
+	if _, stderr, err := s.runCommand(ctx, "bash", []string{"-c", installEngineScript, "_", staged, s.commandPath, s.deployPath}, nil, commandTimeout, nil); err != nil {
+		return fmt.Errorf("install tunnel engine: %s", execErrText(stderr, err))
+	}
+	if !s.fileExists(s.commandPath) {
+		return errors.New("the tunnel engine was not created")
 	}
 	if !s.fileExists(s.deployPath) {
 		return errors.New("the tunnel deploy helper was not created")
@@ -728,7 +824,7 @@ func (s *Service) TestSSH(ctx context.Context, req TestSSHRequest) (*SSHTestResu
 		return nil, err
 	}
 	defer os.Remove(secretPath)
-	stdout, stderr, err := s.exec(ctx, "python3", []string{s.deployPath, "--test", secretPath}, nil, sshTestTimeout, nil)
+	stdout, stderr, err := s.runCommand(ctx, "python3", []string{s.deployPath, "--test", secretPath}, nil, sshTestTimeout, nil)
 	cleanOut := strings.TrimSpace(scrub(req.SSHPass, stdout))
 	if cleanOut == "" {
 		return nil, fmt.Errorf("SSH test failed: %s", scrub(req.SSHPass, execErrText(stderr, err)))
@@ -759,7 +855,7 @@ func (s *Service) List(ctx context.Context) ([]Tunnel, error) {
 	if !s.fileExists(s.commandPath) {
 		return []Tunnel{}, nil
 	}
-	stdout, stderr, err := s.exec(ctx, s.commandPath, []string{"list"}, nil, 20*time.Second, nil)
+	stdout, stderr, err := s.runCommand(ctx, s.commandPath, []string{"list"}, nil, 20*time.Second, nil)
 	if err != nil {
 		return nil, fmt.Errorf("list tunnels: %s", execErrText(stderr, err))
 	}
@@ -879,7 +975,7 @@ func (s *Service) trimJobsLocked() {
 }
 
 func (s *Service) runDeploy(secretPath, jobID, password string) {
-	stdout, stderr, err := s.exec(context.Background(), "python3", []string{s.deployPath, "--run", secretPath}, nil, deployTimeout, func(line string) {
+	stdout, stderr, err := s.runCommand(context.Background(), "python3", []string{s.deployPath, "--run", secretPath}, nil, deployTimeout, func(line string) {
 		s.appendJobLine(jobID, password, line)
 	})
 	_ = os.Remove(secretPath)
@@ -1035,7 +1131,7 @@ func (s *Service) Action(ctx context.Context, req ActionRequest) (*ActionResult,
 	default:
 		return nil, errors.New("unsupported tunnel action")
 	}
-	stdout, stderr, err := s.exec(ctx, s.commandPath, args, nil, commandTimeout, nil)
+	stdout, stderr, err := s.runCommand(ctx, s.commandPath, args, nil, commandTimeout, nil)
 	output := strings.TrimSpace(stripANSI(stdout + stderr))
 	if err != nil && output == "" {
 		output = execErrText(stderr, err)

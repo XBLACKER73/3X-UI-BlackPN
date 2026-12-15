@@ -56,7 +56,44 @@ func newTestService(t *testing.T) (*Service, *fakeHost) {
 	svc.lookPath = func(name string) (string, error) { return "/usr/bin/" + name, nil }
 	svc.localIP = func() string { return "203.0.113.10" }
 	svc.exec = host.exec
+	svc.findSystemdRun = nil
 	return svc, host
+}
+
+func simulateInstallShell(t *testing.T, svc *Service, args []string) (string, string, error) {
+	t.Helper()
+	if len(args) == 7 {
+		args = args[1:]
+	}
+	if len(args) != 6 || args[0] != "-c" || args[2] != "_" {
+		return "", "", errors.New("unexpected install shell invocation")
+	}
+	staged, target, deploy := args[3], args[4], args[5]
+	if target != svc.commandPath || deploy != svc.deployPath {
+		return "", "", errors.New("unexpected install paths")
+	}
+	script, err := os.ReadFile(staged)
+	if err != nil {
+		return "", "", err
+	}
+	if err := os.WriteFile(target, script, 0o755); err != nil {
+		return "", "", err
+	}
+	if err := os.WriteFile(deploy, []byte("#!/usr/bin/env python3\n"), 0o755); err != nil {
+		return "", "", err
+	}
+	binDir := filepath.Dir(target)
+	for _, alias := range []string{"overtun", "Over-Tun"} {
+		link := filepath.Join(binDir, alias)
+		if strings.EqualFold(link, target) {
+			// "Over-Tun" and "over-tun" are the same path on Windows.
+			continue
+		}
+		if err := os.WriteFile(link, []byte("alias\n"), 0o755); err != nil {
+			return "", "", err
+		}
+	}
+	return "", "", nil
 }
 
 func installFakeEngine(t *testing.T, svc *Service) {
@@ -93,7 +130,7 @@ func TestInstallWritesBundledEngineAndDeployHelper(t *testing.T) {
 	svc, host := newTestService(t)
 	host.fn = func(ctx context.Context, name string, args []string, env []string, timeout time.Duration, onLine func(string)) (string, string, error) {
 		if name == "bash" {
-			return "", "", os.WriteFile(svc.deployPath, []byte("#!/usr/bin/env python3\n"), 0o755)
+			return simulateInstallShell(t, svc, args)
 		}
 		return "", "", nil
 	}
@@ -120,6 +157,64 @@ func TestInstallWritesBundledEngineAndDeployHelper(t *testing.T) {
 	}
 	if len(host.recorded()) != 1 {
 		t.Fatalf("expected no extra commands on second install, got %+v", host.recorded())
+	}
+}
+
+func TestInstallRunsInSystemdTransientUnitWhenAvailable(t *testing.T) {
+	svc, host := newTestService(t)
+	svc.findSystemdRun = func() (string, error) { return "/usr/bin/systemd-run", nil }
+	host.fn = func(ctx context.Context, name string, args []string, env []string, timeout time.Duration, onLine func(string)) (string, string, error) {
+		if name != "/usr/bin/systemd-run" {
+			return "", "", errors.New("expected systemd-run invocation")
+		}
+		joined := strings.Join(args, " ")
+		for _, want := range []string{"--pipe", "--wait", "--unit bpn-overtun-", "bash"} {
+			if !strings.Contains(joined, want) {
+				t.Fatalf("systemd-run args missing %q: %v", want, args)
+			}
+		}
+		if args[len(args)-7] != "/usr/bin/bash" {
+			t.Fatalf("expected resolved bash path, got args: %v", args)
+		}
+		return simulateInstallShell(t, svc, args[len(args)-7:])
+	}
+	if err := svc.Install(context.Background()); err != nil {
+		t.Fatalf("install via systemd-run: %v", err)
+	}
+	got, err := os.ReadFile(svc.commandPath)
+	if err != nil || !bytes.Equal(got, tunnelScript) {
+		t.Fatalf("installed script mismatch (err=%v)", err)
+	}
+	if _, err := os.Stat(svc.deployPath); err != nil {
+		t.Fatalf("deploy helper missing: %v", err)
+	}
+	if calls := host.recorded(); len(calls) != 1 || calls[0].name != "/usr/bin/systemd-run" {
+		t.Fatalf("expected one systemd-run call, got %+v", calls)
+	}
+}
+
+func TestRunCommandFallsBackWhenSystemdBusUnavailable(t *testing.T) {
+	svc, host := newTestService(t)
+	installFakeEngine(t, svc)
+	svc.findSystemdRun = func() (string, error) { return "/usr/bin/systemd-run", nil }
+	host.fn = func(ctx context.Context, name string, args []string, env []string, timeout time.Duration, onLine func(string)) (string, string, error) {
+		if name == "/usr/bin/systemd-run" {
+			return "", "Failed to connect to bus: No such file or directory", errors.New("exit status 1")
+		}
+		if name != svc.commandPath || len(args) != 1 || args[0] != "list" {
+			return "", "", errors.New("unexpected direct fallback command")
+		}
+		return "main|My Tunnel|kharej|wss|8443|2022,2053|active\n", "", nil
+	}
+	rows, err := svc.List(context.Background())
+	if err != nil {
+		t.Fatalf("list via fallback: %v", err)
+	}
+	if len(rows) != 1 || rows[0].ID != "main" {
+		t.Fatalf("unexpected tunnels: %+v", rows)
+	}
+	if calls := host.recorded(); len(calls) != 2 || calls[0].name != "/usr/bin/systemd-run" || calls[1].name != svc.commandPath {
+		t.Fatalf("expected systemd-run then direct fallback, got %+v", calls)
 	}
 }
 
