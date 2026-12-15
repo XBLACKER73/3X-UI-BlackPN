@@ -12,8 +12,9 @@ _openapi:
     - ./public/openapi.json
   toc:
     - depth: 2
-      title: Read the shop settings (open state, card, sale inbounds, wallet, trial).
-      url: '#read-the-shop-settings-open-state-card-sale-inbounds-wallet-trial'
+      title: Read the shop settings (open state, card, sale inbounds, wallet, trial,
+        pay as you go).
+      url: '#read-the-shop-settings-open-state-card-sale-inbounds-wallet-trial-pay-as-you-go'
     - depth: 2
       title: Save the shop settings without touching the plans. An unpaid order is
         cancelled after unpaidHours, so a forgotten checkout cannot block the
@@ -24,8 +25,11 @@ _openapi:
         amounts. rejectReasons holds the canned notes an admin attaches when
         refusing an order, and deliverNotes the lines offered when approving
         one. A feedback question, when enabled, asks a delivered buyer after
-        feedbackDelayHours how it went and forwards the answer.
-      url: '#save-the-shop-settings-without-touching-the-plans-an-unpaid-order-is-cancelled-after-unpaidhours-so-a-forgotten-checkout-cannot-block-the-buyer-0-keeps-it-open-a-sale-takes-salepercent-off-every-plan-between-its-two-optional-timestamps-a-daily-report-goes-to-the-admins-at-reporthour-on-the-server-clock-the-payment-note-and-the-support-link-dress-the-two-payment-screens-and-topuppresets-offers-quick-wallet-amounts-rejectreasons-holds-the-canned-notes-an-admin-attaches-when-refusing-an-order-and-delivernotes-the-lines-offered-when-approving-one-a-feedback-question-when-enabled-asks-a-delivered-buyer-after-feedbackdelayhours-how-it-went-and-forwards-the-answer'
+        feedbackDelayHours how it went and forwards the answer. paygEnable opens
+        pay as you go at paygBasePrice plus paygPricePerGb and paygPricePerDay,
+        rounded up to paygRoundTo, inside the GB and day ranges and steps, with
+        optional paygPresets and paygNote.
+      url: '#save-the-shop-settings-without-touching-the-plans-an-unpaid-order-is-cancelled-after-unpaidhours-so-a-forgotten-checkout-cannot-block-the-buyer-0-keeps-it-open-a-sale-takes-salepercent-off-every-plan-between-its-two-optional-timestamps-a-daily-report-goes-to-the-admins-at-reporthour-on-the-server-clock-the-payment-note-and-the-support-link-dress-the-two-payment-screens-and-topuppresets-offers-quick-wallet-amounts-rejectreasons-holds-the-canned-notes-an-admin-attaches-when-refusing-an-order-and-delivernotes-the-lines-offered-when-approving-one-a-feedback-question-when-enabled-asks-a-delivered-buyer-after-feedbackdelayhours-how-it-went-and-forwards-the-answer-paygenable-opens-pay-as-you-go-at-paygbaseprice-plus-paygpricepergb-and-paygpriceperday-rounded-up-to-paygroundto-inside-the-gb-and-day-ranges-and-steps-with-optional-paygpresets-and-paygnote'
     - depth: 2
       title: List every plan, paused ones included.
       url: '#list-every-plan-paused-ones-included'
@@ -89,9 +93,9 @@ _openapi:
       url: '#delete-one-discount-code-orders-that-used-it-keep-their-snapshot'
   structuredData:
     headings:
-      - content: Read the shop settings (open state, card, sale inbounds, wallet,
-          trial).
-        id: read-the-shop-settings-open-state-card-sale-inbounds-wallet-trial
+      - content: Read the shop settings (open state, card, sale inbounds, wallet, trial,
+          pay as you go).
+        id: read-the-shop-settings-open-state-card-sale-inbounds-wallet-trial-pay-as-you-go
       - content: Save the shop settings without touching the plans. An unpaid order is
           cancelled after unpaidHours, so a forgotten checkout cannot block the
           buyer; 0 keeps it open. A sale takes salePercent off every plan
@@ -102,7 +106,10 @@ _openapi:
           when refusing an order, and deliverNotes the lines offered when
           approving one. A feedback question, when enabled, asks a delivered
           buyer after feedbackDelayHours how it went and forwards the answer.
-        id: save-the-shop-settings-without-touching-the-plans-an-unpaid-order-is-cancelled-after-unpaidhours-so-a-forgotten-checkout-cannot-block-the-buyer-0-keeps-it-open-a-sale-takes-salepercent-off-every-plan-between-its-two-optional-timestamps-a-daily-report-goes-to-the-admins-at-reporthour-on-the-server-clock-the-payment-note-and-the-support-link-dress-the-two-payment-screens-and-topuppresets-offers-quick-wallet-amounts-rejectreasons-holds-the-canned-notes-an-admin-attaches-when-refusing-an-order-and-delivernotes-the-lines-offered-when-approving-one-a-feedback-question-when-enabled-asks-a-delivered-buyer-after-feedbackdelayhours-how-it-went-and-forwards-the-answer
+          paygEnable opens pay as you go at paygBasePrice plus paygPricePerGb
+          and paygPricePerDay, rounded up to paygRoundTo, inside the GB and day
+          ranges and steps, with optional paygPresets and paygNote.
+        id: save-the-shop-settings-without-touching-the-plans-an-unpaid-order-is-cancelled-after-unpaidhours-so-a-forgotten-checkout-cannot-block-the-buyer-0-keeps-it-open-a-sale-takes-salepercent-off-every-plan-between-its-two-optional-timestamps-a-daily-report-goes-to-the-admins-at-reporthour-on-the-server-clock-the-payment-note-and-the-support-link-dress-the-two-payment-screens-and-topuppresets-offers-quick-wallet-amounts-rejectreasons-holds-the-canned-notes-an-admin-attaches-when-refusing-an-order-and-delivernotes-the-lines-offered-when-approving-one-a-feedback-question-when-enabled-asks-a-delivered-buyer-after-feedbackdelayhours-how-it-went-and-forwards-the-answer-paygenable-opens-pay-as-you-go-at-paygbaseprice-plus-paygpricepergb-and-paygpriceperday-rounded-up-to-paygroundto-inside-the-gb-and-day-ranges-and-steps-with-optional-paygpresets-and-paygnote
       - content: List every plan, paused ones included.
         id: list-every-plan-paused-ones-included
       - content: Add one plan. The server mints a stable id from the category, traffic

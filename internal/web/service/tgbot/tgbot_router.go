@@ -1193,6 +1193,13 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 		return
 	}
 
+	// Pay-as-you-go quick packages carry the preset index the same way.
+	if index, found := paygPresetIndex(callbackQuery.Data); found {
+		t.answerSilent(callbackQuery.ID)
+		t.paygPreset(chatId, callbackQuery.From.ID, index)
+		return
+	}
+
 	// Admin plan and inbound buttons carry an id; the helper owns them all.
 	if isAdmin && t.handleShopAdminCallback(chatId, actor, callbackQuery) {
 		return
@@ -1200,6 +1207,11 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 
 	// Coupon and blocklist buttons also carry an id and stay admin-only.
 	if isAdmin && t.handleShopPromoCallback(chatId, actor, callbackQuery) {
+		return
+	}
+
+	// Pay-as-you-go settings carry field names and stay admin-only too.
+	if isAdmin && t.handleShopPaygAdminCallback(chatId, actor, callbackQuery) {
 		return
 	}
 
@@ -1229,6 +1241,34 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 		t.hideMessage(callbackQuery)
 	case cbShop:
 		t.screenShop(chatId)
+	case cbPayg:
+		t.screenPayg(chatId, callbackQuery.From.ID)
+	case cbPaygBuilder:
+		t.answerSilent(callbackQuery.ID)
+		t.screenPaygBuilder(chatId, callbackQuery.From.ID)
+	case cbPaygGbMinus:
+		t.paygStep(chatId, callbackQuery.From.ID, true, -1, callbackQuery.ID)
+	case cbPaygGbPlus:
+		t.paygStep(chatId, callbackQuery.From.ID, true, 1, callbackQuery.ID)
+	case cbPaygDaysMinus:
+		t.paygStep(chatId, callbackQuery.From.ID, false, -1, callbackQuery.ID)
+	case cbPaygDaysPlus:
+		t.paygStep(chatId, callbackQuery.From.ID, false, 1, callbackQuery.ID)
+	case cbPaygTypeGb:
+		t.answerSilent(callbackQuery.ID)
+		t.askPaygInput(actor, true)
+	case cbPaygTypeDays:
+		t.answerSilent(callbackQuery.ID)
+		t.askPaygInput(actor, false)
+	case cbPaygBuy:
+		t.paygBuy(chatId, callbackQuery.From.ID, callbackQuery.ID)
+	case cbPaygWallet:
+		t.paygWalletPay(chatId, callbackQuery.From.ID, callbackQuery.ID)
+	case cbPaygDiscount:
+		t.answerSilent(callbackQuery.ID)
+		t.paygAskDiscount(actor)
+	case cbPaygDiscountClear:
+		t.paygClearDiscount(chatId, callbackQuery.From.ID, callbackQuery.ID)
 	case cbShopReferral:
 		t.screenShopReferral(chatId, callbackQuery.From.ID)
 	case cbShopTrial:
@@ -1625,13 +1665,19 @@ func isClientSelfCallback(data string) bool {
 	case "home", "hide", "client_traffic", "client_commands", "client_sub_links",
 		"client_individual_links", "client_qr_links", "client_one_link", cbClientGuide,
 		cbShop, cbShopOrders, cbProfile, cbMySubs, shopCallbackCancel, cbShopTrial,
-		cbShopReferral, cbShopWallet, cbShopWalletCharge, shopCallbackWalletCancel:
+		cbShopReferral, cbShopWallet, cbShopWalletCharge, shopCallbackWalletCancel,
+		cbPayg, cbPaygBuilder, cbPaygGbMinus, cbPaygGbPlus, cbPaygDaysMinus,
+		cbPaygDaysPlus, cbPaygTypeGb, cbPaygTypeDays, cbPaygBuy, cbPaygWallet,
+		cbPaygDiscount, cbPaygDiscountClear:
 		return true
 	// Paging only turns the screen already tracked for the caller's own chat.
 	case cbPageNext, cbPagePrev, cbPageNone:
 		return true
 	}
 	if _, _, ok := splitShopCallback(data); ok {
+		return true
+	}
+	if _, ok := paygPresetIndex(data); ok {
 		return true
 	}
 	// "shop_cat <n>" opens one plan category of the public store.

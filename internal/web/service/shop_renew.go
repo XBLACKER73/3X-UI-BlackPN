@@ -119,7 +119,7 @@ func renewShopLimits(record *model.ClientRecord, used, planBytes int64, days int
 // still be on sale, so a buyer never renews a package the shop withdrew; the
 // trial is free and is never renewed for money.
 func (s *ShopService) RenewalPlan(order *model.ShopOrder) (ShopPlan, error) {
-	if order == nil || order.PlanId == ShopTrialPlanID {
+	if order == nil || order.PlanId == ShopTrialPlanID || order.PlanId == ShopPaygPlanID {
 		return ShopPlan{}, ErrShopPlanNotFound
 	}
 	cfg, err := s.GetConfig()

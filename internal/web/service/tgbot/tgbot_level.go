@@ -89,7 +89,10 @@ func strangerCallbackAllowed(data string) bool {
 	switch data {
 	case cbProfile, cbMySubs, cbShop, cbShopOrders, cbShopWallet, cbShopWalletCharge,
 		cbShopTrial, cbShopReferral, shopCallbackWalletCancel, cbClientGuide, "home", "hide",
-		cbPageNext, cbPagePrev, cbPageNone:
+		cbPageNext, cbPagePrev, cbPageNone,
+		cbPayg, cbPaygBuilder, cbPaygGbMinus, cbPaygGbPlus, cbPaygDaysMinus,
+		cbPaygDaysPlus, cbPaygTypeGb, cbPaygTypeDays, cbPaygBuy, cbPaygWallet,
+		cbPaygDiscount, cbPaygDiscountClear:
 		return true
 	}
 	if rest, found := strings.CutPrefix(data, "shop_cat "); found {
@@ -97,6 +100,9 @@ func strangerCallbackAllowed(data string) bool {
 		return err == nil
 	}
 	if _, _, ok := splitShopCallback(data); ok {
+		return true
+	}
+	if _, ok := paygPresetIndex(data); ok {
 		return true
 	}
 	return false

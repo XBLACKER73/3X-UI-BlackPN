@@ -120,16 +120,17 @@ func activeShopPlans(cfg *service.ShopConfig) []service.ShopPlan {
 // admin's consent must not show up at all.
 func (t *Tgbot) shopEnabled() bool {
 	cfg, err := t.shopService.GetConfig()
-	return err == nil && cfg.Enable && len(activeShopPlans(cfg)) > 0
+	return err == nil && cfg.Enable && (len(activeShopPlans(cfg)) > 0 || service.PaygActive(cfg))
 }
 
-// shopReady reports whether a buyer can actually pay and receive a config.
+// shopReady reports whether a buyer can actually pay and receive a config. A
+// shop selling only pay-as-you-go is just as ready as one with fixed plans.
 func shopReady(cfg *service.ShopConfig) bool {
 	return cfg != nil && cfg.Enable &&
 		strings.TrimSpace(cfg.CardNumber) != "" &&
 		strings.TrimSpace(cfg.CardHolder) != "" &&
 		len(cfg.InboundIds) > 0 &&
-		len(activeShopPlans(cfg)) > 0
+		(len(activeShopPlans(cfg)) > 0 || service.PaygActive(cfg))
 }
 
 // shopPlanTitle is the button label of one plan.
@@ -246,9 +247,13 @@ func (t *Tgbot) screenShop(chatID int64) {
 	counts := t.shopPlanCounts()
 	plans := shopSellablePlans(activeShopPlans(cfg), counts)
 	if len(plans) == 0 {
-		// A sold-out store still has something to give: the free trial, when the
-		// admin offers one, or the buyer's own order history.
-		rows := t.shopTrialRows(cfg)
+		// A sold-out store still has something to give: pay-as-you-go, the free
+		// trial when the admin offers one, or the buyer's own order history.
+		var rows [][]telego.InlineKeyboardButton
+		if service.PaygActive(cfg) {
+			rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.payg", cbPayg)))
+		}
+		rows = append(rows, t.shopTrialRows(cfg)...)
 		if cfg.ReferralEnable {
 			rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopReferral", cbShopReferral)))
 		}
@@ -256,10 +261,21 @@ func (t *Tgbot) screenShop(chatID int64) {
 		if row := t.shopSupportRow(cfg.SupportLink); row != nil {
 			rows = append(rows, row)
 		}
-		t.renderScreen(chatID, t.newScreen("shop", t.I18nBot("tgbot.messages.shopSoldOut"), rows...))
+		// A shop that only sells pay-as-you-go has nothing sold out; it opens
+		// straight on its offer. A sold-out shop still says so.
+		body := t.I18nBot("tgbot.messages.shopSoldOut")
+		if len(activeShopPlans(cfg)) == 0 {
+			body = t.I18nBot("tgbot.messages.shopChoosePlan")
+		}
+		t.renderScreen(chatID, t.newScreen("shop", body, rows...))
 		return
 	}
-	rows := make([][]telego.InlineKeyboardButton, 0, len(plans)+3)
+	rows := make([][]telego.InlineKeyboardButton, 0, len(plans)+4)
+	// Pay-as-you-go sits above the fixed plans so a buyer looking for it finds
+	// it without scrolling a long list.
+	if service.PaygActive(cfg) {
+		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.payg", cbPayg)))
+	}
 	for index, category := range service.ShopCategories(plans) {
 		rows = append(rows, tu.InlineKeyboardRow(
 			tu.InlineKeyboardButton("📁 "+category).WithCallbackData(fmt.Sprintf("shop_cat %d", index))))
@@ -518,14 +534,33 @@ func (t *Tgbot) saveShopDiscountCode(message *telego.Message, actor chatUser, pl
 	if raw == "" || raw == "-" {
 		shopDiscountCodeClear(actor.userID)
 		t.deleteIncoming(message)
-		t.screenShopConfirm(message.Chat.ID, actor.userID, planID)
+		t.reopenShopCheckout(message.Chat.ID, actor.userID, planID)
 		return
 	}
-	cfg, plan, ok := t.shopPlan(planID)
-	if !ok || !shopReady(cfg) {
-		t.deleteIncoming(message)
-		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.shopDisabled"))
-		return
+	var plan service.ShopPlan
+	if planID == service.ShopPaygPlanID {
+		cfg, failure := t.paygGuard()
+		if failure != "" {
+			t.deleteIncoming(message)
+			t.sendNotice(message.Chat.ID, t.I18nBot(failure))
+			return
+		}
+		pick := t.paygPickFor(actor.userID, cfg)
+		resolved, planErr := t.shopService.PaygPlan(cfg, pick.GB, pick.Days)
+		if planErr != nil {
+			t.deleteIncoming(message)
+			t.sendNotice(message.Chat.ID, t.I18nBot(t.paygErrorKey(planErr)))
+			return
+		}
+		plan = resolved
+	} else {
+		cfg, resolved, ok := t.shopPlan(planID)
+		if !ok || !shopReady(cfg) {
+			t.deleteIncoming(message)
+			t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.shopDisabled"))
+			return
+		}
+		plan = resolved
 	}
 	quote, err := t.shopService.QuoteDiscount(actor.userID, plan, raw)
 	if err != nil {
@@ -540,7 +575,7 @@ func (t *Tgbot) saveShopDiscountCode(message *telego.Message, actor chatUser, pl
 		"Discount=="+formatShopPrice(quote.Amount-quote.Auto),
 		"Price=="+formatShopPrice(quote.Final),
 		"Currency=="+t.I18nBot("tgbot.messages.shopCurrency")))
-	t.screenShopConfirm(message.Chat.ID, actor.userID, plan.Id)
+	t.reopenShopCheckout(message.Chat.ID, actor.userID, plan.Id)
 }
 
 // shopDiscountErrorKey names the reason a coupon was refused, in the buyer's
@@ -714,6 +749,21 @@ func (t *Tgbot) shopBuyAgain(chatID, userID int64, orderID int, callbackID strin
 	order, err := t.shopService.GetOrder(orderID)
 	if err != nil || order.TgUserID != userID {
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopOrderNotFound"))
+		return
+	}
+	// A pay-as-you-go order reopens the builder with the traffic and days it
+	// bought, as long as the service is still on sale.
+	if order.PlanId == service.ShopPaygPlanID {
+		if _, failure := t.paygGuard(); failure != "" {
+			t.sendCallbackAnswerTgBot(callbackID, t.I18nBot(failure))
+			t.screenMyOrders(chatID, userID)
+			return
+		}
+		if order.TrafficGB > 0 && order.Days > 0 {
+			paygPickSet(userID, order.TrafficGB, order.Days)
+		}
+		t.answerSilent(callbackID)
+		t.screenPaygBuilder(chatID, userID)
 		return
 	}
 	if _, _, ok := t.shopPlan(order.PlanId); !ok {
@@ -1408,6 +1458,10 @@ func (t *Tgbot) screenShopSettings(chatID int64) {
 	if cfg.WalletEnable {
 		wallet = t.I18nBot("tgbot.messages.shopStatusEnabled")
 	}
+	payg := t.I18nBot("tgbot.messages.shopStatusDisabled")
+	if service.PaygActive(cfg) {
+		payg = t.I18nBot("tgbot.messages.shopStatusEnabled")
+	}
 	coupons := 0
 	if discounts, err := t.shopService.Discounts(); err == nil {
 		coupons = len(discounts)
@@ -1428,6 +1482,7 @@ func (t *Tgbot) screenShopSettings(chatID int64) {
 		"Coupons=="+strconv.Itoa(coupons),
 		"Blocked=="+strconv.Itoa(blocked),
 		"LowStock=="+strconv.Itoa(cfg.LowStockThreshold))
+	body += t.I18nBot("tgbot.messages.shopPaygStatus", "Status=="+payg)
 	rows := [][]telego.InlineKeyboardButton{
 		tu.InlineKeyboardRow(t.btn(toggleKey, cbShopToggle)),
 		tu.InlineKeyboardRow(
@@ -1442,6 +1497,7 @@ func (t *Tgbot) screenShopSettings(chatID int64) {
 			t.btn("tgbot.buttons.shopDiscounts", cbShopDiscounts),
 			t.btn("tgbot.buttons.shopBlocked", cbShopBlocked),
 		),
+		tu.InlineKeyboardRow(t.btn("tgbot.buttons.paygSettings", cbShopPaygSettings)),
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopOrders", cbShopOrders)),
 	}
 	if cfg.WalletEnable {
@@ -1811,6 +1867,12 @@ func (t *Tgbot) handleShopInput(message *telego.Message, actor chatUser, state s
 		return true
 	case state == shopStateDiscountNew || strings.HasPrefix(state, shopStateDiscountEdit):
 		t.saveShopDiscountInput(message, actor, state)
+		return true
+	case state == shopStatePaygGB || state == shopStatePaygDays:
+		t.savePaygInput(message, actor, state)
+		return true
+	case strings.HasPrefix(state, shopStatePaygEdit):
+		t.saveShopPaygInput(message, actor, strings.TrimPrefix(state, shopStatePaygEdit))
 		return true
 	case state == shopStateBlock:
 		t.saveShopBlockInput(message, actor)

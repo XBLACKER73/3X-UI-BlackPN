@@ -203,6 +203,25 @@ type ShopSettings struct {
 	// FeedbackDelayHours later. The answer is one tap, so it costs them nothing.
 	FeedbackEnable     bool `json:"feedbackEnable"`
 	FeedbackDelayHours int  `json:"feedbackDelayHours"`
+	// PaygEnable opens pay-as-you-go: the buyer picks traffic and days, the price
+	// comes from the three amounts below, and the order rides the normal path.
+	PaygEnable      bool  `json:"paygEnable"`
+	PaygBasePrice   int64 `json:"paygBasePrice"`
+	PaygPricePerGB  int64 `json:"paygPricePerGb"`
+	PaygPricePerDay int64 `json:"paygPricePerDay"`
+	PaygRoundTo     int64 `json:"paygRoundTo"`
+	PaygMinGB       int64 `json:"paygMinGb"`
+	PaygMaxGB       int64 `json:"paygMaxGb"`
+	PaygGBStep      int64 `json:"paygGbStep"`
+	PaygMinDays     int   `json:"paygMinDays"`
+	PaygMaxDays     int   `json:"paygMaxDays"`
+	PaygDayStep     int   `json:"paygDayStep"`
+	PaygPerBuyer    int   `json:"paygPerBuyer"`
+	// PaygPresets holds the buyer's quick packages; SaveSettings encodes them as
+	// JSON into the row and GetConfig decodes them back.
+	PaygPresets []ShopPaygPreset `json:"paygPresets"`
+	// PaygNote is an optional line the buyer reads on the PAYG screen.
+	PaygNote string `json:"paygNote"`
 }
 
 // ShopConfig is the settings with the plans decoded. The bot edits this exact
@@ -498,6 +517,21 @@ func (s *ShopService) GetConfig() (*ShopConfig, error) {
 	cfg.DeliverNotes = decodeShopDeliverNotes(row.DeliverNotes)
 	cfg.FeedbackEnable = row.FeedbackEnable
 	cfg.FeedbackDelayHours = row.FeedbackDelayHours
+	cfg.PaygEnable = row.PaygEnable
+	cfg.PaygBasePrice = row.PaygBasePrice
+	cfg.PaygPricePerGB = row.PaygPricePerGB
+	cfg.PaygPricePerDay = row.PaygPricePerDay
+	cfg.PaygRoundTo = row.PaygRoundTo
+	cfg.PaygMinGB = row.PaygMinGB
+	cfg.PaygMaxGB = row.PaygMaxGB
+	cfg.PaygGBStep = row.PaygGBStep
+	cfg.PaygMinDays = row.PaygMinDays
+	cfg.PaygMaxDays = row.PaygMaxDays
+	cfg.PaygDayStep = row.PaygDayStep
+	cfg.PaygPerBuyer = row.PaygPerBuyer
+	cfg.PaygPresets = decodeShopPaygPresets(row.PaygPresets)
+	cfg.PaygNote = row.PaygNote
+	normalizeShopPaygDefaults(&cfg.ShopSettings)
 	return cfg, nil
 }
 
@@ -707,6 +741,15 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 			return ErrShopFeedbackDelay
 		}
 	}
+	// Pay-as-you-go fields stay in range even while off so the admin can prepare
+	// them; only the price floor waits until the service is switched on.
+	if _, err := validateShopPaygSettings(&settings); err != nil {
+		return err
+	}
+	paygPresetsJSON, err := json.Marshal(settings.PaygPresets)
+	if err != nil {
+		return err
+	}
 	inboundIdsJSON, err := json.Marshal(settings.InboundIds)
 	if err != nil {
 		return err
@@ -772,6 +815,20 @@ func (s *ShopService) SaveSettings(settings ShopSettings) error {
 			"deliver_notes":            string(deliverNotesJSON),
 			"feedback_enable":          settings.FeedbackEnable,
 			"feedback_delay_hours":     settings.FeedbackDelayHours,
+			"payg_enable":              settings.PaygEnable,
+			"payg_base_price":          settings.PaygBasePrice,
+			"payg_price_per_gb":        settings.PaygPricePerGB,
+			"payg_price_per_day":       settings.PaygPricePerDay,
+			"payg_round_to":            settings.PaygRoundTo,
+			"payg_min_gb":              settings.PaygMinGB,
+			"payg_max_gb":              settings.PaygMaxGB,
+			"payg_gb_step":             settings.PaygGBStep,
+			"payg_min_days":            settings.PaygMinDays,
+			"payg_max_days":            settings.PaygMaxDays,
+			"payg_day_step":            settings.PaygDayStep,
+			"payg_per_buyer":           settings.PaygPerBuyer,
+			"payg_presets":             string(paygPresetsJSON),
+			"payg_note":                settings.PaygNote,
 		}).Error
 }
 

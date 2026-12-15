@@ -66,6 +66,7 @@ import {
   parseShopSettings,
   parseShopStats,
   type ShopOrder,
+  type ShopPaygPreset,
   type ShopPlan,
   type ShopSettings,
 } from '@/schemas/shop';
@@ -124,6 +125,20 @@ export const emptySettings: ShopSettings = {
   feedbackDelayHours: 24,
   reportEnable: false,
   reportHour: 9,
+  paygEnable: false,
+  paygBasePrice: 0,
+  paygPricePerGb: 0,
+  paygPricePerDay: 0,
+  paygRoundTo: 0,
+  paygMinGb: 1,
+  paygMaxGb: 100,
+  paygGbStep: 1,
+  paygMinDays: 1,
+  paygMaxDays: 30,
+  paygDayStep: 1,
+  paygPerBuyer: 0,
+  paygPresets: [],
+  paygNote: '',
 };
 
 const planDefaults = {
@@ -198,6 +213,17 @@ function planLabel(plan: ShopPlan): string {
 
 function formatPrice(value: number): string {
   return new Intl.NumberFormat().format(value || 0);
+}
+
+// A quick pay-as-you-go package is typed as "GB:days", "GBxDays" or "GB/Days",
+// the same separators the bot's admin screen accepts.
+function parsePaygPresetToken(raw: string): ShopPaygPreset | null {
+  const match = raw.trim().match(/^(\d+)\s*[:x×/-]\s*(\d+)$/i);
+  if (!match) return null;
+  const gb = Number(match[1]);
+  const days = Number(match[2]);
+  if (!Number.isInteger(gb) || !Number.isInteger(days) || gb <= 0 || days <= 0) return null;
+  return { gb, days };
 }
 
 const statusMeta: Record<string, { key: string; color: string }> = {
@@ -378,11 +404,72 @@ export default function ShopPage() {
     ) {
       errors.feedback = t('pages.shop.errFeedbackDelay');
     }
+    // Pay as you go: amounts share one bound, ranges and steps must leave a real
+    // choice, presets sit inside the range without repeats, and enabling needs a price.
+    if (
+      [
+        settings.paygBasePrice,
+        settings.paygPricePerGb,
+        settings.paygPricePerDay,
+        settings.paygRoundTo,
+      ].some((amount) => !Number.isFinite(amount) || amount < 0 || amount > 1_000_000_000)
+    ) {
+      errors.paygAmounts = t('pages.shop.errPaygAmounts');
+    } else if (settings.paygPerBuyer < 0 || settings.paygPerBuyer > 1000) {
+      errors.paygPerBuyer = t('pages.shop.errPaygPerBuyer');
+    } else if (
+      settings.paygMinGb < 1 ||
+      settings.paygMaxGb > 10_000 ||
+      settings.paygMaxGb < settings.paygMinGb ||
+      settings.paygMinDays < 1 ||
+      settings.paygMaxDays > 3650 ||
+      settings.paygMaxDays < settings.paygMinDays
+    ) {
+      errors.paygRange = t('pages.shop.errPaygRange');
+    } else if (
+      settings.paygGbStep < 1 ||
+      settings.paygGbStep > settings.paygMaxGb ||
+      settings.paygDayStep < 1 ||
+      settings.paygDayStep > settings.paygMaxDays
+    ) {
+      errors.paygStep = t('pages.shop.errPaygStep');
+    } else if (settings.paygNote.trim().length > 300) {
+      errors.paygNote = t('pages.shop.errPaygNote');
+    } else if (
+      settings.paygPresets.length > 6 ||
+      settings.paygPresets.some(
+        (preset) =>
+          preset.gb < 1 ||
+          preset.gb > 10_000 ||
+          preset.days < 1 ||
+          preset.days > 3650 ||
+          (settings.paygEnable &&
+            (preset.gb < settings.paygMinGb ||
+              preset.gb > settings.paygMaxGb ||
+              preset.days < settings.paygMinDays ||
+              preset.days > settings.paygMaxDays)),
+      ) ||
+      new Set(settings.paygPresets.map((preset) => `${preset.gb}:${preset.days}`)).size !==
+        settings.paygPresets.length
+    ) {
+      errors.paygPresets = t('pages.shop.errPaygPresets');
+    } else if (
+      settings.paygEnable &&
+      settings.paygBasePrice <= 0 &&
+      settings.paygPricePerGb <= 0 &&
+      settings.paygPricePerDay <= 0
+    ) {
+      errors.paygPrice = t('pages.shop.errPaygPrice');
+    }
     if (!settings.enable) return errors;
     if (!settings.cardNumber.trim()) errors.cardNumber = t('pages.shop.errCardNumber');
     if (!settings.cardHolder.trim()) errors.cardHolder = t('pages.shop.errCardHolder');
     if (settings.inboundIds.length === 0) errors.inboundIds = t('pages.shop.errInbound');
-    if (activePlans === 0) errors.plans = t('pages.shop.errPlan');
+    // A shop opened only for pay-as-you-go does not need a fixed plan.
+    const paygSells =
+      settings.paygEnable &&
+      (settings.paygBasePrice > 0 || settings.paygPricePerGb > 0 || settings.paygPricePerDay > 0);
+    if (activePlans === 0 && !paygSells) errors.plans = t('pages.shop.errPlan');
     return errors;
   }, [activePlans, settings, t]);
 
@@ -1601,6 +1688,343 @@ export default function ShopPage() {
                                 </Form.Item>
                               </Col>
                             )}
+                            <Col xs={24}>
+                              <Divider titlePlacement="start" plain>
+                                {t('pages.shop.payg')}
+                              </Divider>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.paygEnable')}
+                                htmlFor="shop-payg-enable"
+                                help={
+                                  showSettingsError('paygPrice') ?? t('pages.shop.paygEnableHint')
+                                }
+                                validateStatus={
+                                  showSettingsError('paygPrice') ? 'error' : undefined
+                                }
+                              >
+                                <Switch
+                                  id="shop-payg-enable"
+                                  checked={settings.paygEnable}
+                                  onChange={(checked) => patchSettings({ paygEnable: checked })}
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.paygBasePrice')}
+                                htmlFor="shop-payg-base"
+                                help={
+                                  showSettingsError('paygAmounts') ??
+                                  t('pages.shop.paygBasePriceHint')
+                                }
+                                validateStatus={
+                                  showSettingsError('paygAmounts') ? 'error' : undefined
+                                }
+                              >
+                                <InputNumber
+                                  id="shop-payg-base"
+                                  aria-invalid={Boolean(showSettingsError('paygAmounts'))}
+                                  min={0}
+                                  max={1_000_000_000}
+                                  step={10000}
+                                  precision={0}
+                                  style={{ width: '100%' }}
+                                  addonAfter={t('pages.shop.currency')}
+                                  value={settings.paygBasePrice}
+                                  onChange={(value) =>
+                                    patchSettings({ paygBasePrice: Number(value ?? 0) })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.paygPricePerGb')}
+                                htmlFor="shop-payg-per-gb"
+                                validateStatus={
+                                  showSettingsError('paygAmounts') ? 'error' : undefined
+                                }
+                              >
+                                <InputNumber
+                                  id="shop-payg-per-gb"
+                                  aria-invalid={Boolean(showSettingsError('paygAmounts'))}
+                                  min={0}
+                                  max={1_000_000_000}
+                                  step={1000}
+                                  precision={0}
+                                  style={{ width: '100%' }}
+                                  addonAfter={t('pages.shop.currency')}
+                                  value={settings.paygPricePerGb}
+                                  onChange={(value) =>
+                                    patchSettings({ paygPricePerGb: Number(value ?? 0) })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.paygPricePerDay')}
+                                htmlFor="shop-payg-per-day"
+                                validateStatus={
+                                  showSettingsError('paygAmounts') ? 'error' : undefined
+                                }
+                              >
+                                <InputNumber
+                                  id="shop-payg-per-day"
+                                  aria-invalid={Boolean(showSettingsError('paygAmounts'))}
+                                  min={0}
+                                  max={1_000_000_000}
+                                  step={1000}
+                                  precision={0}
+                                  style={{ width: '100%' }}
+                                  addonAfter={t('pages.shop.currency')}
+                                  value={settings.paygPricePerDay}
+                                  onChange={(value) =>
+                                    patchSettings({ paygPricePerDay: Number(value ?? 0) })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.paygRoundTo')}
+                                htmlFor="shop-payg-round"
+                                help={t('pages.shop.paygRoundToHint')}
+                                validateStatus={
+                                  showSettingsError('paygAmounts') ? 'error' : undefined
+                                }
+                              >
+                                <InputNumber
+                                  id="shop-payg-round"
+                                  aria-invalid={Boolean(showSettingsError('paygAmounts'))}
+                                  min={0}
+                                  max={1_000_000_000}
+                                  step={1000}
+                                  precision={0}
+                                  style={{ width: '100%' }}
+                                  addonAfter={t('pages.shop.currency')}
+                                  value={settings.paygRoundTo}
+                                  onChange={(value) =>
+                                    patchSettings({ paygRoundTo: Number(value ?? 0) })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.paygMinGb')}
+                                htmlFor="shop-payg-min-gb"
+                                help={showSettingsError('paygRange')}
+                                validateStatus={
+                                  showSettingsError('paygRange') ? 'error' : undefined
+                                }
+                              >
+                                <InputNumber
+                                  id="shop-payg-min-gb"
+                                  aria-invalid={Boolean(showSettingsError('paygRange'))}
+                                  min={1}
+                                  max={10000}
+                                  precision={0}
+                                  style={{ width: '100%' }}
+                                  addonAfter="GB"
+                                  value={settings.paygMinGb}
+                                  onChange={(value) =>
+                                    patchSettings({ paygMinGb: Number(value ?? 1) })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.paygMaxGb')}
+                                htmlFor="shop-payg-max-gb"
+                                validateStatus={
+                                  showSettingsError('paygRange') ? 'error' : undefined
+                                }
+                              >
+                                <InputNumber
+                                  id="shop-payg-max-gb"
+                                  aria-invalid={Boolean(showSettingsError('paygRange'))}
+                                  min={1}
+                                  max={10000}
+                                  precision={0}
+                                  style={{ width: '100%' }}
+                                  addonAfter="GB"
+                                  value={settings.paygMaxGb}
+                                  onChange={(value) =>
+                                    patchSettings({ paygMaxGb: Number(value ?? 1) })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.paygGbStep')}
+                                htmlFor="shop-payg-gb-step"
+                                help={showSettingsError('paygStep')}
+                                validateStatus={showSettingsError('paygStep') ? 'error' : undefined}
+                              >
+                                <InputNumber
+                                  id="shop-payg-gb-step"
+                                  aria-invalid={Boolean(showSettingsError('paygStep'))}
+                                  min={1}
+                                  max={10000}
+                                  precision={0}
+                                  style={{ width: '100%' }}
+                                  addonAfter="GB"
+                                  value={settings.paygGbStep}
+                                  onChange={(value) =>
+                                    patchSettings({ paygGbStep: Number(value ?? 1) })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.paygMinDays')}
+                                htmlFor="shop-payg-min-days"
+                                validateStatus={
+                                  showSettingsError('paygRange') ? 'error' : undefined
+                                }
+                              >
+                                <InputNumber
+                                  id="shop-payg-min-days"
+                                  aria-invalid={Boolean(showSettingsError('paygRange'))}
+                                  min={1}
+                                  max={3650}
+                                  precision={0}
+                                  style={{ width: '100%' }}
+                                  value={settings.paygMinDays}
+                                  onChange={(value) =>
+                                    patchSettings({ paygMinDays: Number(value ?? 1) })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.paygMaxDays')}
+                                htmlFor="shop-payg-max-days"
+                                validateStatus={
+                                  showSettingsError('paygRange') ? 'error' : undefined
+                                }
+                              >
+                                <InputNumber
+                                  id="shop-payg-max-days"
+                                  aria-invalid={Boolean(showSettingsError('paygRange'))}
+                                  min={1}
+                                  max={3650}
+                                  precision={0}
+                                  style={{ width: '100%' }}
+                                  value={settings.paygMaxDays}
+                                  onChange={(value) =>
+                                    patchSettings({ paygMaxDays: Number(value ?? 1) })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.paygDayStep')}
+                                htmlFor="shop-payg-day-step"
+                                validateStatus={showSettingsError('paygStep') ? 'error' : undefined}
+                              >
+                                <InputNumber
+                                  id="shop-payg-day-step"
+                                  aria-invalid={Boolean(showSettingsError('paygStep'))}
+                                  min={1}
+                                  max={3650}
+                                  precision={0}
+                                  style={{ width: '100%' }}
+                                  value={settings.paygDayStep}
+                                  onChange={(value) =>
+                                    patchSettings({ paygDayStep: Number(value ?? 1) })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} sm={8} md={6}>
+                              <Form.Item
+                                label={t('pages.shop.paygPerBuyer')}
+                                htmlFor="shop-payg-per-buyer"
+                                help={
+                                  showSettingsError('paygPerBuyer') ??
+                                  t('pages.shop.paygPerBuyerHint')
+                                }
+                                validateStatus={
+                                  showSettingsError('paygPerBuyer') ? 'error' : undefined
+                                }
+                              >
+                                <InputNumber
+                                  id="shop-payg-per-buyer"
+                                  aria-invalid={Boolean(showSettingsError('paygPerBuyer'))}
+                                  min={0}
+                                  max={1000}
+                                  precision={0}
+                                  style={{ width: '100%' }}
+                                  value={settings.paygPerBuyer}
+                                  onChange={(value) =>
+                                    patchSettings({ paygPerBuyer: Number(value ?? 0) })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24} md={12}>
+                              <Form.Item
+                                label={t('pages.shop.paygPresets')}
+                                htmlFor="shop-payg-presets"
+                                validateStatus={
+                                  showSettingsError('paygPresets') ? 'error' : undefined
+                                }
+                                help={
+                                  showSettingsError('paygPresets') ??
+                                  t('pages.shop.paygPresetsHint')
+                                }
+                              >
+                                <Select
+                                  id="shop-payg-presets"
+                                  aria-label={t('pages.shop.paygPresets')}
+                                  aria-invalid={Boolean(showSettingsError('paygPresets'))}
+                                  mode="tags"
+                                  allowClear
+                                  tagRender={selectTagRender}
+                                  tokenSeparators={[',', ' ', '\n']}
+                                  value={settings.paygPresets.map(
+                                    (preset) => `${preset.gb}:${preset.days}`,
+                                  )}
+                                  onChange={(values: string[]) =>
+                                    patchSettings({
+                                      paygPresets: values.flatMap((value) => {
+                                        const parsed = parsePaygPresetToken(value);
+                                        return parsed ? [parsed] : [{ gb: 0, days: 0 }];
+                                      }),
+                                    })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
+                            <Col xs={24}>
+                              <Form.Item
+                                label={t('pages.shop.paygNote')}
+                                htmlFor="shop-payg-note"
+                                validateStatus={showSettingsError('paygNote') ? 'error' : undefined}
+                                help={showSettingsError('paygNote') ?? t('pages.shop.paygNoteHint')}
+                              >
+                                <Input.TextArea
+                                  id="shop-payg-note"
+                                  aria-invalid={Boolean(showSettingsError('paygNote'))}
+                                  autoSize={{ minRows: 2, maxRows: 4 }}
+                                  maxLength={300}
+                                  showCount
+                                  value={settings.paygNote}
+                                  onChange={(event) =>
+                                    patchSettings({ paygNote: event.target.value })
+                                  }
+                                />
+                              </Form.Item>
+                            </Col>
                             <Col xs={24}>
                               <Divider titlePlacement="start" plain>
                                 {t('pages.shop.referral')}

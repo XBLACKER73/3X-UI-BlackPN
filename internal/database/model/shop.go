@@ -108,6 +108,24 @@ type ShopConfig struct {
 	// delivered; FeedbackDelayHours is the wait before the question.
 	FeedbackEnable     bool `json:"feedbackEnable" gorm:"column:feedback_enable;default:false"`
 	FeedbackDelayHours int  `json:"feedbackDelayHours" gorm:"column:feedback_delay_hours;default:24"`
+	// PaygEnable opens pay-as-you-go: the buyer chooses traffic and days, the
+	// price comes from the three amounts below, and the order rides the normal path.
+	PaygEnable      bool  `json:"paygEnable" gorm:"column:payg_enable;default:false"`
+	PaygBasePrice   int64 `json:"paygBasePrice" gorm:"column:payg_base_price;default:0"`
+	PaygPricePerGB  int64 `json:"paygPricePerGb" gorm:"column:payg_price_per_gb;default:0"`
+	PaygPricePerDay int64 `json:"paygPricePerDay" gorm:"column:payg_price_per_day;default:0"`
+	PaygRoundTo     int64 `json:"paygRoundTo" gorm:"column:payg_round_to;default:0"`
+	PaygMinGB       int64 `json:"paygMinGb" gorm:"column:payg_min_gb;default:0"`
+	PaygMaxGB       int64 `json:"paygMaxGb" gorm:"column:payg_max_gb;default:0"`
+	PaygGBStep      int64 `json:"paygGbStep" gorm:"column:payg_gb_step;default:0"`
+	PaygMinDays     int   `json:"paygMinDays" gorm:"column:payg_min_days;default:0"`
+	PaygMaxDays     int   `json:"paygMaxDays" gorm:"column:payg_max_days;default:0"`
+	PaygDayStep     int   `json:"paygDayStep" gorm:"column:payg_day_step;default:0"`
+	PaygPerBuyer    int   `json:"paygPerBuyer" gorm:"column:payg_per_buyer;default:0"`
+	// PaygPresets holds the buyer's quick packages as JSON: {gb, days} pairs.
+	PaygPresets string `json:"paygPresets" gorm:"column:payg_presets;type:text"`
+	// PaygNote is an optional line the buyer reads on the PAYG screen.
+	PaygNote string `json:"paygNote" gorm:"column:payg_note;type:text"`
 }
 
 func (ShopConfig) TableName() string { return "shop_configs" }

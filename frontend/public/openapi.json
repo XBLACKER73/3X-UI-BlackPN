@@ -19470,7 +19470,7 @@
         "tags": [
           "Telegram shop"
         ],
-        "summary": "Read the shop settings (open state, card, sale inbounds, wallet, trial).",
+        "summary": "Read the shop settings (open state, card, sale inbounds, wallet, trial, pay as you go).",
         "operationId": "get_panel_api_shop_config",
         "responses": {
           "200": {
@@ -19536,6 +19536,20 @@
                     "feedbackDelayHours": 24,
                     "reportEnable": false,
                     "reportHour": 9,
+                    "paygEnable": false,
+                    "paygBasePrice": 0,
+                    "paygPricePerGb": 0,
+                    "paygPricePerDay": 0,
+                    "paygRoundTo": 0,
+                    "paygMinGb": 1,
+                    "paygMaxGb": 100,
+                    "paygGbStep": 1,
+                    "paygMinDays": 1,
+                    "paygMaxDays": 30,
+                    "paygDayStep": 1,
+                    "paygPerBuyer": 0,
+                    "paygPresets": [],
+                    "paygNote": "",
                     "reportLastAt": 0
                   }
                 }
@@ -19548,7 +19562,7 @@
         "tags": [
           "Telegram shop"
         ],
-        "summary": "Save the shop settings without touching the plans. An unpaid order is cancelled after unpaidHours, so a forgotten checkout cannot block the buyer; 0 keeps it open. A sale takes salePercent off every plan between its two optional timestamps. A daily report goes to the admins at reportHour on the server clock. The payment note and the support link dress the two payment screens, and topupPresets offers quick wallet amounts. rejectReasons holds the canned notes an admin attaches when refusing an order, and deliverNotes the lines offered when approving one. A feedback question, when enabled, asks a delivered buyer after feedbackDelayHours how it went and forwards the answer.",
+        "summary": "Save the shop settings without touching the plans. An unpaid order is cancelled after unpaidHours, so a forgotten checkout cannot block the buyer; 0 keeps it open. A sale takes salePercent off every plan between its two optional timestamps. A daily report goes to the admins at reportHour on the server clock. The payment note and the support link dress the two payment screens, and topupPresets offers quick wallet amounts. rejectReasons holds the canned notes an admin attaches when refusing an order, and deliverNotes the lines offered when approving one. A feedback question, when enabled, asks a delivered buyer after feedbackDelayHours how it went and forwards the answer. paygEnable opens pay as you go at paygBasePrice plus paygPricePerGb and paygPricePerDay, rounded up to paygRoundTo, inside the GB and day ranges and steps, with optional paygPresets and paygNote.",
         "operationId": "post_panel_api_shop_config",
         "requestBody": {
           "required": true,
@@ -19601,7 +19615,21 @@
                 "feedbackEnable": false,
                 "feedbackDelayHours": 24,
                 "reportEnable": false,
-                "reportHour": 9
+                "reportHour": 9,
+                "paygEnable": false,
+                "paygBasePrice": 0,
+                "paygPricePerGb": 0,
+                "paygPricePerDay": 0,
+                "paygRoundTo": 0,
+                "paygMinGb": 1,
+                "paygMaxGb": 100,
+                "paygGbStep": 1,
+                "paygMinDays": 1,
+                "paygMaxDays": 30,
+                "paygDayStep": 1,
+                "paygPerBuyer": 0,
+                "paygPresets": [],
+                "paygNote": ""
               }
             }
           }

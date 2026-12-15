@@ -21,6 +21,14 @@ export const ShopPlanSchema = z.object({
 
 export type ShopPlan = z.infer<typeof ShopPlanSchema>;
 
+// One quick package button on the bot's pay-as-you-go screen.
+export const ShopPaygPresetSchema = z.object({
+  gb: z.number().int().positive(),
+  days: z.number().int().positive(),
+});
+
+export type ShopPaygPreset = z.infer<typeof ShopPaygPresetSchema>;
+
 // The shop settings the bot reads, without the plans: a plan is saved on its own.
 export const ShopSettingsSchema = z.object({
   enable: z.boolean(),
@@ -83,6 +91,22 @@ export const ShopSettingsSchema = z.object({
   // The daily summary goes to the admins at this hour of the server clock.
   reportEnable: z.boolean(),
   reportHour: z.number().int().min(0).max(23),
+  // Pay as you go: base fee plus per-GB and per-day rates, rounded up to a step.
+  // Zero means no rounding or no per-buyer limit, matching the service.
+  paygEnable: z.boolean(),
+  paygBasePrice: z.number(),
+  paygPricePerGb: z.number(),
+  paygPricePerDay: z.number(),
+  paygRoundTo: z.number(),
+  paygMinGb: z.number().int(),
+  paygMaxGb: z.number().int(),
+  paygGbStep: z.number().int(),
+  paygMinDays: z.number().int(),
+  paygMaxDays: z.number().int(),
+  paygDayStep: z.number().int(),
+  paygPerBuyer: z.number().int(),
+  paygPresets: z.array(ShopPaygPresetSchema),
+  paygNote: z.string(),
 });
 
 export type ShopSettings = z.infer<typeof ShopSettingsSchema>;
@@ -216,6 +240,33 @@ export function parseShopSettings(raw: unknown): ShopSettings {
     feedbackDelayHours: Number(value.feedbackDelayHours ?? 24),
     reportEnable: Boolean(value.reportEnable),
     reportHour: Number(value.reportHour ?? 0),
+    // An old row carries no pay-as-you-go settings; the ranges fall back to the
+    // defaults the service normalizes them to, so both sides agree.
+    paygEnable: Boolean(value.paygEnable),
+    paygBasePrice: Number(value.paygBasePrice ?? 0),
+    paygPricePerGb: Number(value.paygPricePerGb ?? 0),
+    paygPricePerDay: Number(value.paygPricePerDay ?? 0),
+    paygRoundTo: Number(value.paygRoundTo ?? 0),
+    paygMinGb: Number(value.paygMinGb || 1),
+    paygMaxGb: Number(value.paygMaxGb || 100),
+    paygGbStep: Number(value.paygGbStep || 1),
+    paygMinDays: Number(value.paygMinDays || 1),
+    paygMaxDays: Number(value.paygMaxDays || 30),
+    paygDayStep: Number(value.paygDayStep || 1),
+    paygPerBuyer: Number(value.paygPerBuyer ?? 0),
+    paygPresets: (Array.isArray(value.paygPresets) ? value.paygPresets : [])
+      .map((preset) => ({
+        gb: Number((preset as Partial<ShopPaygPreset>)?.gb ?? 0),
+        days: Number((preset as Partial<ShopPaygPreset>)?.days ?? 0),
+      }))
+      .filter(
+        (preset) =>
+          Number.isInteger(preset.gb) &&
+          preset.gb > 0 &&
+          Number.isInteger(preset.days) &&
+          preset.days > 0,
+      ),
+    paygNote: String(value.paygNote ?? ''),
   });
 }
 
