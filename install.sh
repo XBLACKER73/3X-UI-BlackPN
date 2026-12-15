@@ -56,6 +56,13 @@ die() {
     exit 1
 }
 
+# quiet_exit: EXIT trap for a quiet install; reports an unfinished stop with
+# the log tail instead of letting the progress line end silently.
+quiet_exit() {
+    local rc=$?
+    [[ -n "${INSTALL_OK}" ]] || die "installation stopped (exit ${rc})"
+}
+
 # In quiet mode the terminal shows the progress line only. The questions run
 # first, on the real terminal, and the screen is cleared afterwards so the
 # answers are neither shown again nor written to the log.
@@ -1862,7 +1869,9 @@ config_after_install() {
             echo -e "  1) SQLite     (default — recommended for < 500 clients)"
             echo -e "  2) PostgreSQL (recommended for high client counts / many nodes)"
             if [[ "$NONINTERACTIVE" == "1" ]]; then
-                if [[ "${XUI_DB_TYPE:-sqlite}" == "postgres" ]]; then
+                # A local PostgreSQL chosen in the wizard must not set XUI_DB_TYPE
+                # before it exists: the settings probe above needs a reachable DB.
+                if [[ "${XUI_DB_LOCAL:-0}" == "1" || "${XUI_DB_TYPE:-sqlite}" == "postgres" ]]; then
                     db_choice="2"
                 else
                     db_choice="1"
@@ -2543,8 +2552,10 @@ install_x-ui() {
         # Sole cleanup path for the backup from here on -- covers both the
         # two `exit 1`s below (extraction/binary-missing failures) and an
         # interrupted update (Ctrl-C, signal) before the restore runs.
-        # Cleared once the restore below finishes normally.
-        trap '[[ -n "${custom_bin_backup}" ]] && rm -rf "${custom_bin_backup}"' EXIT INT TERM
+        # Cleared once the restore below finishes normally; the quiet EXIT
+        # report is carried here so those failures still print their reason.
+        trap 'rc=$?; [[ -n "${custom_bin_backup}" ]] && rm -rf "${custom_bin_backup}"; if [[ "${XUI_QUIET}" == "1" && -z "${INSTALL_OK}" ]]; then die "installation stopped (exit ${rc})"; fi' EXIT
+        trap '[[ -n "${custom_bin_backup}" ]] && rm -rf "${custom_bin_backup}"' INT TERM
         rm ${xui_folder}/ -rf
     fi
 
@@ -2618,7 +2629,12 @@ install_x-ui() {
             echo -e "${green}Restored custom file(s) in bin/ not shipped by this release: ${restored_custom_bin[*]}${plain}"
         fi
     fi
-    trap - EXIT INT TERM
+    if [[ "${XUI_QUIET}" == "1" ]]; then
+        trap quiet_exit EXIT
+        trap - INT TERM
+    else
+        trap - EXIT INT TERM
+    fi
 
     rm -f bin/tuic-server bin/tuic-server-* > /dev/null 2>&1 || true
     rm -rf bin/tuic > /dev/null 2>&1 || true
@@ -2828,11 +2844,14 @@ setup_wizard() {
     ask_line choice 'Choose' '1'
     case "${choice}" in
         2)
-            export XUI_DB_TYPE=postgres
-            unset XUI_DB_DSN
+            # Local PostgreSQL is installed during the settings step, after the
+            # probe reads existing settings, so leave XUI_DB_TYPE unset until then.
+            export XUI_DB_LOCAL=1
+            unset XUI_DB_TYPE XUI_DB_DSN
             printf '  \033[2mPostgreSQL will be installed and a database made for the panel.\033[0m\n' >&3
             ;;
         3)
+            unset XUI_DB_LOCAL
             export XUI_DB_TYPE=postgres
             ask_line choice 'PostgreSQL DSN (postgres://user:pass@host:port/db)' ''
             if [[ -n "${choice}" ]]; then
@@ -2840,6 +2859,7 @@ setup_wizard() {
             fi
             ;;
         *)
+            unset XUI_DB_LOCAL
             export XUI_DB_TYPE=sqlite
             unset XUI_DB_DSN
             ;;
@@ -2916,7 +2936,7 @@ if [[ "${XUI_QUIET}" == "1" ]]; then
     export NONINTERACTIVE
     XUI_ASK=0
     exec >> "${XUI_LOG}" 2>&1
-    trap 'rc=$?; [[ -n "${INSTALL_OK}" ]] || die "installation stopped (exit ${rc})"' EXIT
+    trap quiet_exit EXIT
     step "checking the operating system"
 else
     echo -e "${green}Running...${plain}"
