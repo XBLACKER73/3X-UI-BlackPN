@@ -614,7 +614,9 @@ export interface Client {
   reverse?: ClientReverse | null;
   secret?: string;
   security: string;
+  speedLimitDownMbps: number;
   speedLimitMbps: number;
+  speedLimitUpMbps: number;
   subId: string;
   tgId: number;
   totalGB: number;
@@ -704,7 +706,9 @@ export interface ClientRecord {
   reverse: unknown;
   secret: string;
   security: string;
+  speedLimitDownMbps: number;
   speedLimitMbps: number;
+  speedLimitUpMbps: number;
   subId: string;
   tgId: number;
   totalGB: number;
@@ -755,7 +759,9 @@ export interface ClientSlim {
   resetDay: number;
   resetMax: number;
   resetWeekday: number;
+  speedLimitDownMbps: number;
   speedLimitMbps: number;
+  speedLimitUpMbps: number;
   subId: string;
   totalGB: number;
   traffic?: ClientTraffic | null;
@@ -1048,7 +1054,9 @@ export interface Inbound {
   shareAddr: string;
   shareAddrStrategy: string;
   sniffing: unknown;
+  speedLimitDownMbps: number;
   speedLimitMbps: number;
+  speedLimitUpMbps: number;
   streamSettings: unknown;
   subSortIndex: number;
   tag: string;
@@ -1183,7 +1191,9 @@ export interface InboundSummaryRow {
   security: string;
   shareAddr: string;
   shareAddrStrategy: string;
+  speedLimitDownMbps: number;
   speedLimitMbps: number;
+  speedLimitUpMbps: number;
   subSortIndex: number;
   tag: string;
   total: number;

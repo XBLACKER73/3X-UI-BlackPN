@@ -2577,8 +2577,16 @@
             "description": "Security method (e.g., \"auto\", \"aes-128-gcm\")",
             "type": "string"
           },
+          "speedLimitDownMbps": {
+            "description": "Per-client download cap in Mbps (0 = unlimited)",
+            "type": "integer"
+          },
           "speedLimitMbps": {
-            "description": "Per-client bandwidth cap in Mbps (0 = unlimited)",
+            "description": "Legacy symmetric per-client cap in Mbps (0 = unlimited)",
+            "type": "integer"
+          },
+          "speedLimitUpMbps": {
+            "description": "Per-client upload cap in Mbps (0 = unlimited)",
             "type": "integer"
           },
           "subId": {
@@ -2637,7 +2645,9 @@
           "resetMax",
           "resetWeekday",
           "security",
+          "speedLimitDownMbps",
           "speedLimitMbps",
+          "speedLimitUpMbps",
           "subId",
           "tgId",
           "totalGB"
@@ -2952,7 +2962,13 @@
           "security": {
             "type": "string"
           },
+          "speedLimitDownMbps": {
+            "type": "integer"
+          },
           "speedLimitMbps": {
+            "type": "integer"
+          },
+          "speedLimitUpMbps": {
             "type": "integer"
           },
           "subId": {
@@ -3016,7 +3032,9 @@
           "reverse",
           "secret",
           "security",
+          "speedLimitDownMbps",
           "speedLimitMbps",
+          "speedLimitUpMbps",
           "subId",
           "tgId",
           "totalGB",
@@ -3194,7 +3212,15 @@
             "example": 0,
             "type": "integer"
           },
+          "speedLimitDownMbps": {
+            "example": 0,
+            "type": "integer"
+          },
           "speedLimitMbps": {
+            "example": 0,
+            "type": "integer"
+          },
+          "speedLimitUpMbps": {
             "example": 0,
             "type": "integer"
           },
@@ -3233,7 +3259,9 @@
           "resetDay",
           "resetMax",
           "resetWeekday",
+          "speedLimitDownMbps",
           "speedLimitMbps",
+          "speedLimitUpMbps",
           "subId",
           "totalGB",
           "updatedAt"
@@ -4521,7 +4549,17 @@
             "type": "string"
           },
           "sniffing": {},
+          "speedLimitDownMbps": {
+            "example": 0,
+            "minimum": 0,
+            "type": "integer"
+          },
           "speedLimitMbps": {
+            "example": 0,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "speedLimitUpMbps": {
             "example": 0,
             "minimum": 0,
             "type": "integer"
@@ -4582,7 +4620,9 @@
           "shareAddr",
           "shareAddrStrategy",
           "sniffing",
+          "speedLimitDownMbps",
           "speedLimitMbps",
+          "speedLimitUpMbps",
           "streamSettings",
           "subSortIndex",
           "tag",
@@ -5062,7 +5102,13 @@
           "shareAddrStrategy": {
             "type": "string"
           },
+          "speedLimitDownMbps": {
+            "type": "integer"
+          },
           "speedLimitMbps": {
+            "type": "integer"
+          },
+          "speedLimitUpMbps": {
             "type": "integer"
           },
           "subSortIndex": {
@@ -5107,7 +5153,9 @@
           "security",
           "shareAddr",
           "shareAddrStrategy",
+          "speedLimitDownMbps",
           "speedLimitMbps",
+          "speedLimitUpMbps",
           "subSortIndex",
           "tag",
           "total",
@@ -8067,7 +8115,9 @@
                       "shareAddr": "",
                       "shareAddrStrategy": "node",
                       "sniffing": null,
+                      "speedLimitDownMbps": 0,
                       "speedLimitMbps": 0,
+                      "speedLimitUpMbps": 0,
                       "streamSettings": null,
                       "subSortIndex": 1,
                       "tag": "in-443-tcp",
@@ -8870,7 +8920,9 @@
                       "security": "",
                       "shareAddr": "",
                       "shareAddrStrategy": "",
+                      "speedLimitDownMbps": 0,
                       "speedLimitMbps": 0,
+                      "speedLimitUpMbps": 0,
                       "subSortIndex": 0,
                       "tag": "",
                       "total": 0,
@@ -12766,7 +12818,9 @@
                         "resetDay": 0,
                         "resetMax": 0,
                         "resetWeekday": 0,
+                        "speedLimitDownMbps": 0,
                         "speedLimitMbps": 0,
+                        "speedLimitUpMbps": 0,
                         "subId": "abcd1234",
                         "totalGB": 53687091200,
                         "traffic": null,
@@ -25634,7 +25688,9 @@
                   "shareAddr": "",
                   "shareAddrStrategy": "node",
                   "sniffing": null,
+                  "speedLimitDownMbps": 0,
                   "speedLimitMbps": 0,
+                  "speedLimitUpMbps": 0,
                   "streamSettings": null,
                   "subSortIndex": 1,
                   "tag": "in-443-tcp",

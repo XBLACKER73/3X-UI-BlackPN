@@ -232,6 +232,9 @@ func (s *XrayService) getXrayConfig(db *gorm.DB, requireComplete bool) (*xray.Co
 	xrayConfig.API = ensureAPIServices(xrayConfig.API)
 	xrayConfig.Policy = ensureStatsPolicy(xrayConfig.Policy)
 	xrayConfig.RouterConfig = stripDisabledRules(xrayConfig.RouterConfig)
+	// Rate limits are always generated from the database below; a stale section
+	// carried by a restored template must not survive.
+	xrayConfig.RateLimits = nil
 	// A pasted or restored template can carry pre-#6258 XHTTP keys, a pre-26.10.10 xdns mask or a
 	// pre-26.9.9 quicParams.udpHop, which the core ignores, or a udphop not last, which it cannot dial.
 	xrayConfig.OutboundConfigs = healOutboundStreams(xrayConfig.OutboundConfigs,
@@ -253,6 +256,7 @@ func (s *XrayService) getXrayConfig(db *gorm.DB, requireComplete bool) (*xray.Co
 	// A traffic update can move a PostgreSQL row without changing its config.
 	slices.SortFunc(inbounds, func(a, b *model.Inbound) int { return cmp.Compare(a.Id, b.Id) })
 	excludedClients, excludedInbounds := 0, 0
+	rateLimits := newRateLimitConfig()
 	for _, inbound := range inbounds {
 		if !inbound.Enable {
 			continue
@@ -262,6 +266,9 @@ func (s *XrayService) getXrayConfig(db *gorm.DB, requireComplete bool) (*xray.Co
 		}
 		if inbound.Protocol == model.MTProto || inbound.Protocol == model.AmneziaWG || inbound.Protocol == model.TUIC {
 			continue
+		}
+		if up, down := model.EffectiveSpeedLimits(inbound.SpeedLimitMbps, inbound.SpeedLimitUpMbps, inbound.SpeedLimitDownMbps); up > 0 || down > 0 {
+			rateLimits.Inbounds[inbound.Tag] = rateLimitPair{UpMbps: up, DownMbps: down}
 		}
 		if err := normalizeVlessFallbacks(inbound); err != nil {
 			return nil, err
@@ -315,6 +322,9 @@ func (s *XrayService) getXrayConfig(db *gorm.DB, requireComplete bool) (*xray.Co
 				flow = ""
 			}
 			entry := map[string]any{"email": c.Email}
+			if up, down := model.EffectiveSpeedLimits(c.SpeedLimitMbps, c.SpeedLimitUpMbps, c.SpeedLimitDownMbps); up > 0 || down > 0 {
+				rateLimits.Users[c.Email] = rateLimitPair{UpMbps: up, DownMbps: down}
+			}
 			switch inbound.Protocol {
 			case model.VLESS:
 				if c.ID != "" {
@@ -479,6 +489,9 @@ func (s *XrayService) getXrayConfig(db *gorm.DB, requireComplete bool) (*xray.Co
 		xrayConfig.InboundConfigs = append(xrayConfig.InboundConfigs, *inboundConfig)
 	}
 	xrayConfig.InboundConfigs = dropInboundsRefusedByXDrive(xrayConfig.InboundConfigs)
+	if encoded, ok := rateLimits.marshal(); ok {
+		xrayConfig.RateLimits = json_util.RawMessage(encoded)
+	}
 
 	// Merge subscription-derived outbounds (if any) into the final outbounds array.
 	// These are additive: each subscription is placed before or after the template

@@ -25,6 +25,7 @@ import {
   normalizeStreamSettingsForWire,
 } from '@/lib/xray/stream-wire-normalize';
 import { canEnableSniffing } from '@/lib/xray/protocol-capabilities';
+import { effectiveSpeedLimits } from '@/lib/clients/speed-limit';
 import { tlsCertUsesFiles } from '@/schemas/protocols/security/tls';
 import { SockoptStreamSettingsSchema } from '@/schemas/protocols/stream/sockopt';
 import { XHttpStreamSettingsSchema } from '@/schemas/protocols/stream/xhttp';
@@ -62,6 +63,8 @@ export interface RawInboundRow {
   excludeFromSub?: boolean;
   disableFlow?: boolean;
   speedLimitMbps?: number;
+  speedLimitUpMbps?: number;
+  speedLimitDownMbps?: number;
   clientStats?: unknown;
 }
 
@@ -93,7 +96,8 @@ export interface WireInboundPayload {
   subSortIndex: number;
   excludeFromSub: boolean;
   disableFlow: boolean;
-  speedLimitMbps: number;
+  speedLimitUpMbps: number;
+  speedLimitDownMbps: number;
 }
 
 function coerceJsonObject(value: unknown): Record<string, unknown> {
@@ -216,6 +220,11 @@ export function rawInboundToFormValues(row: RawInboundRow): InboundFormValues {
     }
   }
   const sniffing = coerceJsonObject(row.sniffing) as unknown as Sniffing;
+  const speedLimits = effectiveSpeedLimits(
+    row.speedLimitMbps,
+    row.speedLimitUpMbps,
+    row.speedLimitDownMbps,
+  );
 
   return {
     remark: row.remark ?? '',
@@ -239,7 +248,8 @@ export function rawInboundToFormValues(row: RawInboundRow): InboundFormValues {
     subSortIndex: row.subSortIndex == null || row.subSortIndex === 0 ? 1 : row.subSortIndex,
     excludeFromSub: row.excludeFromSub ?? false,
     disableFlow: row.disableFlow ?? false,
-    speedLimitMbps: row.speedLimitMbps ?? 0,
+    speedLimitUpMbps: speedLimits.upMbps,
+    speedLimitDownMbps: speedLimits.downMbps,
     protocol,
     settings,
   } as InboundFormValues;
@@ -407,7 +417,8 @@ export function formValuesToWirePayload(
     subSortIndex: values.subSortIndex,
     excludeFromSub: values.excludeFromSub,
     disableFlow: values.disableFlow,
-    speedLimitMbps: values.speedLimitMbps,
+    speedLimitUpMbps: values.speedLimitUpMbps,
+    speedLimitDownMbps: values.speedLimitDownMbps,
   };
   if (values.nodeId != null) payload.nodeId = values.nodeId;
   return payload;

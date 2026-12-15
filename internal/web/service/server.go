@@ -975,6 +975,9 @@ var (
 )
 
 func (s *ServerService) GetXrayVersions() ([]string, error) {
+	if xrayCorePatched && !allowUpstreamXrayUpdate {
+		return nil, errXrayCorePatchedUpdate
+	}
 	const bufferSize = 8192
 
 	req, reqErr := http.NewRequestWithContext(context.Background(), http.MethodGet, xrayReleasesURL, nil)
@@ -1073,6 +1076,9 @@ func (s *ServerService) restartXrayService(origin XrayOrigin) error {
 }
 
 func (s *ServerService) downloadXRay(version string) (string, error) {
+	if xrayCorePatched && !allowUpstreamXrayUpdate {
+		return "", errXrayCorePatchedUpdate
+	}
 	osName := runtime.GOOS
 	arch := runtime.GOARCH
 
@@ -1206,6 +1212,9 @@ func parseXrayDigestSHA256(dgst []byte) (string, error) {
 }
 
 func (s *ServerService) UpdateXray(version string) error {
+	if xrayCorePatched && !allowUpstreamXrayUpdate {
+		return errXrayCorePatchedUpdate
+	}
 	versions, err := s.GetXrayVersions()
 	if err != nil {
 		return err

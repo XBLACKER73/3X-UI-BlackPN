@@ -28,6 +28,7 @@ import { HttpUtil, IntlUtil, RandomUtil, Wireguard } from '@/utils';
 import { formatInboundLabel } from '@/lib/inbounds/label';
 import { generateMtprotoSecret } from '@/lib/xray/inbound-defaults';
 import { normalizeClientIps, type ClientIpInfo } from '@/lib/clients/ip-log';
+import { effectiveSpeedLimits } from '@/lib/clients/speed-limit';
 import { ExternalLinksFormSchema, type ExternalLinkRow } from '@/schemas/external-link';
 import ClientExternalLinksFields from './ClientExternalLinksFields';
 import { useDatepicker } from '@/hooks/useDatepicker';
@@ -157,7 +158,8 @@ const EMPTY: Values = {
   trafficResetDay: 1,
   limitIp: 0,
   limitHwid: 0,
-  speedLimitMbps: 0,
+  speedLimitUpMbps: 0,
+  speedLimitDownMbps: 0,
   wgDeviceLimit: 5,
   tgId: 0,
   group: '',
@@ -374,7 +376,16 @@ export default function ClientFormModal({
         trafficResetDay: Number(client.trafficResetDay) || 1,
         limitIp: client.limitIp || 0,
         limitHwid: client.limitHwid || 0,
-        speedLimitMbps: client.speedLimitMbps || 0,
+        speedLimitUpMbps: effectiveSpeedLimits(
+          client.speedLimitMbps,
+          client.speedLimitUpMbps,
+          client.speedLimitDownMbps,
+        ).upMbps,
+        speedLimitDownMbps: effectiveSpeedLimits(
+          client.speedLimitMbps,
+          client.speedLimitUpMbps,
+          client.speedLimitDownMbps,
+        ).downMbps,
         wgDeviceLimit: client.wgDeviceLimit || 5,
         tgId: Number(client.tgId) || 0,
         group: client.group || '',
@@ -747,7 +758,8 @@ export default function ClientFormModal({
       trafficResetDay: values.trafficResetDay,
       limitIp: values.limitIp,
       limitHwid: values.limitHwid,
-      speedLimitMbps: values.speedLimitMbps,
+      speedLimitUpMbps: values.speedLimitUpMbps,
+      speedLimitDownMbps: values.speedLimitDownMbps,
       tgId: values.tgId,
       group: values.group,
       comment: values.comment,
@@ -786,7 +798,8 @@ export default function ClientFormModal({
       trafficResetDay: Number(values.trafficResetDay) || 1,
       limitIp: Number(values.limitIp) || 0,
       limitHwid: Number(values.limitHwid) || 0,
-      speedLimitMbps: Number(values.speedLimitMbps) || 0,
+      speedLimitUpMbps: Number(values.speedLimitUpMbps) || 0,
+      speedLimitDownMbps: Number(values.speedLimitDownMbps) || 0,
       tgId: Number(values.tgId) || 0,
       group: values.group,
       comment: values.comment,
@@ -1068,9 +1081,19 @@ export default function ClientFormModal({
                         </Col>
                         <Col xs={24} md={12}>
                           <FormField
-                            name="speedLimitMbps"
-                            label={t('pages.clients.speedLimit')}
-                            tooltip={t('pages.clients.speedLimitDesc')}
+                            name="speedLimitUpMbps"
+                            label={t('pages.clients.speedLimitUp')}
+                            tooltip={t('pages.clients.speedLimitUpDesc')}
+                            transform={{ output: (v) => Number(v) || 0 }}
+                          >
+                            <InputNumber min={0} step={1} style={{ width: '100%' }} />
+                          </FormField>
+                        </Col>
+                        <Col xs={24} md={12}>
+                          <FormField
+                            name="speedLimitDownMbps"
+                            label={t('pages.clients.speedLimitDown')}
+                            tooltip={t('pages.clients.speedLimitDownDesc')}
                             transform={{ output: (v) => Number(v) || 0 }}
                           >
                             <InputNumber min={0} step={1} style={{ width: '100%' }} />

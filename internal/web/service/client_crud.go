@@ -223,6 +223,8 @@ func (s *ClientService) CreateWithContext(ctx context.Context, inboundSvc *Inbou
 	// A repeated id adds nothing but another copy of the client held through the fan-out.
 	payload.InboundIds = uniqueInts(payload.InboundIds)
 	client := payload.Client
+	client.SpeedLimitMbps, client.SpeedLimitUpMbps, client.SpeedLimitDownMbps = model.NormalizeSpeedLimits(
+		client.SpeedLimitMbps, client.SpeedLimitUpMbps, client.SpeedLimitDownMbps)
 	if strings.TrimSpace(client.Email) == "" {
 		return false, common.NewError("client email is required")
 	}
@@ -1299,6 +1301,8 @@ func (s *ClientService) update(inboundSvc *InboundService, id int, updated model
 	if err != nil {
 		return false, err
 	}
+	updated.SpeedLimitMbps, updated.SpeedLimitUpMbps, updated.SpeedLimitDownMbps = model.NormalizeSpeedLimits(
+		updated.SpeedLimitMbps, updated.SpeedLimitUpMbps, updated.SpeedLimitDownMbps)
 	defer watchClientChanges(clientChangeSourcePanel, existing.Email).record()
 	inboundIds, err := s.GetInboundIdsForRecord(id)
 	if err != nil {
@@ -1573,34 +1577,36 @@ func (s *ClientService) update(inboundSvc *InboundService, id int, updated model
 			return needRestart, keepAliveErr
 		}
 		updateFields := map[string]any{
-			"sub_id":               merged.SubID,
-			"uuid":                 merged.UUID,
-			"password":             merged.Password,
-			"auth":                 merged.Auth,
-			"secret":               merged.Secret,
-			"flow":                 merged.Flow,
-			"security":             merged.Security,
-			"client_host_rule_ids": model.EncodeClientHostRuleIds(merged.ClientHostRuleIds),
-			"wg_devices":           encodeWireguardDevices(merged.WireguardDevices),
-			"wg_device_limit":      merged.WgDeviceLimit,
-			"wg_private_key":       merged.PrivateKey,
-			"wg_public_key":        merged.PublicKey,
-			"wg_allowed_ips":       merged.AllowedIPs,
-			"wg_pre_shared_key":    merged.PreSharedKey,
-			"wg_keep_alive":        keepAliveLegacy,
-			"wg_keep_alive_range":  keepAliveRange,
-			"limit_ip":             merged.LimitIP,
-			"speed_limit_mbps":     merged.SpeedLimitMbps,
-			"total_gb":             merged.TotalGB,
-			"expiry_time":          merged.ExpiryTime,
-			"tg_id":                merged.TgID,
-			"comment":              merged.Comment,
-			"reset":                merged.Reset,
-			"reset_day":            merged.ResetDay,
-			"reset_weekday":        merged.ResetWeekday,
-			"reset_max":            merged.ResetMax,
-			"traffic_reset":        merged.TrafficReset,
-			"traffic_reset_day":    merged.TrafficResetDay,
+			"sub_id":                merged.SubID,
+			"uuid":                  merged.UUID,
+			"password":              merged.Password,
+			"auth":                  merged.Auth,
+			"secret":                merged.Secret,
+			"flow":                  merged.Flow,
+			"security":              merged.Security,
+			"client_host_rule_ids":  model.EncodeClientHostRuleIds(merged.ClientHostRuleIds),
+			"wg_devices":            encodeWireguardDevices(merged.WireguardDevices),
+			"wg_device_limit":       merged.WgDeviceLimit,
+			"wg_private_key":        merged.PrivateKey,
+			"wg_public_key":         merged.PublicKey,
+			"wg_allowed_ips":        merged.AllowedIPs,
+			"wg_pre_shared_key":     merged.PreSharedKey,
+			"wg_keep_alive":         keepAliveLegacy,
+			"wg_keep_alive_range":   keepAliveRange,
+			"limit_ip":              merged.LimitIP,
+			"speed_limit_mbps":      merged.SpeedLimitMbps,
+			"speed_limit_up_mbps":   merged.SpeedLimitUpMbps,
+			"speed_limit_down_mbps": merged.SpeedLimitDownMbps,
+			"total_gb":              merged.TotalGB,
+			"expiry_time":           merged.ExpiryTime,
+			"tg_id":                 merged.TgID,
+			"comment":               merged.Comment,
+			"reset":                 merged.Reset,
+			"reset_day":             merged.ResetDay,
+			"reset_weekday":         merged.ResetWeekday,
+			"reset_max":             merged.ResetMax,
+			"traffic_reset":         merged.TrafficReset,
+			"traffic_reset_day":     merged.TrafficResetDay,
 		}
 		provenanceNext := *existing
 		transitionExistingClientProvenance(&provenanceNext, *existing, s.effectiveWriteOrigin(), s.MasterGuid, false, true, false)

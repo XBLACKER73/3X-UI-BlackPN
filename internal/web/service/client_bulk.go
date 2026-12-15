@@ -1520,6 +1520,8 @@ func (s *ClientService) bulkCreate(inboundSvc *InboundService, payloads []Client
 
 	for i := range payloads {
 		client := payloads[i].Client
+		client.SpeedLimitMbps, client.SpeedLimitUpMbps, client.SpeedLimitDownMbps = model.NormalizeSpeedLimits(
+			client.SpeedLimitMbps, client.SpeedLimitUpMbps, client.SpeedLimitDownMbps)
 		email := strings.TrimSpace(client.Email)
 		if email == "" {
 			skip("", "client email is required")

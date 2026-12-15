@@ -1530,6 +1530,8 @@ func wireInbound(ib *model.Inbound, remoteNodeID int) url.Values {
 	v.Set("shareAddr", ib.ShareAddr)
 	v.Set("disableFlow", strconv.FormatBool(ib.DisableFlow))
 	v.Set("speedLimitMbps", strconv.Itoa(ib.SpeedLimitMbps))
+	v.Set("speedLimitUpMbps", strconv.Itoa(ib.SpeedLimitUpMbps))
+	v.Set("speedLimitDownMbps", strconv.Itoa(ib.SpeedLimitDownMbps))
 	if ib.TrafficReset != "" {
 		v.Set("trafficReset", ib.TrafficReset)
 	}

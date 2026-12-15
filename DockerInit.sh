@@ -27,11 +27,11 @@ case $1 in
         ;;
 esac
 case $PLATFORM in
-    amd64) XRAY_ZIP="64" ;;
-    arm64) XRAY_ZIP="arm64-v8a" ;;
-    armv7) XRAY_ZIP="arm32-v7a" ;;
-    armv6) XRAY_ZIP="arm32-v6" ;;
-    386) XRAY_ZIP="32" ;;
+    amd64) XRAY_GOARCH="amd64" ;;
+    arm64) XRAY_GOARCH="arm64" ;;
+    armv7) XRAY_GOARCH="arm"; XRAY_GOARM="7" ;;
+    armv6) XRAY_GOARCH="arm"; XRAY_GOARM="6" ;;
+    386) XRAY_GOARCH="386" ;;
 esac
 # The panel looks binaries up by GOARCH; on arm Xray's is "arm32"
 # (internal/xray/process.go) and mtg's plain "arm", as install.sh renames them.
@@ -51,11 +51,15 @@ if [ -z "$MTG_MULTI_VER" ]; then
     exit 1
 fi
 mkdir -p build/bin
+# The fork enforces separate upload/download speed limits through an overlay on
+# the pinned xray-core module, so compile the patched core instead of downloading
+# the unpatched upstream release.
+XRAY_GOARM_ARGS=""
+if [ -n "$XRAY_GOARM" ]; then
+    XRAY_GOARM_ARGS="-goarm $XRAY_GOARM"
+fi
+go run ./tools/build_xray -goos linux -goarch "$XRAY_GOARCH" $XRAY_GOARM_ARGS -o "build/bin/${XRAY_BIN}"
 cd build/bin
-curl -sfLRO "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-${XRAY_ZIP}.zip"
-unzip "Xray-linux-${XRAY_ZIP}.zip"
-rm -f "Xray-linux-${XRAY_ZIP}.zip" geoip.dat geosite.dat
-mv xray "${XRAY_BIN}"
 # mtg-multi (MTProto sidecar) ships prebuilt release binaries for every target
 # we package, so download and unpack the matching one instead of compiling.
 MTG_PKG="mtg-multi-${MTG_MULTI_VER#v}-linux-${PLATFORM}"

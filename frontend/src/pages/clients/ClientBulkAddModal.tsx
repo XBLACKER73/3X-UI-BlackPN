@@ -55,7 +55,8 @@ const EMPTY: ClientBulkAddFormValues = {
   flow: '',
   limitIp: 0,
   limitHwid: 0,
-  speedLimitMbps: 0,
+  speedLimitUpMbps: 0,
+  speedLimitDownMbps: 0,
   totalGB: 0,
   expiryTime: 0,
   reset: 0,
@@ -215,7 +216,8 @@ export default function ClientBulkAddModal({
           trafficResetDay: Number(current.trafficResetDay) || 1,
           limitIp: Number(current.limitIp) || 0,
           limitHwid: Number(current.limitHwid) || 0,
-          speedLimitMbps: Number(current.speedLimitMbps) || 0,
+          speedLimitUpMbps: Number(current.speedLimitUpMbps) || 0,
+          speedLimitDownMbps: Number(current.speedLimitDownMbps) || 0,
           group: current.group,
           comment: current.comment,
           enable: true,
@@ -377,9 +379,18 @@ export default function ClientBulkAddModal({
             </FormField>
 
             <FormField
-              name="speedLimitMbps"
-              label={t('pages.clients.speedLimit')}
-              tooltip={t('pages.clients.speedLimitDesc')}
+              name="speedLimitUpMbps"
+              label={t('pages.clients.speedLimitUp')}
+              tooltip={t('pages.clients.speedLimitUpDesc')}
+              transform={{ output: (v) => Number(v) || 0 }}
+            >
+              <InputNumber min={0} step={1} />
+            </FormField>
+
+            <FormField
+              name="speedLimitDownMbps"
+              label={t('pages.clients.speedLimitDown')}
+              tooltip={t('pages.clients.speedLimitDownDesc')}
               transform={{ output: (v) => Number(v) || 0 }}
             >
               <InputNumber min={0} step={1} />

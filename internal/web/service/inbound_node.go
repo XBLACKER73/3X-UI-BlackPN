@@ -685,6 +685,9 @@ func adoptedWireConfigChanged(c, snapIb *model.Inbound) bool {
 		c.Sniffing != snapIb.Sniffing ||
 		c.TrafficReset != snapIb.TrafficReset ||
 		c.TrafficResetDay != normalizeTrafficResetDay(snapIb.TrafficResetDay) ||
+		c.SpeedLimitMbps != snapIb.SpeedLimitMbps ||
+		c.SpeedLimitUpMbps != snapIb.SpeedLimitUpMbps ||
+		c.SpeedLimitDownMbps != snapIb.SpeedLimitDownMbps ||
 		(snapIb.PreserveClientTraffic != nil && c.PreservesClientTraffic() != snapIb.PreservesClientTraffic())
 }
 
@@ -706,6 +709,9 @@ func nodeInboundConfigUpdates(c, snapIb *model.Inbound) map[string]any {
 		"traffic_reset":           snapIb.TrafficReset,
 		"traffic_reset_day":       normalizeTrafficResetDay(snapIb.TrafficResetDay),
 		"last_traffic_reset_time": snapIb.LastTrafficResetTime,
+		"speed_limit_mbps":        snapIb.SpeedLimitMbps,
+		"speed_limit_up_mbps":     snapIb.SpeedLimitUpMbps,
+		"speed_limit_down_mbps":   snapIb.SpeedLimitDownMbps,
 	}
 	if snapIb.PreserveClientTraffic != nil && c.PreservesClientTraffic() != snapIb.PreservesClientTraffic() {
 		updates["preserve_client_traffic"] = snapIb.PreservesClientTraffic()
@@ -732,6 +738,9 @@ func adoptedWireInbound(c, snapIb *model.Inbound, adoptedSettings string) *model
 	a.Sniffing = snapIb.Sniffing
 	a.TrafficReset = snapIb.TrafficReset
 	a.TrafficResetDay = normalizeTrafficResetDay(snapIb.TrafficResetDay)
+	a.SpeedLimitMbps = snapIb.SpeedLimitMbps
+	a.SpeedLimitUpMbps = snapIb.SpeedLimitUpMbps
+	a.SpeedLimitDownMbps = snapIb.SpeedLimitDownMbps
 	if snapIb.PreserveClientTraffic != nil {
 		a.PreserveClientTraffic = snapIb.PreserveClientTraffic
 	}
@@ -1302,6 +1311,8 @@ func (s *InboundService) setRemoteTrafficObserved(ctx context.Context, nodeID in
 					ShareAddrStrategy:     "node",
 					DisableFlow:           snapIb.DisableFlow,
 					SpeedLimitMbps:        snapIb.SpeedLimitMbps,
+					SpeedLimitUpMbps:      snapIb.SpeedLimitUpMbps,
+					SpeedLimitDownMbps:    snapIb.SpeedLimitDownMbps,
 					PreserveClientTraffic: snapIb.PreserveClientTraffic,
 				}
 				if err := tx.Create(&newIb).Error; err != nil {

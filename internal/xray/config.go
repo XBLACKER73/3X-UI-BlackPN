@@ -25,6 +25,7 @@ type Config struct {
 	Metrics          json_util.RawMessage `json:"metrics"`
 	Geodata          json_util.RawMessage `json:"geodata,omitempty"`
 	Env              json_util.RawMessage `json:"env,omitempty"`
+	RateLimits       json_util.RawMessage `json:"rateLimits,omitempty"`
 }
 
 // Equals compares two Config instances for deep equality.
@@ -80,6 +81,9 @@ func (c *Config) Equals(other *Config) bool {
 		return false
 	}
 	if !bytes.Equal(c.Env, other.Env) {
+		return false
+	}
+	if !bytes.Equal(c.RateLimits, other.RateLimits) {
 		return false
 	}
 	return true

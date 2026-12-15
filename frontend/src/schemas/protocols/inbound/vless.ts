@@ -17,6 +17,8 @@ export const VlessClientSchema = z.object({
   flow: FlowSchema.default(''),
   limitIp: z.number().int().min(0).default(0),
   speedLimitMbps: z.number().int().min(0).default(0),
+  speedLimitUpMbps: z.number().int().min(0).default(0),
+  speedLimitDownMbps: z.number().int().min(0).default(0),
   totalGB: z.number().int().min(0).default(0),
   expiryTime: z.number().int().default(0),
   enable: z.boolean().default(true),

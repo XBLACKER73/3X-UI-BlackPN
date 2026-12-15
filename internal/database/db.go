@@ -149,14 +149,23 @@ func migrateInboundExcludeFromSubColumn() error {
 
 func migrateSpeedLimitColumns() error {
 	migrator := db.Migrator()
-	if migrator.HasTable(&model.Inbound{}) && !migrator.HasColumn(&model.Inbound{}, "speed_limit_mbps") {
-		if err := migrator.AddColumn(&model.Inbound{}, "SpeedLimitMbps"); err != nil {
-			return err
-		}
+	columns := []struct {
+		model any
+		field string
+		col   string
+	}{
+		{&model.Inbound{}, "SpeedLimitMbps", "speed_limit_mbps"},
+		{&model.Inbound{}, "SpeedLimitUpMbps", "speed_limit_up_mbps"},
+		{&model.Inbound{}, "SpeedLimitDownMbps", "speed_limit_down_mbps"},
+		{&model.ClientRecord{}, "SpeedLimitMbps", "speed_limit_mbps"},
+		{&model.ClientRecord{}, "SpeedLimitUpMbps", "speed_limit_up_mbps"},
+		{&model.ClientRecord{}, "SpeedLimitDownMbps", "speed_limit_down_mbps"},
 	}
-	if migrator.HasTable(&model.ClientRecord{}) && !migrator.HasColumn(&model.ClientRecord{}, "speed_limit_mbps") {
-		if err := migrator.AddColumn(&model.ClientRecord{}, "SpeedLimitMbps"); err != nil {
-			return err
+	for _, column := range columns {
+		if migrator.HasTable(column.model) && !migrator.HasColumn(column.model, column.col) {
+			if err := migrator.AddColumn(column.model, column.field); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

@@ -47,6 +47,8 @@ type InboundMeta struct {
 	ShareAddr             string
 	DisableFlow           bool
 	SpeedLimitMbps        int
+	SpeedLimitUpMbps      int
+	SpeedLimitDownMbps    int
 	OriginNodeGuid        string
 	SettingsNoClients     string
 }
@@ -94,6 +96,8 @@ func (m *InboundMeta) ToInboundShell() *model.Inbound {
 		ShareAddr:             m.ShareAddr,
 		DisableFlow:           m.DisableFlow,
 		SpeedLimitMbps:        m.SpeedLimitMbps,
+		SpeedLimitUpMbps:      m.SpeedLimitUpMbps,
+		SpeedLimitDownMbps:    m.SpeedLimitDownMbps,
 		OriginNodeGuid:        m.OriginNodeGuid,
 	}
 }
@@ -281,6 +285,8 @@ func inboundToMeta(ib *model.Inbound) *InboundMeta {
 		ShareAddr:             ib.ShareAddr,
 		DisableFlow:           ib.DisableFlow,
 		SpeedLimitMbps:        ib.SpeedLimitMbps,
+		SpeedLimitUpMbps:      ib.SpeedLimitUpMbps,
+		SpeedLimitDownMbps:    ib.SpeedLimitDownMbps,
 		OriginNodeGuid:        ib.OriginNodeGuid,
 		SettingsNoClients:     StripClientsFromSettings(ib.Settings),
 	}

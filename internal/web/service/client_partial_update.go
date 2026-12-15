@@ -67,8 +67,27 @@ func fillAbsentClientFields(rec *model.ClientRecord, updated *model.Client, limi
 	if !keys.has("limitIp") {
 		updated.LimitIP = stored.LimitIP
 	}
-	if !keys.has("speedLimitMbps") {
+	hasUp, hasDown, hasLegacy := keys.has("speedLimitUpMbps"), keys.has("speedLimitDownMbps"), keys.has("speedLimitMbps")
+	if hasUp || hasDown {
+		effUp, effDown := model.EffectiveSpeedLimits(stored.SpeedLimitMbps, stored.SpeedLimitUpMbps, stored.SpeedLimitDownMbps)
+		if !hasUp {
+			updated.SpeedLimitUpMbps = effUp
+		}
+		if !hasDown {
+			updated.SpeedLimitDownMbps = effDown
+		}
+		if !hasLegacy {
+			updated.SpeedLimitMbps = 0
+		}
+	} else if hasLegacy {
+		// An explicit symmetric write supersedes separate caps, including a
+		// zero that removes the limit entirely.
+		updated.SpeedLimitUpMbps = 0
+		updated.SpeedLimitDownMbps = 0
+	} else {
 		updated.SpeedLimitMbps = stored.SpeedLimitMbps
+		updated.SpeedLimitUpMbps = stored.SpeedLimitUpMbps
+		updated.SpeedLimitDownMbps = stored.SpeedLimitDownMbps
 	}
 	if !keys.has("totalGB") {
 		updated.TotalGB = stored.TotalGB

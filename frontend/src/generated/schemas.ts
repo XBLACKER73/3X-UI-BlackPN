@@ -2551,8 +2551,16 @@ export const SCHEMAS: Record<string, unknown> = {
         "description": "Security method (e.g., \"auto\", \"aes-128-gcm\")",
         "type": "string"
       },
+      "speedLimitDownMbps": {
+        "description": "Per-client download cap in Mbps (0 = unlimited)",
+        "type": "integer"
+      },
       "speedLimitMbps": {
-        "description": "Per-client bandwidth cap in Mbps (0 = unlimited)",
+        "description": "Legacy symmetric per-client cap in Mbps (0 = unlimited)",
+        "type": "integer"
+      },
+      "speedLimitUpMbps": {
+        "description": "Per-client upload cap in Mbps (0 = unlimited)",
         "type": "integer"
       },
       "subId": {
@@ -2611,7 +2619,9 @@ export const SCHEMAS: Record<string, unknown> = {
       "resetMax",
       "resetWeekday",
       "security",
+      "speedLimitDownMbps",
       "speedLimitMbps",
+      "speedLimitUpMbps",
       "subId",
       "tgId",
       "totalGB"
@@ -2926,7 +2936,13 @@ export const SCHEMAS: Record<string, unknown> = {
       "security": {
         "type": "string"
       },
+      "speedLimitDownMbps": {
+        "type": "integer"
+      },
       "speedLimitMbps": {
+        "type": "integer"
+      },
+      "speedLimitUpMbps": {
         "type": "integer"
       },
       "subId": {
@@ -2990,7 +3006,9 @@ export const SCHEMAS: Record<string, unknown> = {
       "reverse",
       "secret",
       "security",
+      "speedLimitDownMbps",
       "speedLimitMbps",
+      "speedLimitUpMbps",
       "subId",
       "tgId",
       "totalGB",
@@ -3168,7 +3186,15 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": 0,
         "type": "integer"
       },
+      "speedLimitDownMbps": {
+        "example": 0,
+        "type": "integer"
+      },
       "speedLimitMbps": {
+        "example": 0,
+        "type": "integer"
+      },
+      "speedLimitUpMbps": {
         "example": 0,
         "type": "integer"
       },
@@ -3207,7 +3233,9 @@ export const SCHEMAS: Record<string, unknown> = {
       "resetDay",
       "resetMax",
       "resetWeekday",
+      "speedLimitDownMbps",
       "speedLimitMbps",
+      "speedLimitUpMbps",
       "subId",
       "totalGB",
       "updatedAt"
@@ -4495,7 +4523,17 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "string"
       },
       "sniffing": {},
+      "speedLimitDownMbps": {
+        "example": 0,
+        "minimum": 0,
+        "type": "integer"
+      },
       "speedLimitMbps": {
+        "example": 0,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "speedLimitUpMbps": {
         "example": 0,
         "minimum": 0,
         "type": "integer"
@@ -4556,7 +4594,9 @@ export const SCHEMAS: Record<string, unknown> = {
       "shareAddr",
       "shareAddrStrategy",
       "sniffing",
+      "speedLimitDownMbps",
       "speedLimitMbps",
+      "speedLimitUpMbps",
       "streamSettings",
       "subSortIndex",
       "tag",
@@ -5036,7 +5076,13 @@ export const SCHEMAS: Record<string, unknown> = {
       "shareAddrStrategy": {
         "type": "string"
       },
+      "speedLimitDownMbps": {
+        "type": "integer"
+      },
       "speedLimitMbps": {
+        "type": "integer"
+      },
+      "speedLimitUpMbps": {
         "type": "integer"
       },
       "subSortIndex": {
@@ -5081,7 +5127,9 @@ export const SCHEMAS: Record<string, unknown> = {
       "security",
       "shareAddr",
       "shareAddrStrategy",
+      "speedLimitDownMbps",
       "speedLimitMbps",
+      "speedLimitUpMbps",
       "subSortIndex",
       "tag",
       "total",

@@ -90,8 +90,10 @@ type Inbound struct {
 	ShareAddrStrategy string   `json:"shareAddrStrategy" form:"shareAddrStrategy" gorm:"column:share_addr_strategy;default:node" validate:"omitempty,oneof=node listen custom"`
 	ShareAddr         string   `json:"shareAddr" form:"shareAddr" gorm:"column:share_addr"`
 
-	DisableFlow    bool `json:"disableFlow" form:"disableFlow" gorm:"column:disable_flow;default:false" example:"false"`
-	SpeedLimitMbps int  `json:"speedLimitMbps" form:"speedLimitMbps" gorm:"column:speed_limit_mbps;default:0" validate:"omitempty,gte=0" example:"0"`
+	DisableFlow        bool `json:"disableFlow" form:"disableFlow" gorm:"column:disable_flow;default:false" example:"false"`
+	SpeedLimitMbps     int  `json:"speedLimitMbps" form:"speedLimitMbps" gorm:"column:speed_limit_mbps;default:0" validate:"omitempty,gte=0" example:"0"`
+	SpeedLimitUpMbps   int  `json:"speedLimitUpMbps" form:"speedLimitUpMbps" gorm:"column:speed_limit_up_mbps;default:0" validate:"omitempty,gte=0" example:"0"`
+	SpeedLimitDownMbps int  `json:"speedLimitDownMbps" form:"speedLimitDownMbps" gorm:"column:speed_limit_down_mbps;default:0" validate:"omitempty,gte=0" example:"0"`
 
 	// OriginNodeGuid is the panelGuid of the node that physically hosts this
 	// inbound, propagated up across hops (#4983). Empty for an inbound that
@@ -1031,20 +1033,22 @@ type Client struct {
 	ForwardedPorts      *string          `json:"forwardedPorts,omitempty"` // AmneziaWG port-forwarding spec, e.g. "80,443,8000-8100"; "" withdraws the forwards, omit to keep them
 	Secret              string           `json:"secret,omitempty" example:"ee1234567890abcdef1234567890abcd7777772e636c6f7564666c6172652e636f6d"`
 	AdTag               string           `json:"adTag,omitempty" example:"0123456789abcdef0123456789abcdef"`
-	Email               string           `json:"email"`                                // Client email identifier
-	LimitIP             int              `json:"limitIp"`                              // IP limit for this client
-	SpeedLimitMbps      int              `json:"speedLimitMbps" form:"speedLimitMbps"` // Per-client bandwidth cap in Mbps (0 = unlimited)
-	TotalGB             int64            `json:"totalGB" form:"totalGB"`               // Total traffic limit in GB
-	ExpiryTime          int64            `json:"expiryTime" form:"expiryTime"`         // Expiration timestamp
-	Enable              bool             `json:"enable" form:"enable"`                 // Whether the client is enabled
-	TgID                int64            `json:"tgId" form:"tgId"`                     // Telegram user ID for notifications
-	SubID               string           `json:"subId" form:"subId"`                   // Subscription identifier
-	Group               string           `json:"group,omitempty" form:"group"`         // Logical grouping label
-	Comment             string           `json:"comment" form:"comment"`               // Client comment
-	Reset               int              `json:"reset" form:"reset"`                   // Reset period in days
-	ResetDay            int              `json:"resetDay" form:"resetDay"`             // Calendar renewal day 1-31, 0 disables monthly renewal
-	ResetWeekday        int              `json:"resetWeekday" form:"resetWeekday"`     // Calendar weekday 1-7 (Mon-Sun), 0 disables weekly renewal
-	ResetMax            int              `json:"resetMax" form:"resetMax"`             // Max auto-renew count, 0 = unlimited
+	Email               string           `json:"email"`                                        // Client email identifier
+	LimitIP             int              `json:"limitIp"`                                      // IP limit for this client
+	SpeedLimitMbps      int              `json:"speedLimitMbps" form:"speedLimitMbps"`         // Legacy symmetric per-client cap in Mbps (0 = unlimited)
+	SpeedLimitUpMbps    int              `json:"speedLimitUpMbps" form:"speedLimitUpMbps"`     // Per-client upload cap in Mbps (0 = unlimited)
+	SpeedLimitDownMbps  int              `json:"speedLimitDownMbps" form:"speedLimitDownMbps"` // Per-client download cap in Mbps (0 = unlimited)
+	TotalGB             int64            `json:"totalGB" form:"totalGB"`                       // Total traffic limit in GB
+	ExpiryTime          int64            `json:"expiryTime" form:"expiryTime"`                 // Expiration timestamp
+	Enable              bool             `json:"enable" form:"enable"`                         // Whether the client is enabled
+	TgID                int64            `json:"tgId" form:"tgId"`                             // Telegram user ID for notifications
+	SubID               string           `json:"subId" form:"subId"`                           // Subscription identifier
+	Group               string           `json:"group,omitempty" form:"group"`                 // Logical grouping label
+	Comment             string           `json:"comment" form:"comment"`                       // Client comment
+	Reset               int              `json:"reset" form:"reset"`                           // Reset period in days
+	ResetDay            int              `json:"resetDay" form:"resetDay"`                     // Calendar renewal day 1-31, 0 disables monthly renewal
+	ResetWeekday        int              `json:"resetWeekday" form:"resetWeekday"`             // Calendar weekday 1-7 (Mon-Sun), 0 disables weekly renewal
+	ResetMax            int              `json:"resetMax" form:"resetMax"`                     // Max auto-renew count, 0 = unlimited
 	// Per-client traffic reset cycle, independent of the inbound's own (#5497).
 	TrafficReset    string `json:"trafficReset,omitempty" form:"trafficReset" validate:"omitempty,oneof=never hourly daily weekly monthly"`
 	TrafficResetDay int    `json:"trafficResetDay,omitempty" form:"trafficResetDay" validate:"omitempty,gte=1,lte=31"`
@@ -1053,46 +1057,48 @@ type Client struct {
 }
 
 type ClientRecord struct {
-	SnapshotRevision  string            `json:"-" gorm:"->;not null;default:''"`
-	Id                int               `json:"id" gorm:"primaryKey;autoIncrement"`
-	Email             string            `json:"email" gorm:"uniqueIndex;not null"`
-	SubID             string            `json:"subId" gorm:"index;column:sub_id"`
-	UUID              string            `json:"uuid" gorm:"column:uuid"`
-	Password          string            `json:"password"`
-	Auth              string            `json:"auth"`
-	Flow              string            `json:"flow"`
-	Security          string            `json:"security"`
-	Reverse           string            `json:"reverse" gorm:"column:reverse"`
-	ClientHostRuleIds []int             `json:"clientHostRuleIds,omitempty" gorm:"serializer:json;column:client_host_rule_ids" example:"[1,2]"`
-	WireguardDevices  []WireguardDevice `json:"wireguardDevices" gorm:"serializer:json;column:wg_devices"`
-	WgDeviceLimit     int               `json:"wgDeviceLimit" gorm:"column:wg_device_limit;default:0"`
-	PrivateKey        string            `json:"privateKey" gorm:"column:wg_private_key"`
-	PublicKey         string            `json:"publicKey" gorm:"column:wg_public_key"`
-	AllowedIPs        string            `json:"allowedIPs" gorm:"column:wg_allowed_ips"`
-	PreSharedKey      string            `json:"preSharedKey" gorm:"column:wg_pre_shared_key"`
-	KeepAlive         KeepAliveValue    `json:"keepAlive" gorm:"-"` // Numeric values or AmneziaWG ranges.
-	KeepAliveLegacy   int               `json:"-" gorm:"column:wg_keep_alive;default:0"`
-	KeepAliveRange    KeepAliveValue    `json:"-" gorm:"column:wg_keep_alive_range;type:text;default:''"`
-	ForwardedPorts    string            `json:"forwardedPorts" gorm:"column:wg_forwarded_ports"`
-	Secret            string            `json:"secret" gorm:"column:secret"`
-	AdTag             string            `json:"adTag" gorm:"column:ad_tag;default:''"`
-	LimitIP           int               `json:"limitIp" gorm:"column:limit_ip"`
-	LimitHwid         int               `json:"limitHwid" gorm:"column:limit_hwid;default:0"`
-	SpeedLimitMbps    int               `json:"speedLimitMbps" gorm:"column:speed_limit_mbps;default:0"`
-	TotalGB           int64             `json:"totalGB" gorm:"column:total_gb"`
-	ExpiryTime        int64             `json:"expiryTime" gorm:"column:expiry_time"`
-	Enable            bool              `json:"enable" gorm:"default:true"`
-	TgID              int64             `json:"tgId" gorm:"column:tg_id;index:idx_clients_tg_id"`
-	Group             string            `json:"group" gorm:"column:group_name;default:'';index:idx_client_record_group"`
-	Comment           string            `json:"comment"`
-	Reset             int               `json:"reset" gorm:"default:0"`
-	ResetDay          int               `json:"resetDay" gorm:"column:reset_day;default:0"`
-	ResetWeekday      int               `json:"resetWeekday" gorm:"column:reset_weekday;default:0"`
-	ResetMax          int               `json:"resetMax" gorm:"column:reset_max;default:0"`
-	TrafficReset      string            `json:"trafficReset" gorm:"column:traffic_reset;default:never;index:idx_clients_traffic_reset"`
-	TrafficResetDay   int               `json:"trafficResetDay" gorm:"column:traffic_reset_day;default:1"`
-	CreatedAt         int64             `json:"createdAt" gorm:"autoCreateTime:milli"`
-	UpdatedAt         int64             `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+	SnapshotRevision   string            `json:"-" gorm:"->;not null;default:''"`
+	Id                 int               `json:"id" gorm:"primaryKey;autoIncrement"`
+	Email              string            `json:"email" gorm:"uniqueIndex;not null"`
+	SubID              string            `json:"subId" gorm:"index;column:sub_id"`
+	UUID               string            `json:"uuid" gorm:"column:uuid"`
+	Password           string            `json:"password"`
+	Auth               string            `json:"auth"`
+	Flow               string            `json:"flow"`
+	Security           string            `json:"security"`
+	Reverse            string            `json:"reverse" gorm:"column:reverse"`
+	ClientHostRuleIds  []int             `json:"clientHostRuleIds,omitempty" gorm:"serializer:json;column:client_host_rule_ids" example:"[1,2]"`
+	WireguardDevices   []WireguardDevice `json:"wireguardDevices" gorm:"serializer:json;column:wg_devices"`
+	WgDeviceLimit      int               `json:"wgDeviceLimit" gorm:"column:wg_device_limit;default:0"`
+	PrivateKey         string            `json:"privateKey" gorm:"column:wg_private_key"`
+	PublicKey          string            `json:"publicKey" gorm:"column:wg_public_key"`
+	AllowedIPs         string            `json:"allowedIPs" gorm:"column:wg_allowed_ips"`
+	PreSharedKey       string            `json:"preSharedKey" gorm:"column:wg_pre_shared_key"`
+	KeepAlive          KeepAliveValue    `json:"keepAlive" gorm:"-"` // Numeric values or AmneziaWG ranges.
+	KeepAliveLegacy    int               `json:"-" gorm:"column:wg_keep_alive;default:0"`
+	KeepAliveRange     KeepAliveValue    `json:"-" gorm:"column:wg_keep_alive_range;type:text;default:''"`
+	ForwardedPorts     string            `json:"forwardedPorts" gorm:"column:wg_forwarded_ports"`
+	Secret             string            `json:"secret" gorm:"column:secret"`
+	AdTag              string            `json:"adTag" gorm:"column:ad_tag;default:''"`
+	LimitIP            int               `json:"limitIp" gorm:"column:limit_ip"`
+	LimitHwid          int               `json:"limitHwid" gorm:"column:limit_hwid;default:0"`
+	SpeedLimitMbps     int               `json:"speedLimitMbps" gorm:"column:speed_limit_mbps;default:0"`
+	SpeedLimitUpMbps   int               `json:"speedLimitUpMbps" gorm:"column:speed_limit_up_mbps;default:0"`
+	SpeedLimitDownMbps int               `json:"speedLimitDownMbps" gorm:"column:speed_limit_down_mbps;default:0"`
+	TotalGB            int64             `json:"totalGB" gorm:"column:total_gb"`
+	ExpiryTime         int64             `json:"expiryTime" gorm:"column:expiry_time"`
+	Enable             bool              `json:"enable" gorm:"default:true"`
+	TgID               int64             `json:"tgId" gorm:"column:tg_id;index:idx_clients_tg_id"`
+	Group              string            `json:"group" gorm:"column:group_name;default:'';index:idx_client_record_group"`
+	Comment            string            `json:"comment"`
+	Reset              int               `json:"reset" gorm:"default:0"`
+	ResetDay           int               `json:"resetDay" gorm:"column:reset_day;default:0"`
+	ResetWeekday       int               `json:"resetWeekday" gorm:"column:reset_weekday;default:0"`
+	ResetMax           int               `json:"resetMax" gorm:"column:reset_max;default:0"`
+	TrafficReset       string            `json:"trafficReset" gorm:"column:traffic_reset;default:never;index:idx_clients_traffic_reset"`
+	TrafficResetDay    int               `json:"trafficResetDay" gorm:"column:traffic_reset_day;default:1"`
+	CreatedAt          int64             `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt          int64             `json:"updatedAt" gorm:"autoUpdateTime:milli"`
 	// Owned solely by the node-snapshot sweep, which soft-orphans instead of
 	// deleting; orphans from any other cause stay at zero and are never reaped.
 	SyncOrphanedAt int64 `json:"-" gorm:"column:sync_orphaned_at;default:0"`
@@ -1393,32 +1399,72 @@ func nonEmptyForwardedPorts(spec string) *string {
 	return ForwardedPortsPtr(spec)
 }
 
+// EffectiveSpeedLimits resolves the separate upload and download caps in Mbps
+// from the legacy symmetric field. When both separate caps are zero the legacy
+// value applies to both directions; 0 means unlimited.
+func EffectiveSpeedLimits(legacyMbps, upMbps, downMbps int) (int, int) {
+	if upMbps <= 0 && downMbps <= 0 {
+		if legacyMbps > 0 {
+			return legacyMbps, legacyMbps
+		}
+		return 0, 0
+	}
+	if upMbps < 0 {
+		upMbps = 0
+	}
+	if downMbps < 0 {
+		downMbps = 0
+	}
+	return upMbps, downMbps
+}
+
+// NormalizeSpeedLimits keeps one representation on write: once a separate
+// upload or download cap is set the legacy symmetric field is cleared, so
+// clearing both directions back to zero really removes the limit.
+func NormalizeSpeedLimits(legacyMbps, upMbps, downMbps int) (int, int, int) {
+	if legacyMbps < 0 {
+		legacyMbps = 0
+	}
+	if upMbps < 0 {
+		upMbps = 0
+	}
+	if downMbps < 0 {
+		downMbps = 0
+	}
+	if upMbps > 0 || downMbps > 0 {
+		legacyMbps = 0
+	}
+	return legacyMbps, upMbps, downMbps
+}
+
 func (c *Client) ToRecord() *ClientRecord {
 	rec := &ClientRecord{
-		Email:             c.Email,
-		SubID:             c.SubID,
-		UUID:              c.ID,
-		Password:          c.Password,
-		Auth:              c.Auth,
-		Flow:              c.Flow,
-		Security:          c.Security,
-		ClientHostRuleIds: CloneClientHostRuleIds(c.ClientHostRuleIds),
-		LimitIP:           c.LimitIP,
-		SpeedLimitMbps:    c.SpeedLimitMbps,
-		TotalGB:           c.TotalGB,
-		ExpiryTime:        c.ExpiryTime,
-		Enable:            c.Enable,
-		TgID:              c.TgID,
-		Group:             strings.TrimSpace(c.Group),
-		Comment:           c.Comment,
-		Reset:             c.Reset,
-		ResetDay:          c.ResetDay,
-		ResetWeekday:      c.ResetWeekday,
-		ResetMax:          c.ResetMax,
-		TrafficReset:      c.TrafficReset,
-		TrafficResetDay:   c.TrafficResetDay,
-		CreatedAt:         c.CreatedAt,
-		UpdatedAt:         c.UpdatedAt,
+		Email:              c.Email,
+		SubID:              c.SubID,
+		UUID:               c.ID,
+		Password:           c.Password,
+		Auth:               c.Auth,
+		Flow:               c.Flow,
+		Security:           c.Security,
+		ClientHostRuleIds:  CloneClientHostRuleIds(c.ClientHostRuleIds),
+		LimitIP:            c.LimitIP,
+		SpeedLimitMbps:     c.SpeedLimitMbps,
+		SpeedLimitUpMbps:   c.SpeedLimitUpMbps,
+		SpeedLimitDownMbps: c.SpeedLimitDownMbps,
+		TotalGB:            c.TotalGB,
+		ExpiryTime:         c.ExpiryTime,
+		Enable:             c.Enable,
+		TgID:               c.TgID,
+		Group:              strings.TrimSpace(c.Group),
+		Comment:            c.Comment,
+		Reset:              c.Reset,
+		ResetDay:           c.ResetDay,
+		ResetWeekday:       c.ResetWeekday,
+		ResetMax:           c.ResetMax,
+		TrafficReset:       c.TrafficReset,
+		TrafficResetDay:    c.TrafficResetDay,
+		CreatedAt:          c.CreatedAt,
+		UpdatedAt:          c.UpdatedAt,
 
 		WireguardDevices: CloneWireguardDevices(c.WireguardDevices),
 		WgDeviceLimit:    c.WgDeviceLimit,
@@ -1458,30 +1504,32 @@ func splitWireguardAllowedIPs(csv string) []string {
 
 func (r *ClientRecord) ToClient() *Client {
 	c := &Client{
-		ID:                r.UUID,
-		Email:             r.Email,
-		SubID:             r.SubID,
-		Password:          r.Password,
-		Auth:              r.Auth,
-		Flow:              r.Flow,
-		Security:          r.Security,
-		ClientHostRuleIds: CloneClientHostRuleIds(r.ClientHostRuleIds),
-		LimitIP:           r.LimitIP,
-		SpeedLimitMbps:    r.SpeedLimitMbps,
-		TotalGB:           r.TotalGB,
-		ExpiryTime:        r.ExpiryTime,
-		Enable:            r.Enable,
-		TgID:              r.TgID,
-		Group:             r.Group,
-		Comment:           r.Comment,
-		Reset:             r.Reset,
-		ResetDay:          r.ResetDay,
-		ResetWeekday:      r.ResetWeekday,
-		ResetMax:          r.ResetMax,
-		TrafficReset:      r.TrafficReset,
-		TrafficResetDay:   r.TrafficResetDay,
-		CreatedAt:         r.CreatedAt,
-		UpdatedAt:         r.UpdatedAt,
+		ID:                 r.UUID,
+		Email:              r.Email,
+		SubID:              r.SubID,
+		Password:           r.Password,
+		Auth:               r.Auth,
+		Flow:               r.Flow,
+		Security:           r.Security,
+		ClientHostRuleIds:  CloneClientHostRuleIds(r.ClientHostRuleIds),
+		LimitIP:            r.LimitIP,
+		SpeedLimitMbps:     r.SpeedLimitMbps,
+		SpeedLimitUpMbps:   r.SpeedLimitUpMbps,
+		SpeedLimitDownMbps: r.SpeedLimitDownMbps,
+		TotalGB:            r.TotalGB,
+		ExpiryTime:         r.ExpiryTime,
+		Enable:             r.Enable,
+		TgID:               r.TgID,
+		Group:              r.Group,
+		Comment:            r.Comment,
+		Reset:              r.Reset,
+		ResetDay:           r.ResetDay,
+		ResetWeekday:       r.ResetWeekday,
+		ResetMax:           r.ResetMax,
+		TrafficReset:       r.TrafficReset,
+		TrafficResetDay:    r.TrafficResetDay,
+		CreatedAt:          r.CreatedAt,
+		UpdatedAt:          r.UpdatedAt,
 
 		WireguardDevices: CloneWireguardDevices(r.WireguardDevices),
 		WgDeviceLimit:    r.WgDeviceLimit,
@@ -1705,6 +1753,18 @@ func MergeClientRecord(existing *ClientRecord, incoming *ClientRecord) []ClientM
 		if incomingNewer || existing.SpeedLimitMbps == 0 {
 			keep("speedLimitMbps", existing.SpeedLimitMbps, incoming.SpeedLimitMbps, incoming.SpeedLimitMbps)
 			existing.SpeedLimitMbps = incoming.SpeedLimitMbps
+		}
+	}
+	if existing.SpeedLimitUpMbps != incoming.SpeedLimitUpMbps && incoming.SpeedLimitUpMbps != 0 {
+		if incomingNewer || existing.SpeedLimitUpMbps == 0 {
+			keep("speedLimitUpMbps", existing.SpeedLimitUpMbps, incoming.SpeedLimitUpMbps, incoming.SpeedLimitUpMbps)
+			existing.SpeedLimitUpMbps = incoming.SpeedLimitUpMbps
+		}
+	}
+	if existing.SpeedLimitDownMbps != incoming.SpeedLimitDownMbps && incoming.SpeedLimitDownMbps != 0 {
+		if incomingNewer || existing.SpeedLimitDownMbps == 0 {
+			keep("speedLimitDownMbps", existing.SpeedLimitDownMbps, incoming.SpeedLimitDownMbps, incoming.SpeedLimitDownMbps)
+			existing.SpeedLimitDownMbps = incoming.SpeedLimitDownMbps
 		}
 	}
 	if existing.TgID != incoming.TgID && incoming.TgID != 0 {

@@ -36,6 +36,8 @@ interface ClientBaseSeed {
   subId?: string;
   limitIp?: number;
   speedLimitMbps?: number;
+  speedLimitUpMbps?: number;
+  speedLimitDownMbps?: number;
   totalGB?: number;
   expiryTime?: number;
   enable?: boolean;
@@ -48,6 +50,8 @@ interface ClientBase {
   email: string;
   limitIp: number;
   speedLimitMbps: number;
+  speedLimitUpMbps: number;
+  speedLimitDownMbps: number;
   totalGB: number;
   expiryTime: number;
   enable: boolean;
@@ -62,6 +66,8 @@ function clientBase(seed: ClientBaseSeed = {}): ClientBase {
     email: seed.email ?? RandomUtil.randomLowerAndNum(10),
     limitIp: seed.limitIp ?? 0,
     speedLimitMbps: seed.speedLimitMbps ?? 0,
+    speedLimitUpMbps: seed.speedLimitUpMbps ?? 0,
+    speedLimitDownMbps: seed.speedLimitDownMbps ?? 0,
     totalGB: seed.totalGB ?? 0,
     expiryTime: seed.expiryTime ?? 0,
     enable: seed.enable ?? true,

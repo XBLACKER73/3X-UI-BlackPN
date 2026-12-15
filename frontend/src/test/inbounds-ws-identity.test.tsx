@@ -74,6 +74,8 @@ function summaryFixture(
     shareAddrStrategy: 'node',
     shareAddr: '',
     speedLimitMbps: 0,
+    speedLimitUpMbps: 0,
+    speedLimitDownMbps: 0,
     network: 'tcp',
     security: 'tls',
     udpSupported: false,

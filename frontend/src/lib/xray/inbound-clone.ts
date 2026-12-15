@@ -44,6 +44,8 @@ export function buildClonePayload(dbInbound: DBInbound, port: number, nodeId: nu
     shareAddrStrategy: dbInbound.shareAddrStrategy,
     shareAddr: dbInbound.shareAddr,
     speedLimitMbps: dbInbound.speedLimitMbps,
+    speedLimitUpMbps: dbInbound.speedLimitUpMbps,
+    speedLimitDownMbps: dbInbound.speedLimitDownMbps,
     ...(nodeId != null ? { nodeId } : {}),
   };
 }

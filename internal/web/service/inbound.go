@@ -1398,6 +1398,8 @@ func (s *InboundService) normalizeMtprotoXrayPort(inbound *model.Inbound, oldSet
 func (s *InboundService) AddInbound(inbound *model.Inbound) (*model.Inbound, bool, error) {
 	defer InvalidateSubData()
 	inbound.Id = 0
+	inbound.SpeedLimitMbps, inbound.SpeedLimitUpMbps, inbound.SpeedLimitDownMbps = model.NormalizeSpeedLimits(
+		inbound.SpeedLimitMbps, inbound.SpeedLimitUpMbps, inbound.SpeedLimitDownMbps)
 	if err := normalizeVlessFallbacks(inbound); err != nil {
 		return nil, false, err
 	}
@@ -2145,6 +2147,8 @@ func validateUpdatedInboundClients(protocol model.Protocol, clients, existing []
 
 func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, bool, error) {
 	defer InvalidateSubData()
+	inbound.SpeedLimitMbps, inbound.SpeedLimitUpMbps, inbound.SpeedLimitDownMbps = model.NormalizeSpeedLimits(
+		inbound.SpeedLimitMbps, inbound.SpeedLimitUpMbps, inbound.SpeedLimitDownMbps)
 	legacyShareAddr := legacyMtprotoShareAddr(inbound)
 	inbound.TrafficResetDay = normalizeTrafficResetDay(inbound.TrafficResetDay)
 	// Normalize streamSettings based on protocol
@@ -2369,6 +2373,8 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 		oldInbound.Protocol = inbound.Protocol
 		oldInbound.DisableFlow = inbound.DisableFlow
 		oldInbound.SpeedLimitMbps = inbound.SpeedLimitMbps
+		oldInbound.SpeedLimitUpMbps = inbound.SpeedLimitUpMbps
+		oldInbound.SpeedLimitDownMbps = inbound.SpeedLimitDownMbps
 		oldInbound.Settings = inbound.Settings
 		oldInbound.StreamSettings = inbound.StreamSettings
 		oldInbound.Sniffing = inbound.Sniffing

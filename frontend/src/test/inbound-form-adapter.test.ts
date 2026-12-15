@@ -49,6 +49,8 @@ const vlessRow: RawInboundRow = {
         flow: '',
         limitIp: 0,
         speedLimitMbps: 0,
+        speedLimitUpMbps: 0,
+        speedLimitDownMbps: 0,
         totalGB: 0,
         expiryTime: 0,
         enable: true,
@@ -408,21 +410,43 @@ describe('disableFlow', () => {
   });
 });
 
-describe('speedLimitMbps', () => {
-  it('DBInbound defaults speedLimitMbps to 0 when the API omits it', () => {
-    expect(new DBInbound({ protocol: 'vless' }).speedLimitMbps).toBe(0);
-    expect(new DBInbound().speedLimitMbps).toBe(0);
+describe('speed limits', () => {
+  it('DBInbound defaults separate upload/download limits to 0 when the API omits them', () => {
+    expect(new DBInbound({ protocol: 'vless' }).speedLimitUpMbps).toBe(0);
+    expect(new DBInbound({ protocol: 'vless' }).speedLimitDownMbps).toBe(0);
+    expect(new DBInbound().speedLimitUpMbps).toBe(0);
+    expect(new DBInbound().speedLimitDownMbps).toBe(0);
   });
 
-  it('rawInboundToFormValues reads speedLimitMbps and defaults to 0', () => {
-    expect(rawInboundToFormValues({ ...vlessRow, speedLimitMbps: 20 }).speedLimitMbps).toBe(20);
-    expect(rawInboundToFormValues(vlessRow).speedLimitMbps).toBe(0);
+  it('rawInboundToFormValues reads separate limits and defaults to 0', () => {
+    const values = rawInboundToFormValues({
+      ...vlessRow,
+      speedLimitUpMbps: 5,
+      speedLimitDownMbps: 20,
+    });
+    expect(values.speedLimitUpMbps).toBe(5);
+    expect(values.speedLimitDownMbps).toBe(20);
+    const defaults = rawInboundToFormValues(vlessRow);
+    expect(defaults.speedLimitUpMbps).toBe(0);
+    expect(defaults.speedLimitDownMbps).toBe(0);
   });
 
-  it('speedLimitMbps survives DBInbound to values to payload (the edit round-trip)', () => {
-    const db = new DBInbound({ ...vlessRow, speedLimitMbps: 20 } as unknown as DBInboundInit);
+  it('rawInboundToFormValues falls back to the legacy symmetric limit for both directions', () => {
+    const values = rawInboundToFormValues({ ...vlessRow, speedLimitMbps: 20 });
+    expect(values.speedLimitUpMbps).toBe(20);
+    expect(values.speedLimitDownMbps).toBe(20);
+  });
+
+  it('separate limits survive DBInbound to values to payload (the edit round-trip)', () => {
+    const db = new DBInbound({
+      ...vlessRow,
+      speedLimitUpMbps: 5,
+      speedLimitDownMbps: 20,
+    } as unknown as DBInboundInit);
     const values = rawInboundToFormValues(db as unknown as RawInboundRow);
-    expect(formValuesToWirePayload(values).speedLimitMbps).toBe(20);
+    const payload = formValuesToWirePayload(values);
+    expect(payload.speedLimitUpMbps).toBe(5);
+    expect(payload.speedLimitDownMbps).toBe(20);
   });
 });
 

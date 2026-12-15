@@ -160,6 +160,7 @@ func ComputeHotDiff(oldCfg, newCfg *Config) (*HotDiff, bool) {
 		{"metrics", oldCfg.Metrics, newCfg.Metrics},
 		{"geodata", oldCfg.Geodata, newCfg.Geodata},
 		{"env", oldCfg.Env, newCfg.Env},
+		{"rateLimits", oldCfg.RateLimits, newCfg.RateLimits},
 	}
 	for _, section := range static {
 		if !rawEqualNormalized(section.old, section.new) {

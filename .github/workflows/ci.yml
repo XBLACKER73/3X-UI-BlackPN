@@ -870,7 +870,7 @@ jobs:
           mkdir -p "$bin_dir"
           make dist-stub
           go build -o "$bin_dir/x-ui" .
-          go build -o "$bin_dir/xray" github.com/xtls/xray-core/main
+          go run ./tools/build_xray -o "$bin_dir/xray"
           go test -c -o "$bin_dir/node-e2e.test" ./internal/nodee2e
 
           build_fixture() {

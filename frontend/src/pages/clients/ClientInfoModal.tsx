@@ -14,6 +14,7 @@ import {
 import { ClipboardManager, FileManager, HttpUtil, IntlUtil, SizeFormatter } from '@/utils';
 import { formatInboundLabel, formatTunnelConfigMeta } from '@/lib/inbounds/label';
 import { normalizeClientIps, type ClientIpInfo } from '@/lib/clients/ip-log';
+import { effectiveSpeedLimits } from '@/lib/clients/speed-limit';
 import { useDatepicker } from '@/hooks/useDatepicker';
 import { useClientHwids } from '@/hooks/useClientHwids';
 import type { ClientRecord, InboundOption } from '@/hooks/useClients';
@@ -171,6 +172,11 @@ export default function ClientInfoModal({
   }, [open, client?.subId]);
 
   const traffic = client?.traffic || null;
+  const speedLimits = effectiveSpeedLimits(
+    client?.speedLimitMbps,
+    client?.speedLimitUpMbps,
+    client?.speedLimitDownMbps,
+  );
   const totalBytes = client?.totalGB || 0;
   const used = (traffic?.up || 0) + (traffic?.down || 0);
   const remaining = useMemo(() => {
@@ -456,13 +462,15 @@ export default function ClientInfoModal({
                   <td>{!client.limitIp ? <Tag>∞</Tag> : <Tag>{client.limitIp}</Tag>}</td>
                 </tr>
                 <tr>
-                  <td>{t('pages.clients.speedLimit')}</td>
+                  <td>{t('pages.clients.speedLimitUp')}</td>
                   <td>
-                    {!client.speedLimitMbps ? (
-                      <Tag>∞</Tag>
-                    ) : (
-                      <Tag>{client.speedLimitMbps} Mbps</Tag>
-                    )}
+                    {!speedLimits.upMbps ? <Tag>∞</Tag> : <Tag>{speedLimits.upMbps} Mbps</Tag>}
+                  </td>
+                </tr>
+                <tr>
+                  <td>{t('pages.clients.speedLimitDown')}</td>
+                  <td>
+                    {!speedLimits.downMbps ? <Tag>∞</Tag> : <Tag>{speedLimits.downMbps} Mbps</Tag>}
                   </td>
                 </tr>
                 <tr>

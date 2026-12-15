@@ -130,6 +130,10 @@ func TestUpdateXray(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the fake cores are shell scripts")
 	}
+	// Production builds keep the upstream installer disabled because they ship
+	// the patched core; this test covers the installer itself.
+	allowUpstreamXrayUpdate = true
+	t.Cleanup(func() { allowUpstreamXrayUpdate = false })
 	const current, next = "26.6.27", "26.7.1"
 	installed := fakeXrayCore(current, true)
 
