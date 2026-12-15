@@ -23,6 +23,7 @@ func (a *TunnelController) initRouter(g *gin.RouterGroup) {
 	tunnel := g.Group("/tunnel")
 	tunnel.GET("/status", a.status)
 	tunnel.GET("/list", a.list)
+	tunnel.GET("/metrics", a.metrics)
 	tunnel.POST("/install", a.install)
 	tunnel.POST("/test-ssh", a.testSSH)
 	tunnel.POST("/deploy", a.deploy)
@@ -41,6 +42,10 @@ func (a *TunnelController) list(c *gin.Context) {
 		return
 	}
 	jsonObj(c, rows, nil)
+}
+
+func (a *TunnelController) metrics(c *gin.Context) {
+	jsonObj(c, a.service.Metrics(c.Request.Context()), nil)
 }
 
 func (a *TunnelController) install(c *gin.Context) {

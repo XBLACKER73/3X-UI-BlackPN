@@ -21,3 +21,136 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+.tunnel-page .tunnel-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  direction: ltr;
+}
+
+.tunnel-page .tunnel-last-update {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tunnel-page .tunnel-host-card {
+  padding: 10px 12px;
+  border: 1px solid rgba(128, 128, 128, 0.22);
+  border-radius: 10px;
+}
+
+.tunnel-page .tunnel-host-title {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+.tunnel-page .tunnel-host-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.tunnel-page .tunnel-monitor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 16px;
+}
+
+.tunnel-page .tunnel-monitor-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  border-radius: 10px;
+}
+
+.tunnel-page .tunnel-monitor-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tunnel-page .tunnel-monitor-meta {
+  row-gap: 2px;
+  column-gap: 12px;
+  font-size: 12px;
+}
+
+.tunnel-page .tunnel-traffic-warning {
+  font-size: 12px;
+}
+
+.tunnel-page .tunnel-chart-block {
+  min-width: 0;
+}
+
+.tunnel-page .tunnel-chart-title {
+  margin-bottom: 2px;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.tunnel-page .tunnel-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: space-between;
+  margin-bottom: 2px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tunnel-page .tunnel-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.tunnel-page .tunnel-stat-tile {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(128, 128, 128, 0.18);
+  border-radius: 8px;
+  background: rgba(128, 128, 128, 0.04);
+}
+
+.tunnel-page .tunnel-stat-label {
+  margin-bottom: 2px;
+  overflow: hidden;
+  font-size: 11px;
+  opacity: 0.75;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tunnel-page .tunnel-stat-value {
+  direction: ltr;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: start;
+  unicode-bidi: isolate;
+}
+
+.tunnel-page .tunnel-stat-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .tunnel-page .tunnel-monitor-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tunnel-page .tunnel-monitor-card {
+    padding: 10px;
+  }
+}

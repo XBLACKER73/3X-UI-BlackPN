@@ -57,6 +57,11 @@ func newTestService(t *testing.T) (*Service, *fakeHost) {
 	svc.localIP = func() string { return "203.0.113.10" }
 	svc.exec = host.exec
 	svc.findSystemdRun = nil
+	svc.confDir = filepath.Join(dir, "overtun")
+	svc.metricsPath = filepath.Join(dir, "overtun-metrics.json")
+	svc.readProc = func(string) ([]byte, error) { return nil, os.ErrNotExist }
+	svc.statDisk = func(string) (uint64, uint64, error) { return 0, 0, os.ErrNotExist }
+	svc.probeAdmin = nil
 	return svc, host
 }
 

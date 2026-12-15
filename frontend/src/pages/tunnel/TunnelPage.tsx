@@ -34,6 +34,7 @@ import {
 import AppSidebar from '@/layouts/AppSidebar';
 import { useTheme } from '@/hooks/useTheme';
 import { HttpUtil } from '@/utils';
+import TunnelMonitor from './TunnelMonitor';
 import './TunnelPage.css';
 
 interface TunnelJob {
@@ -686,6 +687,8 @@ export default function TunnelPage() {
                   locale={{ emptyText: t('pages.tunnel.noTunnels') }}
                 />
               </Card>
+
+              {available && status?.installed && <TunnelMonitor enabled />}
             </Space>
           </Layout.Content>
         </Layout>

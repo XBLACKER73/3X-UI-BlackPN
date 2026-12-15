@@ -3259,6 +3259,14 @@ export const sections: readonly Section[] = [
           '{\n  "success": true,\n  "obj": [\n    {\n      "id": "main",\n      "name": "bpn-tunnel",\n      "role": "kharej",\n      "transport": "wss",\n      "port": "8443",\n      "ports": "2022,2053",\n      "active": "active"\n    }\n  ]\n}',
       },
       {
+        method: 'GET',
+        path: '/panel/api/tunnel/metrics',
+        summary:
+          'Sample live per-tunnel monitoring and host resource metrics. Speeds are bytes per second computed from consecutive samples; cumulative traffic comes from systemd IPAccounting on each tunnel service and, like CPU/RAM/disk and speed peaks, is persisted in the panel data folder across restarts. Per-tunnel CPU/RAM cover the tunnel service and its optional raw engine, disk is the tunnel configuration/data folder size, and proxy state comes from the local frpc admin API when available.',
+        response:
+          '{\n  "success": true,\n  "obj": {\n    "available": true,\n    "sampledAt": 1760000000000,\n    "since": 1759990000000,\n    "host": {\n      "cpuPercent": 12.5,\n      "peakCpuPercent": 40,\n      "cpuCores": 4,\n      "load1": 0.42,\n      "load5": 0.35,\n      "load15": 0.3,\n      "memTotal": 4294967296,\n      "memUsed": 2147483648,\n      "memPercent": 50,\n      "peakMemPercent": 61.2,\n      "diskTotal": 42949672960,\n      "diskUsed": 12884901888,\n      "diskPercent": 30,\n      "peakDiskPercent": 30,\n      "rxSpeed": 1250000,\n      "txSpeed": 480000,\n      "peakRxSpeed": 9000000,\n      "peakTxSpeed": 3000000,\n      "rxTotal": 123456789,\n      "txTotal": 98765432,\n      "interface": "eth0",\n      "uptimeSeconds": 864000\n    },\n    "tunnels": [\n      {\n        "id": "main",\n        "name": "bpn-tunnel",\n        "role": "kharej",\n        "transport": "wss",\n        "port": "8443",\n        "ports": "2022,2053",\n        "state": "active",\n        "active": true,\n        "hasRaw": false,\n        "rawActive": false,\n        "mainPid": 1234,\n        "uptimeSeconds": 3600,\n        "restarts": 0,\n        "tasks": 4,\n        "downloadSpeed": 1048576,\n        "uploadSpeed": 262144,\n        "peakDownloadSpeed": 8388608,\n        "peakUploadSpeed": 2097152,\n        "trafficIn": 1073741824,\n        "trafficOut": 268435456,\n        "trafficTotal": 1342177280,\n        "trafficAvailable": true,\n        "cpuPercent": 1.25,\n        "peakCpuPercent": 12.5,\n        "memoryBytes": 52428800,\n        "peakMemoryBytes": 62914560,\n        "diskBytes": 4096,\n        "peakDiskBytes": 8192,\n        "proxiesKnown": true,\n        "proxiesOnline": 2,\n        "proxiesTotal": 2\n      }\n    ]\n  }\n}',
+      },
+      {
         method: 'POST',
         path: '/panel/api/tunnel/install',
         summary:

@@ -28,6 +28,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/config"
 )
 
 //go:embed assets/tunnel.sh
@@ -74,12 +76,21 @@ type Service struct {
 	localIP        func() string
 	now            func() time.Time
 
+	confDir     string
+	metricsPath string
+	readProc    func(string) ([]byte, error)
+	statDisk    func(string) (uint64, uint64, error)
+	probeAdmin  func(ctx context.Context, port int) (online, total int, ok bool)
+
 	installMu sync.Mutex
 
 	mu       sync.Mutex
 	jobs     map[string]*Job
 	jobOrder []string
 	activeID string
+
+	metricsMu sync.Mutex
+	metrics   *metricsState
 }
 
 // NewService builds a Service wired to the real host.
@@ -95,6 +106,11 @@ func NewService() *Service {
 		findSystemdRun: locateSystemdRun,
 		localIP:        detectLocalIP,
 		now:            time.Now,
+		confDir:        "/etc/overtun",
+		metricsPath:    filepath.Join(config.GetDBFolderPath(), "overtun-metrics.json"),
+		readProc:       os.ReadFile,
+		statDisk:       statDiskUsage,
+		probeAdmin:     probeFrpcAdmin,
 		jobs:           map[string]*Job{},
 	}
 }
