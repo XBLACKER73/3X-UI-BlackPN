@@ -612,11 +612,7 @@ export default function ShopUsagePayg() {
               scroll={{ x: 1100 }}
               locale={{ emptyText: t('pages.shop.paygUsageRatesHint') }}
             />
-            <Button
-              style={{ marginTop: 8 }}
-              icon={<PlusOutlined aria-hidden />}
-              onClick={addRate}
-            >
+            <Button style={{ marginTop: 8 }} icon={<PlusOutlined aria-hidden />} onClick={addRate}>
               {t('pages.shop.paygUsageAddRate')}
             </Button>
           </Form>

@@ -189,7 +189,12 @@ export default function TicketsPage() {
   };
 
   const columns = [
-    { title: t('pages.tickets.ticketId'), dataIndex: 'id', width: 70, render: (v: number) => `#${v}` },
+    {
+      title: t('pages.tickets.ticketId'),
+      dataIndex: 'id',
+      width: 70,
+      render: (v: number) => `#${v}`,
+    },
     {
       title: t('pages.tickets.customer'),
       key: 'customer',
@@ -293,7 +298,9 @@ export default function TicketsPage() {
                 </Space>
               }
             >
-              <Typography.Paragraph type="secondary">{t('pages.tickets.hint')}</Typography.Paragraph>
+              <Typography.Paragraph type="secondary">
+                {t('pages.tickets.hint')}
+              </Typography.Paragraph>
               {ticketsQuery.isError && (
                 <Typography.Text type="danger" role="alert">
                   {ticketsQuery.error instanceof Error

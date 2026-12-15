@@ -6,13 +6,7 @@ import PanelLayout from '@/layouts/PanelLayout';
 import { PANEL_ROUTES, type PanelRoute } from '@/routes/panelRoutes';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 
-function PermissionGate({
-  route,
-  children,
-}: {
-  route: PanelRoute;
-  children: React.ReactNode;
-}) {
+function PermissionGate({ route, children }: { route: PanelRoute; children: React.ReactNode }) {
   const { loaded, can } = useCurrentUser();
   if (!loaded) {
     return (
@@ -35,7 +29,10 @@ function PermissionGate({
   const fallback = PANEL_ROUTES.find((r) => can(r.permission))?.path;
   if (typeof window !== 'undefined' && fallback && fallback !== route.path) {
     window.location.replace(
-      `${window.X_UI_BASE_PATH || '/'}panel${fallback === '/' ? '' : fallback}`.replace(/\/{2,}/g, '/'),
+      `${window.X_UI_BASE_PATH || '/'}panel${fallback === '/' ? '' : fallback}`.replace(
+        /\/{2,}/g,
+        '/',
+      ),
     );
   }
   return null;

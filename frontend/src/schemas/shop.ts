@@ -374,11 +374,7 @@ export function parseShopSettings(raw: unknown): ShopSettings {
     // service also assumes.
     referralEnable: Boolean(value.referralEnable),
     referralMode:
-      value.referralMode === 'fixed'
-        ? 'fixed'
-        : value.referralMode === 'both'
-          ? 'both'
-          : 'percent',
+      value.referralMode === 'fixed' ? 'fixed' : value.referralMode === 'both' ? 'both' : 'percent',
     referralPercent: Number(value.referralPercent ?? 0),
     referralFixed: Number(value.referralFixed ?? 0),
     referralNewUserCredit: Number(value.referralNewUserCredit ?? 0),

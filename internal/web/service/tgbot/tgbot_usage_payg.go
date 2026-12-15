@@ -39,7 +39,7 @@ const (
 
 func usagePaygStatusLabel(t *Tgbot, status string) string {
 	if status == model.PaygServiceSuspended {
-		return t.botText("tgbot.messages.paygUsageSuspended", "تعلیق‌شده")
+		return t.botText("tgbot.messages.paygUsageSuspended", "تعلیق\u200cشده")
 	}
 	return t.botText("tgbot.messages.paygUsageActive", "فعال")
 }
@@ -51,13 +51,13 @@ func (t *Tgbot) screenUsagePayg(chatID, userID int64, isAdmin bool) {
 	settings, err := service.GetUsagePaygSettings()
 	if err != nil || (!settings.Enabled && !isAdmin) || (isAdmin && len(settings.Rates) == 0 && !settings.Enabled) {
 		t.renderScreen(chatID, t.newScreen("shop",
-			t.botText("tgbot.messages.paygUsageDisabled", "💤 پرداخت به‌ازای مصرف (PayG) در حال حاضر غیرفعال است.")))
+			t.botText("tgbot.messages.paygUsageDisabled", "💤 پرداخت به\u200cازای مصرف (PayG) در حال حاضر غیرفعال است.")))
 		return
 	}
 	cfg, err := t.shopService.GetConfig()
 	if err != nil || !cfg.WalletEnable {
 		t.renderScreen(chatID, t.newScreen("shop",
-			t.botText("tgbot.messages.paygUsageWalletOff", "💳 برای استفاده از پرداخت به‌ازای مصرف، کیف پول باید فعال باشد.")))
+			t.botText("tgbot.messages.paygUsageWalletOff", "💳 برای استفاده از پرداخت به\u200cازای مصرف، کیف پول باید فعال باشد.")))
 		return
 	}
 	var subs []model.PaygSubscription
@@ -73,17 +73,17 @@ func (t *Tgbot) screenUsagePayg(chatID, userID int64, isAdmin bool) {
 	balance, _ := t.shopService.WalletBalance(userID)
 
 	var b strings.Builder
-	b.WriteString(t.botText("tgbot.messages.paygUsageTitle", "📈 پرداخت به‌ازای مصرف (PayG)"))
+	b.WriteString(t.botText("tgbot.messages.paygUsageTitle", "📈 پرداخت به\u200cازای مصرف (PayG)"))
 	b.WriteString("\r\n")
 	if isAdmin {
 		b.WriteString(t.botText("tgbot.messages.paygUsageAdminHint",
-			"در این بخش سرویس‌های PayG همه کاربران و امکان تعلیق/فعال‌سازی آن‌ها نمایش داده می‌شود."))
+			"در این بخش سرویس\u200cهای PayG همه کاربران و امکان تعلیق/فعال\u200cسازی آن\u200cها نمایش داده می\u200cشود."))
 	} else {
 		b.WriteString(t.botTextParams("tgbot.messages.paygUsageWalletLine",
 			fmt.Sprintf("💰 موجودی کیف پول: %s", common.FormatTraffic(balance)),
 			"Balance=="+common.FormatTraffic(balance)))
 		b.WriteString(t.botTextParams("tgbot.messages.paygUsageLimitLine",
-			fmt.Sprintf("📦 سرویس‌های فعال/تعلیق: %d از %d", len(subs), settings.MaxServicesPerUser),
+			fmt.Sprintf("📦 سرویس\u200cهای فعال/تعلیق: %d از %d", len(subs), settings.MaxServicesPerUser),
 			"Count=="+strconv.Itoa(len(subs)), "Max=="+strconv.Itoa(settings.MaxServicesPerUser)))
 	}
 	b.WriteString("\r\n\r\n")
@@ -100,14 +100,14 @@ func (t *Tgbot) screenUsagePayg(chatID, userID int64, isAdmin bool) {
 			shown++
 			usage, _ := t.shopService.CurrentUsagePaygBytes(sub)
 			if strings.TrimSpace(sub.RateKey) != "" {
-				b.WriteString(fmt.Sprintf("🔹 #%d — %s — %s\r\n", sub.Id, usagePaygStatusLabel(t, sub.Status), sub.RateKey))
+				fmt.Fprintf(&b, "🔹 #%d — %s — %s\r\n", sub.Id, usagePaygStatusLabel(t, sub.Status), sub.RateKey)
 			} else {
-				b.WriteString(fmt.Sprintf("🔹 #%d — %s\r\n", sub.Id, usagePaygStatusLabel(t, sub.Status)))
+				fmt.Fprintf(&b, "🔹 #%d — %s\r\n", sub.Id, usagePaygStatusLabel(t, sub.Status))
 			}
 			if isAdmin {
-				b.WriteString(fmt.Sprintf("👤 %s\r\n", strconv.FormatInt(sub.TgUserID, 10)))
+				fmt.Fprintf(&b, "👤 %s\r\n", strconv.FormatInt(sub.TgUserID, 10))
 			}
-			b.WriteString(fmt.Sprintf("📧 %s\r\n", sub.Email))
+			fmt.Fprintf(&b, "📧 %s\r\n", sub.Email)
 			b.WriteString(t.botTextParams("tgbot.messages.paygUsageNow",
 				fmt.Sprintf("📊 مصرف دوره جاری: %s", common.FormatTraffic(usage)),
 				"Usage=="+common.FormatTraffic(usage)))
@@ -126,7 +126,7 @@ func (t *Tgbot) screenUsagePayg(chatID, userID int64, isAdmin bool) {
 			if sub.Status == model.PaygServiceSuspended {
 				rows = append(rows, tu.InlineKeyboardRow(
 					t.btnLabel("tgbot.buttons.paygUsageResume",
-						fmt.Sprintf("▶️ فعال‌سازی #%d", sub.Id),
+						fmt.Sprintf("▶️ فعال\u200cسازی #%d", sub.Id),
 						usagePaygResumePrefix+idStr, "Id=="+idStr)))
 			} else {
 				rows = append(rows, tu.InlineKeyboardRow(
@@ -137,7 +137,7 @@ func (t *Tgbot) screenUsagePayg(chatID, userID int64, isAdmin bool) {
 		}
 	} else if len(subs) < settings.MaxServicesPerUser {
 		rows = append(rows, tu.InlineKeyboardRow(
-			t.btnLabel("tgbot.buttons.paygUsageActivate", "➕ فعال‌سازی سرویس PayG", cbUsagePaygActivate)))
+			t.btnLabel("tgbot.buttons.paygUsageActivate", "➕ فعال\u200cسازی سرویس PayG", cbUsagePaygActivate)))
 	}
 	rows = append(rows, tu.InlineKeyboardRow(
 		t.btnLabel("tgbot.buttons.paygUsageHistory", "🧾 تاریخچه کسورات", cbUsagePaygHistory)))
@@ -163,17 +163,17 @@ func (t *Tgbot) screenUsagePaygHistory(chatID, userID int64, isAdmin bool) {
 		b.WriteString(t.botText("tgbot.messages.paygUsageHistoryEmpty", "هنوز صورتحسابی ثبت نشده است."))
 	} else {
 		for _, inv := range invoices {
-			statusLine := t.botText("tgbot.messages.paygUsageInvoicePaid", "تسویه‌شده")
+			statusLine := t.botText("tgbot.messages.paygUsageInvoicePaid", "تسویه\u200cشده")
 			if inv.Suspended {
 				statusLine = t.botText("tgbot.messages.paygUsageInvoiceSuspended", "تعلیق به دلیل کمبود موجودی")
 			}
-			b.WriteString(fmt.Sprintf("#%d — %s\r\n", inv.Id, time.UnixMilli(inv.CreatedAt).Format("2006-01-02 15:04")))
+			fmt.Fprintf(&b, "#%d — %s\r\n", inv.Id, time.UnixMilli(inv.CreatedAt).Format("2006-01-02 15:04"))
 			if isAdmin {
-				b.WriteString(fmt.Sprintf("👤 %s\r\n", strconv.FormatInt(inv.TgUserID, 10)))
+				fmt.Fprintf(&b, "👤 %s\r\n", strconv.FormatInt(inv.TgUserID, 10))
 			}
-			b.WriteString(fmt.Sprintf("📧 %s\r\n", inv.Email))
-			b.WriteString(fmt.Sprintf("📊 %s | %s: %d\r\n",
-				common.FormatTraffic(inv.TrafficBytes), t.botText("tgbot.messages.paygUsageDays", "روز"), inv.Days))
+			fmt.Fprintf(&b, "📧 %s\r\n", inv.Email)
+			fmt.Fprintf(&b, "📊 %s | %s: %d\r\n",
+				common.FormatTraffic(inv.TrafficBytes), t.botText("tgbot.messages.paygUsageDays", "روز"), inv.Days)
 			b.WriteString(t.botTextParams("tgbot.messages.paygUsageInvoiceAmount",
 				fmt.Sprintf("💳 مبلغ: %d | کسر شده: %d | موجودی پس از کسر: %d", inv.Amount, inv.Charged, inv.BalanceAfter),
 				"Amount=="+strconv.FormatInt(inv.Amount, 10),
@@ -193,12 +193,12 @@ func (t *Tgbot) screenUsagePaygHistory(chatID, userID int64, isAdmin bool) {
 func usagePaygErrorText(t *Tgbot, err error) string {
 	switch {
 	case errors.Is(err, service.ErrUsagePaygOff):
-		return t.botText("tgbot.messages.paygUsageDisabled", "💤 پرداخت به‌ازای مصرف (PayG) در حال حاضر غیرفعال است.")
+		return t.botText("tgbot.messages.paygUsageDisabled", "💤 پرداخت به\u200cازای مصرف (PayG) در حال حاضر غیرفعال است.")
 	case errors.Is(err, service.ErrUsagePaygWallet):
-		return t.botText("tgbot.messages.paygUsageWalletOff", "💳 برای استفاده از پرداخت به‌ازای مصرف، کیف پول باید فعال باشد.")
+		return t.botText("tgbot.messages.paygUsageWalletOff", "💳 برای استفاده از پرداخت به\u200cازای مصرف، کیف پول باید فعال باشد.")
 	case errors.Is(err, service.ErrUsagePaygLimit):
 		return t.botText("tgbot.messages.paygUsageLimitReached",
-			"⛔️ به حداکثر تعداد سرویس PayG مجاز رسیده‌اید.")
+			"⛔️ به حداکثر تعداد سرویس PayG مجاز رسیده\u200cاید.")
 	case errors.Is(err, service.ErrUsagePaygNoRate):
 		return t.botText("tgbot.messages.paygUsageNoRate",
 			"هیچ نرخ PayG متناسبی تنظیم نشده است. با پشتیبانی تماس بگیرید.")
@@ -258,7 +258,7 @@ func (t *Tgbot) handleUsagePaygCallback(chatID int64, actor chatUser, callbackQu
 		}
 		t.answerSilent(callbackQuery.ID)
 		t.sendNotice(actor.chatID, t.botTextParams("tgbot.messages.paygUsageProvisioned",
-			fmt.Sprintf("✅ سرویس PayG #%d فعال شد (%s). کانفیگ شما در بخش «سرویس‌های من» قابل مشاهده است.", sub.Id, sub.Email),
+			fmt.Sprintf("✅ سرویس PayG #%d فعال شد (%s). کانفیگ شما در بخش «سرویس\u200cهای من» قابل مشاهده است.", sub.Id, sub.Email),
 			"Id=="+strconv.Itoa(sub.Id), "Email=="+sub.Email))
 		t.screenUsagePayg(chatID, actor.userID, false)
 		return true
@@ -314,8 +314,8 @@ func (t *Tgbot) screenUsagePaygAdmin(chatID int64) {
 	var b strings.Builder
 	b.WriteString(t.botText("tgbot.messages.paygUsageAdminTitle", "📈 تنظیمات PayG مصرفی"))
 	b.WriteString("\r\n\r\n")
-	b.WriteString(fmt.Sprintf("%s: %s\r\n",
-		t.botText("tgbot.messages.ticketStatus", "وضعیت"), status))
+	fmt.Fprintf(&b, "%s: %s\r\n",
+		t.botText("tgbot.messages.ticketStatus", "وضعیت"), status)
 	b.WriteString(t.botTextParams("tgbot.messages.paygUsageAdminMax",
 		fmt.Sprintf("📦 حداکثر سرویس هر کاربر: %d", settings.MaxServicesPerUser),
 		"Max=="+strconv.Itoa(settings.MaxServicesPerUser)))
@@ -325,7 +325,7 @@ func (t *Tgbot) screenUsagePaygAdmin(chatID int64) {
 		"Seconds=="+strconv.Itoa(settings.CycleSeconds)))
 	b.WriteString("\r\n")
 	b.WriteString(t.botTextParams("tgbot.messages.paygUsageAdminLow",
-		fmt.Sprintf("🔔 آستانه هشدار کم‌موجودی: %d", settings.LowBalanceThreshold),
+		fmt.Sprintf("🔔 آستانه هشدار کم\u200cموجودی: %d", settings.LowBalanceThreshold),
 		"Threshold=="+strconv.FormatInt(settings.LowBalanceThreshold, 10)))
 	b.WriteString("\r\n")
 	b.WriteString(t.botTextParams("tgbot.messages.paygUsageAdminPanel",
@@ -333,9 +333,9 @@ func (t *Tgbot) screenUsagePaygAdmin(chatID int64) {
 	b.WriteString("\r\n\r\n")
 	if len(settings.Rates) == 0 {
 		b.WriteString(t.botText("tgbot.messages.paygUsageAdminNoRates",
-			"هنوز هیچ نرخی تعریف نشده است. نرخ‌ها را از پنل وب تنظیم کنید."))
+			"هنوز هیچ نرخی تعریف نشده است. نرخ\u200cها را از پنل وب تنظیم کنید."))
 	} else {
-		b.WriteString(t.botText("tgbot.messages.paygUsageAdminRates", "💲 نرخ‌های تعریف‌شده:"))
+		b.WriteString(t.botText("tgbot.messages.paygUsageAdminRates", "💲 نرخ\u200cهای تعریف\u200cشده:"))
 		b.WriteString("\r\n")
 		for _, rate := range settings.Rates {
 			scope := []string{}
@@ -352,8 +352,8 @@ func (t *Tgbot) screenUsagePaygAdmin(chatID int64) {
 			if len(scope) > 0 {
 				scopeText = strings.Join(scope, ",")
 			}
-			b.WriteString(fmt.Sprintf("• %s (%s): GB=%d, day=%d, extraUser=%d\r\n",
-				rate.Key, scopeText, rate.PricePerGB, rate.PricePerDay, rate.PricePerExtraUser))
+			fmt.Fprintf(&b, "• %s (%s): GB=%d, day=%d, extraUser=%d\r\n",
+				rate.Key, scopeText, rate.PricePerGB, rate.PricePerDay, rate.PricePerExtraUser)
 		}
 	}
 	rows := [][]telego.InlineKeyboardButton{
@@ -363,7 +363,7 @@ func (t *Tgbot) screenUsagePaygAdmin(chatID int64) {
 			t.btnLabel("tgbot.buttons.paygUsageAdminCycle", "⏱ دوره صورتحساب", usagePaygAdminEdit+usagePaygFieldCycle),
 		),
 		tu.InlineKeyboardRow(
-			t.btnLabel("tgbot.buttons.paygUsageAdminLow", "🔔 آستانه کم‌موجودی", usagePaygAdminEdit+usagePaygFieldLow),
+			t.btnLabel("tgbot.buttons.paygUsageAdminLow", "🔔 آستانه کم\u200cموجودی", usagePaygAdminEdit+usagePaygFieldLow),
 			t.btnLabel("tgbot.buttons.paygUsageAdminPanel", "🖥 شناسه پنل", usagePaygAdminEdit+usagePaygFieldPanel),
 		),
 		tu.InlineKeyboardRow(t.btnLabel("tgbot.buttons.back", "↩️ بازگشت", cbShopSettings)),
@@ -399,10 +399,10 @@ func (t *Tgbot) askUsagePaygAdminField(actor chatUser, field string) {
 			"⏱ دوره صورتحساب را به ثانیه وارد کنید (مثلاً 600):")
 	case usagePaygFieldLow:
 		prompt = t.botText("tgbot.messages.paygUsageAskLow",
-			"🔔 آستانه هشدار کم‌موجودی را وارد کنید (0 = خاموش):")
+			"🔔 آستانه هشدار کم\u200cموجودی را وارد کنید (0 = خاموش):")
 	case usagePaygFieldPanel:
 		prompt = t.botText("tgbot.messages.paygUsageAskPanel",
-			"🖥 شناسه پنل را وارد کنید (برای پیش‌فرض - بفرستید):")
+			"🖥 شناسه پنل را وارد کنید (برای پیش\u200cفرض - بفرستید):")
 	default:
 		t.sendNotice(actor.chatID, t.I18nBot("tgbot.messages.shopInvalidValue"))
 		return

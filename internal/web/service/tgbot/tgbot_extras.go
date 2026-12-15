@@ -1,6 +1,7 @@
 package tgbot
 
 import (
+	"errors"
 	"fmt"
 	"html"
 	"strconv"
@@ -78,7 +79,7 @@ func (t *Tgbot) paygUsageRow(cfg *service.ShopConfig) []telego.InlineKeyboardBut
 		return nil
 	}
 	return tu.InlineKeyboardRow(
-		t.btnLabel("tgbot.buttons.usagePayg", "📈 پرداخت به‌ازای مصرف", cbUsagePayg))
+		t.btnLabel("tgbot.buttons.usagePayg", "📈 پرداخت به\u200cازای مصرف", cbUsagePayg))
 }
 
 // supportBotRow opens the in-bot support ticket menu.
@@ -100,7 +101,7 @@ func (t *Tgbot) blockOnTerms(chatID, userID int64) bool {
 	}
 	title := t.botText("tgbot.messages.termsGate", "📜 شرایط و قوانین استفاده از ربات:")
 	body := title + "\r\n\r\n" + html.EscapeString(text)
-	row := tu.InlineKeyboardRow(t.btnLabel("tgbot.buttons.termsAccept", "✅ می‌پذیرم", cbAcceptTerms))
+	row := tu.InlineKeyboardRow(t.btnLabel("tgbot.buttons.termsAccept", "✅ می\u200cپذیرم", cbAcceptTerms))
 	t.renderScreen(chatID, t.rootScreen("main", body, row))
 	return true
 }
@@ -144,7 +145,7 @@ func (t *Tgbot) screenAddExisting(chatID int64, actor chatUser) {
 		"🔗 لینک سابسکریپشن یا کانفیگ خود را ارسال کنید تا به حسابتان متصل شود.")
 	if cfg.AddExistingUsernameEnable {
 		prompt += "\r\n" + t.botText("tgbot.messages.addExistingUsernameHint",
-			"همچنین می‌توانید نام کاربری (ایمیل) کانفیگ را وارد کنید.")
+			"همچنین می\u200cتوانید نام کاربری (ایمیل) کانفیگ را وارد کنید.")
 	}
 	userStateMgr.set(actor, stateAddExist)
 	t.renderScreen(chatID, t.newScreen("main", prompt,
@@ -234,7 +235,7 @@ func (t *Tgbot) handleAddExistingInput(message *telego.Message, actor chatUser) 
 	if addExistingBlocked(actor.userID) {
 		t.deleteIncoming(message)
 		t.sendNotice(actor.chatID, t.botText("tgbot.messages.addExistingBlocked",
-			"⛔️ به دلیل تلاش‌های ناموفق متعدد، امکان افزودن حساب به طور موقت مسدود شده است. لطفاً بعداً دوباره تلاش کنید."))
+			"⛔️ به دلیل تلاش\u200cهای ناموفق متعدد، امکان افزودن حساب به طور موقت مسدود شده است. لطفاً بعداً دوباره تلاش کنید."))
 		return
 	}
 	token := service.ExtractSubIDFromSubscriptionLink(input)
@@ -256,7 +257,7 @@ func (t *Tgbot) handleAddExistingInput(message *telego.Message, actor chatUser) 
 		t.deleteIncoming(message)
 		if blocked {
 			t.sendNotice(actor.chatID, t.botText("tgbot.messages.addExistingBlocked",
-				"⛔️ به دلیل تلاش‌های ناموفق متعدد، امکان افزودن حساب به طور موقت مسدود شده است. لطفاً بعداً دوباره تلاش کنید."))
+				"⛔️ به دلیل تلاش\u200cهای ناموفق متعدد، امکان افزودن حساب به طور موقت مسدود شده است. لطفاً بعداً دوباره تلاش کنید."))
 			return
 		}
 		t.sendNotice(actor.chatID, t.botTextParams("tgbot.messages.addExistingNotFound",
@@ -287,7 +288,7 @@ func (t *Tgbot) handleAddExistingInput(message *telego.Message, actor chatUser) 
 		blocked, remaining := recordAddExistingFailure(actor.userID)
 		if blocked {
 			t.sendNotice(actor.chatID, t.botText("tgbot.messages.addExistingBlocked",
-				"⛔️ به دلیل تلاش‌های ناموفق متعدد، امکان افزودن حساب به طور موقت مسدود شده است. لطفاً بعداً دوباره تلاش کنید."))
+				"⛔️ به دلیل تلاش\u200cهای ناموفق متعدد، امکان افزودن حساب به طور موقت مسدود شده است. لطفاً بعداً دوباره تلاش کنید."))
 			return
 		}
 		t.sendNotice(actor.chatID, t.botTextParams("tgbot.messages.addExistingTaken",
@@ -316,7 +317,7 @@ func (t *Tgbot) handleAddExistingInput(message *telego.Message, actor chatUser) 
 		blocked, remaining := recordAddExistingFailure(actor.userID)
 		if blocked {
 			t.sendNotice(actor.chatID, t.botText("tgbot.messages.addExistingBlocked",
-				"⛔️ به دلیل تلاش‌های ناموفق متعدد، امکان افزودن حساب به طور موقت مسدود شده است. لطفاً بعداً دوباره تلاش کنید."))
+				"⛔️ به دلیل تلاش\u200cهای ناموفق متعدد، امکان افزودن حساب به طور موقت مسدود شده است. لطفاً بعداً دوباره تلاش کنید."))
 			return
 		}
 		t.sendNotice(actor.chatID, t.botTextParams("tgbot.messages.addExistingNotFound",
@@ -365,7 +366,7 @@ func supportDeptLabel(t *Tgbot, dept string) string {
 
 func supportStatusLabel(t *Tgbot, status string) string {
 	if status == model.TicketStatusClosed {
-		return t.botText("tgbot.messages.ticketClosed", "بسته‌شده")
+		return t.botText("tgbot.messages.ticketClosed", "بسته\u200cشده")
 	}
 	return t.botText("tgbot.messages.ticketOpen", "باز")
 }
@@ -374,10 +375,10 @@ func supportStatusLabel(t *Tgbot, status string) string {
 // the ones they already have.
 func (t *Tgbot) screenSupport(chatID, userID int64) {
 	body := t.botText("tgbot.messages.supportIntro",
-		"🎫 پشتیبانی\r\n\r\nتیکت جدید ثبت کنید یا گفتگوهای قبلی خود را ببینید. پاسخ پشتیبانی در همین چت برای شما ارسال می‌شود.")
+		"🎫 پشتیبانی\r\n\r\nتیکت جدید ثبت کنید یا گفتگوهای قبلی خود را ببینید. پاسخ پشتیبانی در همین چت برای شما ارسال می\u200cشود.")
 	rows := [][]telego.InlineKeyboardButton{
 		tu.InlineKeyboardRow(t.btnLabel("tgbot.buttons.supportNew", "📝 تیکت جدید", cbSupportNew)),
-		tu.InlineKeyboardRow(t.btnLabel("tgbot.buttons.supportMy", "📂 تیکت‌های من", cbSupportMy)),
+		tu.InlineKeyboardRow(t.btnLabel("tgbot.buttons.supportMy", "📂 تیکت\u200cهای من", cbSupportMy)),
 	}
 	if cfg, err := t.shopService.GetConfig(); err == nil {
 		if row := t.shopSupportRow(cfg.SupportLink); row != nil {
@@ -413,11 +414,11 @@ func (t *Tgbot) screenMySupportTickets(chatID, userID int64) {
 		t.sendNotice(chatID, t.I18nBot("tgbot.answers.errorOperation"))
 		return
 	}
-	body := t.botText("tgbot.messages.supportNoTickets", "📭 هنوز تیکتی ثبت نکرده‌اید.")
+	body := t.botText("tgbot.messages.supportNoTickets", "📭 هنوز تیکتی ثبت نکرده\u200cاید.")
 	rows := [][]telego.InlineKeyboardButton{}
 	if len(tickets) > 0 {
 		var b strings.Builder
-		b.WriteString(t.botText("tgbot.messages.supportMyTickets", "📂 تیکت‌های شما:"))
+		b.WriteString(t.botText("tgbot.messages.supportMyTickets", "📂 تیکت\u200cهای شما:"))
 		b.WriteString("\r\n\r\n")
 		for i, ticket := range tickets {
 			if i >= 10 {
@@ -430,9 +431,9 @@ func (t *Tgbot) screenMySupportTickets(chatID, userID int64) {
 			}
 			rows = append(rows, tu.InlineKeyboardRow(
 				t.btnLabel("", label, supportOpenPfx+idStr)))
-			b.WriteString(fmt.Sprintf("#%d — %s — %s\r\n%s\r\n\r\n",
+			fmt.Fprintf(&b, "#%d — %s — %s\r\n%s\r\n\r\n",
 				ticket.Id, supportDeptLabel(t, ticket.Department), supportStatusLabel(t, ticket.Status),
-				html.EscapeString(truncateRunes(ticket.Subject, 80))))
+				html.EscapeString(truncateRunes(ticket.Subject, 80)))
 		}
 		body = strings.TrimRight(b.String(), "\r\n")
 	}
@@ -453,7 +454,7 @@ func (t *Tgbot) screenSupportAdmin(chatID int64) {
 	rows := [][]telego.InlineKeyboardButton{}
 	if len(tickets) > 0 {
 		var b strings.Builder
-		b.WriteString(t.botText("tgbot.messages.supportAdminTickets", "🎫 تیکت‌های پشتیبانی:"))
+		b.WriteString(t.botText("tgbot.messages.supportAdminTickets", "🎫 تیکت\u200cهای پشتیبانی:"))
 		b.WriteString("\r\n\r\n")
 		for i, ticket := range tickets {
 			if i >= 12 {
@@ -465,9 +466,9 @@ func (t *Tgbot) screenSupportAdmin(chatID int64) {
 				label += " • @" + ticket.TgUsername
 			}
 			rows = append(rows, tu.InlineKeyboardRow(t.btnLabel("", truncateRunes(label, 48), supportOpenPfx+idStr)))
-			b.WriteString(fmt.Sprintf("#%d — %s — %s — %s\r\n%s\r\n\r\n",
+			fmt.Fprintf(&b, "#%d — %s — %s — %s\r\n%s\r\n\r\n",
 				ticket.Id, supportDeptLabel(t, ticket.Department), supportStatusLabel(t, ticket.Status),
-				html.EscapeString(ticket.TgUsername), html.EscapeString(truncateRunes(ticket.Subject, 80))))
+				html.EscapeString(ticket.TgUsername), html.EscapeString(truncateRunes(ticket.Subject, 80)))
 		}
 		body = strings.TrimRight(b.String(), "\r\n")
 	}
@@ -501,11 +502,11 @@ func (t *Tgbot) screenSupportTicket(chatID int64, actor chatUser, ticketID int, 
 		return
 	}
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("🎫 %s #%d\r\n%s: %s | %s: %s",
+	fmt.Fprintf(&b, "🎫 %s #%d\r\n%s: %s | %s: %s",
 		t.botText("tgbot.messages.ticketTitle", "تیکت"),
 		ticket.Id,
 		t.botText("tgbot.messages.ticketDept", "بخش"), supportDeptLabel(t, ticket.Department),
-		t.botText("tgbot.messages.ticketStatus", "وضعیت"), supportStatusLabel(t, ticket.Status)))
+		t.botText("tgbot.messages.ticketStatus", "وضعیت"), supportStatusLabel(t, ticket.Status))
 	if ticket.TgUsername != "" {
 		b.WriteString("\r\n👤 @" + html.EscapeString(ticket.TgUsername))
 	}
@@ -540,7 +541,7 @@ func (t *Tgbot) screenSupportTicket(chatID int64, actor chatUser, ticketID int, 
 			t.btnLabel("tgbot.buttons.back", "↩️ بازگشت", cbSupport)))
 	} else {
 		rows = append(rows, tu.InlineKeyboardRow(
-			t.btnLabel("tgbot.buttons.supportMy", "📂 تیکت‌های من", cbSupportMy)))
+			t.btnLabel("tgbot.buttons.supportMy", "📂 تیکت\u200cهای من", cbSupportMy)))
 	}
 	if callbackID != "" {
 		t.answerSilent(callbackID)
@@ -627,7 +628,7 @@ func (t *Tgbot) handleExtrasInput(message *telego.Message, actor chatUser, state
 func (t *Tgbot) saveNewSupportTicket(message *telego.Message, actor chatUser, department string) {
 	body := strings.TrimSpace(message.Text)
 	if body == "" {
-		t.sendNotice(actor.chatID, t.botText("tgbot.messages.supportEmptyMessage", "پیام نمی‌تواند خالی باشد."))
+		t.sendNotice(actor.chatID, t.botText("tgbot.messages.supportEmptyMessage", "پیام نمی\u200cتواند خالی باشد."))
 		return
 	}
 	username := ""
@@ -641,10 +642,10 @@ func (t *Tgbot) saveNewSupportTicket(message *telego.Message, actor chatUser, de
 	ticket, err := support.CreateTicket(actor.userID, username, department, body)
 	if err != nil {
 		userStateMgr.clear(actor)
-		switch err {
-		case service.ErrSupportInvalidDept:
+		switch {
+		case errors.Is(err, service.ErrSupportInvalidDept):
 			t.sendNotice(actor.chatID, t.botText("tgbot.messages.supportInvalidDept", "بخش انتخابی معتبر نیست."))
-		case service.ErrSupportMessageTooLong:
+		case errors.Is(err, service.ErrSupportMessageTooLong):
 			t.sendNotice(actor.chatID, t.botText("tgbot.messages.supportMessageTooLong", "پیام بیش از حد طولانی است."))
 		default:
 			t.sendNotice(actor.chatID, t.I18nBot("tgbot.answers.errorOperation"))
@@ -655,7 +656,7 @@ func (t *Tgbot) saveNewSupportTicket(message *telego.Message, actor chatUser, de
 	t.deleteIncoming(message)
 	t.notifyAdminsSupportTicket(ticket, body, true)
 	t.sendNotice(actor.chatID, t.botTextParams("tgbot.messages.supportCreated",
-		fmt.Sprintf("✅ تیکت #%d ثبت شد. پاسخ پشتیبانی در همین چت ارسال می‌شود.", ticket.Id),
+		fmt.Sprintf("✅ تیکت #%d ثبت شد. پاسخ پشتیبانی در همین چت ارسال می\u200cشود.", ticket.Id),
 		"Id=="+strconv.Itoa(ticket.Id)))
 	t.screenSupportTicket(actor.chatID, actor, ticket.Id, checkAdmin(actor.userID), "")
 }
@@ -669,7 +670,7 @@ func (t *Tgbot) saveSupportReply(message *telego.Message, actor chatUser, idRaw 
 	}
 	body := strings.TrimSpace(message.Text)
 	if body == "" {
-		t.sendNotice(actor.chatID, t.botText("tgbot.messages.supportEmptyMessage", "پیام نمی‌تواند خالی باشد."))
+		t.sendNotice(actor.chatID, t.botText("tgbot.messages.supportEmptyMessage", "پیام نمی\u200cتواند خالی باشد."))
 		return
 	}
 	support := service.SupportService{}
@@ -690,12 +691,12 @@ func (t *Tgbot) saveSupportReply(message *telego.Message, actor chatUser, idRaw 
 	}
 	updated, _, err := support.AddTicketMessage(ticketID, fromAdmin, author, body)
 	if err != nil {
-		if err == service.ErrSupportTicketClosed {
+		if errors.Is(err, service.ErrSupportTicketClosed) {
 			userStateMgr.clear(actor)
 			t.sendNotice(actor.chatID, t.botText("tgbot.messages.ticketIsClosed", "این تیکت بسته شده است."))
 			return
 		}
-		if err == service.ErrSupportMessageTooLong {
+		if errors.Is(err, service.ErrSupportMessageTooLong) {
 			t.sendNotice(actor.chatID, t.botText("tgbot.messages.supportMessageTooLong", "پیام بیش از حد طولانی است."))
 			return
 		}
@@ -747,7 +748,7 @@ func (t *Tgbot) handleExtrasCallback(chatID int64, actor chatUser, callbackQuery
 		t.answerSilent(callbackQuery.ID)
 		userStateMgr.set(actor, supportNewStatePfx+dept)
 		prompt := t.botText("tgbot.messages.supportAskMessage",
-			"✍️ پیام خود را بنویسید؛ تیم پشتیبانی در همین چت پاسخ می‌دهد.")
+			"✍️ پیام خود را بنویسید؛ تیم پشتیبانی در همین چت پاسخ می\u200cدهد.")
 		t.renderScreen(chatID, t.newScreen("main", prompt,
 			tu.InlineKeyboardRow(t.btnLabel("tgbot.buttons.back", "↩️ بازگشت", cbSupport))))
 		return true

@@ -5,7 +5,6 @@ import (
 	"strconv"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/panel"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/session"
 
@@ -15,8 +14,7 @@ import (
 // UserController manages panel accounts: roles, section permissions and access state.
 type UserController struct {
 	BaseController
-	userService  panel.UserService
-	auditService service.AuditService
+	userService panel.UserService
 }
 
 // UserView is the public account shape sent to the panel; hashes never leave the server.

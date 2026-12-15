@@ -779,7 +779,6 @@ func (s *ShopService) billUsagePaygSubscription(sub *model.PaygSubscription, set
 
 		// Claim the cycle first: a second biller sees a changed last_billed_at
 		// and does nothing.
-		status := model.PaygServiceActive
 		updates := map[string]any{
 			"last_billed_at":     nowMillis,
 			"last_traffic_bytes": totalBytes,
@@ -788,8 +787,7 @@ func (s *ShopService) billUsagePaygSubscription(sub *model.PaygSubscription, set
 		}
 		alert := sub.LowBalanceAlerted
 		if insufficient {
-			status = model.PaygServiceSuspended
-			updates["status"] = status
+			updates["status"] = model.PaygServiceSuspended
 			updates["suspended_at"] = nowMillis
 			alert = true
 			updates["low_balance_alerted"] = alert
@@ -862,7 +860,7 @@ func (s *ShopService) billUsagePaygSubscription(sub *model.PaygSubscription, set
 			logger.Warning("payg: cannot disable suspended client:", err)
 		}
 		NotifyBotUser(sub.TgUserID, fmt.Sprintf(
-			"⚠️ سرویس PayG شما (#%d) به دلیل کمبود موجودی کیف پول به طور موقت تعلیق شد.\nصورتحساب این دوره: %d\nموجودی کیف پول: 0\nلطفاً کیف پول را شارژ کنید و برای فعال‌سازی مجدد با پشتیبانی در ارتباط باشید.",
+			"⚠️ سرویس PayG شما (#%d) به دلیل کمبود موجودی کیف پول به طور موقت تعلیق شد.\nصورتحساب این دوره: %d\nموجودی کیف پول: 0\nلطفاً کیف پول را شارژ کنید و برای فعال\u200cسازی مجدد با پشتیبانی در ارتباط باشید.",
 			sub.Id, amount))
 	} else if lowBalanceAlert {
 		NotifyBotUser(sub.TgUserID, fmt.Sprintf(

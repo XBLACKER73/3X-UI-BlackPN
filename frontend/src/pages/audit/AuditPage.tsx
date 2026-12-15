@@ -81,9 +81,24 @@ export default function AuditPage() {
   };
 
   const columns = [
-    { title: t('pages.audit.time'), dataIndex: 'createdAt', width: 180, render: (v: number) => (v ? new Date(v).toLocaleString() : '') },
-    { title: t('pages.audit.user'), dataIndex: 'username', width: 160, render: (v: string) => v || '—' },
-    { title: t('pages.audit.method'), dataIndex: 'method', width: 90, render: (v: string) => <Tag>{v}</Tag> },
+    {
+      title: t('pages.audit.time'),
+      dataIndex: 'createdAt',
+      width: 180,
+      render: (v: number) => (v ? new Date(v).toLocaleString() : ''),
+    },
+    {
+      title: t('pages.audit.user'),
+      dataIndex: 'username',
+      width: 160,
+      render: (v: string) => v || '—',
+    },
+    {
+      title: t('pages.audit.method'),
+      dataIndex: 'method',
+      width: 90,
+      render: (v: string) => <Tag>{v}</Tag>,
+    },
     { title: t('pages.audit.path'), dataIndex: 'path', ellipsis: true },
     { title: t('pages.audit.status'), dataIndex: 'status', width: 90 },
     { title: t('pages.audit.ip'), dataIndex: 'ip', width: 130 },
@@ -138,7 +153,9 @@ export default function AuditPage() {
               <Typography.Paragraph type="secondary">{t('pages.audit.hint')}</Typography.Paragraph>
               {auditQuery.isError && (
                 <Typography.Text type="danger" role="alert">
-                  {auditQuery.error instanceof Error ? auditQuery.error.message : t('somethingWentWrong')}
+                  {auditQuery.error instanceof Error
+                    ? auditQuery.error.message
+                    : t('somethingWentWrong')}
                 </Typography.Text>
               )}
               <Table<AuditEntry>

@@ -89,7 +89,13 @@ export default function UsersPage() {
 
   const openCreate = () => {
     setEditing(null);
-    form.setFieldsValue({ username: '', password: '', role: 'support', permissions: [], disabled: false });
+    form.setFieldsValue({
+      username: '',
+      password: '',
+      role: 'support',
+      permissions: [],
+      disabled: false,
+    });
     setModalOpen(true);
   };
 
@@ -158,7 +164,11 @@ export default function UsersPage() {
       title: t('pages.users.role'),
       dataIndex: 'role',
       width: 150,
-      render: (value: string) => <Tag color={value === 'owner' ? 'gold' : value === 'admin' ? 'blue' : 'default'}>{roleLabel(value)}</Tag>,
+      render: (value: string) => (
+        <Tag color={value === 'owner' ? 'gold' : value === 'admin' ? 'blue' : 'default'}>
+          {roleLabel(value)}
+        </Tag>
+      ),
     },
     {
       title: t('pages.users.permissions'),
@@ -220,7 +230,9 @@ export default function UsersPage() {
               <Typography.Paragraph type="secondary">{t('pages.users.hint')}</Typography.Paragraph>
               {usersQuery.isError && (
                 <Typography.Text type="danger" role="alert">
-                  {usersQuery.error instanceof Error ? usersQuery.error.message : t('somethingWentWrong')}
+                  {usersQuery.error instanceof Error
+                    ? usersQuery.error.message
+                    : t('somethingWentWrong')}
                 </Typography.Text>
               )}
               <Table<PanelUser>
@@ -262,7 +274,9 @@ export default function UsersPage() {
               <Form.Item
                 name="password"
                 label={t('pages.users.password')}
-                rules={editing ? [] : [{ required: true, message: t('pages.users.passwordRequired') }]}
+                rules={
+                  editing ? [] : [{ required: true, message: t('pages.users.passwordRequired') }]
+                }
                 extra={editing ? t('pages.users.passwordKeep') : undefined}
               >
                 <Input.Password autoComplete="new-password" />
@@ -284,7 +298,10 @@ export default function UsersPage() {
                 label={t('pages.users.accountStatus')}
                 valuePropName="checked"
               >
-                <Switch checkedChildren={t('pages.users.disabled')} unCheckedChildren={t('pages.users.active')} />
+                <Switch
+                  checkedChildren={t('pages.users.disabled')}
+                  unCheckedChildren={t('pages.users.active')}
+                />
               </Form.Item>
             </Col>
             <Col span={24}>

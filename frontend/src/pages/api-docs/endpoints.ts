@@ -3035,9 +3035,28 @@ export const sections: readonly Section[] = [
         summary:
           'List billing-cycle invoices, optionally narrowed to one service or Telegram user, newest first.',
         params: [
-          { name: 'serviceId', in: 'query', type: 'integer', desc: 'Narrow to one PayG service.', optional: true },
-          { name: 'tgUserId', in: 'query', type: 'integer', desc: 'Narrow to one Telegram user.', optional: true },
-          { name: 'limit', in: 'query', type: 'integer', desc: 'Maximum rows to return.', optional: true, defaultValue: 50 },
+          {
+            name: 'serviceId',
+            in: 'query',
+            type: 'integer',
+            desc: 'Narrow to one PayG service.',
+            optional: true,
+          },
+          {
+            name: 'tgUserId',
+            in: 'query',
+            type: 'integer',
+            desc: 'Narrow to one Telegram user.',
+            optional: true,
+          },
+          {
+            name: 'limit',
+            in: 'query',
+            type: 'integer',
+            desc: 'Maximum rows to return.',
+            optional: true,
+            defaultValue: 50,
+          },
         ],
         response:
           '{\n  "success": true,\n  "obj": [\n    {\n      "id": 1,\n      "serviceId": 1,\n      "tgUserId": 8494425182,\n      "email": "user-1",\n      "trafficBytes": 1073741824,\n      "amount": 1000,\n      "charged": 1000,\n      "balanceAfter": 4000,\n      "suspended": false,\n      "createdAt": 1760000000000\n    }\n  ]\n}',
@@ -3113,11 +3132,32 @@ export const sections: readonly Section[] = [
       {
         method: 'GET',
         path: '/panel/api/audit',
-        summary: 'List audit entries newest first, optionally filtered by path, username or method.',
+        summary:
+          'List audit entries newest first, optionally filtered by path, username or method.',
         params: [
-          { name: 'limit', in: 'query', type: 'integer', desc: 'Rows to return (1-500).', optional: true, defaultValue: 100 },
-          { name: 'offset', in: 'query', type: 'integer', desc: 'Rows to skip.', optional: true, defaultValue: 0 },
-          { name: 'q', in: 'query', type: 'string', desc: 'Substring match on path, username or method.', optional: true },
+          {
+            name: 'limit',
+            in: 'query',
+            type: 'integer',
+            desc: 'Rows to return (1-500).',
+            optional: true,
+            defaultValue: 100,
+          },
+          {
+            name: 'offset',
+            in: 'query',
+            type: 'integer',
+            desc: 'Rows to skip.',
+            optional: true,
+            defaultValue: 0,
+          },
+          {
+            name: 'q',
+            in: 'query',
+            type: 'string',
+            desc: 'Substring match on path, username or method.',
+            optional: true,
+          },
         ],
         response:
           '{\n  "success": true,\n  "obj": {\n    "items": [\n      {\n        "id": 1,\n        "userId": 1,\n        "username": "admin",\n        "method": "POST",\n        "path": "/panel/api/inbounds/add",\n        "status": 200,\n        "ip": "192.0.2.10",\n        "createdAt": 1760000000000\n      }\n    ],\n    "total": 1\n  }\n}',
@@ -3139,11 +3179,33 @@ export const sections: readonly Section[] = [
       {
         method: 'GET',
         path: '/panel/api/tickets',
-        summary: 'List support tickets, newest updated first, optionally filtered by status and department.',
+        summary:
+          'List support tickets, newest updated first, optionally filtered by status and department.',
         params: [
-          { name: 'status', in: 'query', type: 'string', desc: 'Filter by ticket status.', optional: true, enum: ['open', 'closed'] },
-          { name: 'department', in: 'query', type: 'string', desc: 'Filter by department.', optional: true, enum: ['technical', 'billing', 'sales', 'outage'] },
-          { name: 'limit', in: 'query', type: 'integer', desc: 'Rows to return (1-500).', optional: true, defaultValue: 100 },
+          {
+            name: 'status',
+            in: 'query',
+            type: 'string',
+            desc: 'Filter by ticket status.',
+            optional: true,
+            enum: ['open', 'closed'],
+          },
+          {
+            name: 'department',
+            in: 'query',
+            type: 'string',
+            desc: 'Filter by department.',
+            optional: true,
+            enum: ['technical', 'billing', 'sales', 'outage'],
+          },
+          {
+            name: 'limit',
+            in: 'query',
+            type: 'integer',
+            desc: 'Rows to return (1-500).',
+            optional: true,
+            defaultValue: 100,
+          },
         ],
         response:
           '{\n  "success": true,\n  "obj": [\n    {\n      "id": 1,\n      "tgUserId": 8494425182,\n      "tgUsername": "buyer",\n      "department": "technical",\n      "subject": "Connection drops",\n      "status": "open",\n      "createdAt": 1760000000000,\n      "updatedAt": 1760000000000\n    }\n  ]\n}',
@@ -3159,7 +3221,8 @@ export const sections: readonly Section[] = [
       {
         method: 'POST',
         path: '/panel/api/tickets/:id/reply',
-        summary: 'Post a staff reply on a ticket as the signed-in panel user and notify the customer.',
+        summary:
+          'Post a staff reply on a ticket as the signed-in panel user and notify the customer.',
         params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Ticket ID.' }],
         body: '{\n  "body": "We fixed the route, please try again."\n}',
         response:

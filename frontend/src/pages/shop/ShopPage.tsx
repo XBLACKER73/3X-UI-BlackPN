@@ -1435,14 +1435,20 @@ export default function ShopPage() {
                               <Form.Item
                                 label={t('pages.shop.brandName')}
                                 htmlFor="shop-brand-name"
-                                validateStatus={showSettingsError('brandName') ? 'error' : undefined}
-                                help={showSettingsError('brandName') ?? t('pages.shop.brandNameHint')}
+                                validateStatus={
+                                  showSettingsError('brandName') ? 'error' : undefined
+                                }
+                                help={
+                                  showSettingsError('brandName') ?? t('pages.shop.brandNameHint')
+                                }
                               >
                                 <Input
                                   id="shop-brand-name"
                                   maxLength={64}
                                   value={settings.brandName}
-                                  onChange={(event) => patchSettings({ brandName: event.target.value })}
+                                  onChange={(event) =>
+                                    patchSettings({ brandName: event.target.value })
+                                  }
                                 />
                               </Form.Item>
                             </Col>
@@ -1513,7 +1519,9 @@ export default function ShopPage() {
                                 validateStatus={
                                   showSettingsError('termsText') ? 'error' : undefined
                                 }
-                                help={showSettingsError('termsText') ?? t('pages.shop.termsTextHint')}
+                                help={
+                                  showSettingsError('termsText') ?? t('pages.shop.termsTextHint')
+                                }
                               >
                                 <Input.TextArea
                                   id="shop-terms-text"
@@ -1575,7 +1583,9 @@ export default function ShopPage() {
                                   maxLength={500}
                                   showCount
                                   value={settings.adText}
-                                  onChange={(event) => patchSettings({ adText: event.target.value })}
+                                  onChange={(event) =>
+                                    patchSettings({ adText: event.target.value })
+                                  }
                                 />
                               </Form.Item>
                             </Col>
