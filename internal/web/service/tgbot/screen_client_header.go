@@ -2,10 +2,8 @@ package tgbot
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 )
 
 // A config with no quota reports unlimited rather than zero left, which a
@@ -29,7 +27,7 @@ func (t *Tgbot) headerExpiry(expiryTime int64) string {
 	case expiryTime < 0:
 		return fmt.Sprintf("%d %s", expiryTime/-86400000, t.I18nBot("tgbot.days"))
 	default:
-		return time.UnixMilli(expiryTime).Format("2006-01-02")
+		return t.uiDate(expiryTime)
 	}
 }
 
@@ -43,7 +41,7 @@ func (t *Tgbot) clientHeader(email string) string {
 	}
 	remaining := t.I18nBot("tgbot.unlimited")
 	if left, limited := remainingBytes(traffic.Up+traffic.Down, traffic.Total); limited {
-		remaining = common.FormatTraffic(left)
+		remaining = uiTraffic(left)
 	}
 	return t.I18nBot("tgbot.messages.clientHeader",
 		"Email=="+email,

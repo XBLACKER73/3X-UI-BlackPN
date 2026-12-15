@@ -8,6 +8,7 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 )
 
@@ -84,8 +85,8 @@ func TestShopHistoryShowsTheConfigStatus(t *testing.T) {
 	tb, calls := newScreenTgbot(t, false)
 	tb.screenMyOrders(777, 4242)
 	all := joinedCalls(calls())
-	if !strings.Contains(all, "2031-03-14") {
-		t.Fatalf("the history does not show the expiry:\n%s", all)
+	if want := common.JalaliDate(time.UnixMilli(expiry).In(time.Local)); !strings.Contains(all, want) {
+		t.Fatalf("the history does not show the expiry %q:\n%s", want, all)
 	}
 	if !strings.Contains(all, "GB") {
 		t.Fatalf("the history does not show the traffic left:\n%s", all)

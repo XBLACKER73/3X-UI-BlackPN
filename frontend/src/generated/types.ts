@@ -186,6 +186,7 @@ export interface AllSetting {
   subUpdates: number;
   tgBotAPIServer: string;
   tgBotBackup: boolean;
+  tgBotCalendar: string;
   tgBotChatId: string;
   tgBotEnable: boolean;
   tgBotProxy: string;
@@ -403,6 +404,7 @@ export interface AllSettingView {
   subUpdates: number;
   tgBotAPIServer: string;
   tgBotBackup: boolean;
+  tgBotCalendar: string;
   tgBotChatId: string;
   tgBotEnable: boolean;
   tgBotProxy: string;

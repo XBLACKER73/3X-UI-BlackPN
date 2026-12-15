@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 )
 
 // Every link page opens with what is left of the config: a dated expiry, the
@@ -25,8 +26,8 @@ func TestClientHeaderSaysWhatIsLeft(t *testing.T) {
 		expiry      int64
 		want, avoid []string
 	}{
-		{"limited and dated", 30 * gb, 100 * gb, expiry, []string{"2031-03-14", "70.00GB"}, nil},
-		{"overspent never goes negative", 150 * gb, 100 * gb, expiry, []string{"📊 0.00B"}, []string{"📊 -"}},
+		{"limited and dated", 30 * gb, 100 * gb, expiry, []string{common.JalaliDate(time.UnixMilli(expiry)), "70 GB"}, nil},
+		{"overspent never goes negative", 150 * gb, 100 * gb, expiry, []string{"📊 0 B"}, []string{"📊 -"}},
 		{"no limits", 5 * gb, 0, 0, []string{tb.I18nBot("tgbot.unlimited")}, []string{"0.00B", "1970"}},
 		{"counts from first use", 0, 0, -30 * 86400000, []string{"30 " + tb.I18nBot("tgbot.days")}, []string{"1969"}},
 	}
@@ -66,7 +67,7 @@ func TestLinkPagesCarryTheHeader(t *testing.T) {
 	for _, data := range []string{"client_sub_links pages@x", "client_individual_links pages@x"} {
 		tapClientLinks(t, tb, 4242, data)
 		sc, ok := tb.screens().get(4242)
-		if !ok || !strings.Contains(sc.body, "10.00GB") {
+		if !ok || !strings.Contains(sc.body, "10 GB") {
 			t.Errorf("%q drew no header with the quota left: %+v", data, sc)
 		}
 	}

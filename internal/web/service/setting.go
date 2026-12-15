@@ -110,6 +110,7 @@ var defaultValueMap = map[string]string{
 	"tgCpu":                       "80",
 	"tgMemory":                    "80",
 	"tgLang":                      "en-US",
+	"tgBotCalendar":               "jalalian",
 	"wechatEnable":                "false",
 	"wechatMode":                  "wecom",
 	"wechatWebhookURL":            "",
@@ -728,6 +729,13 @@ func (s *SettingService) SetTgbotRuntime(time string) error {
 
 func (s *SettingService) GetTgBotBackup() (bool, error) {
 	return s.getBool("tgBotBackup")
+}
+
+// GetTgBotCalendar is the calendar the bot prints dates in. The bot ships
+// Persian, so Jalali is its default; "auto" follows the panel's own date
+// picker instead, and "gregorian" is for an owner serving another language.
+func (s *SettingService) GetTgBotCalendar() (string, error) {
+	return s.getString("tgBotCalendar")
 }
 
 func (s *SettingService) GetTgCpu() (int, error) {
@@ -2269,6 +2277,7 @@ func (s *SettingService) GetDefaultSettings(host string) (any, error) {
 		"defaultCert":      func() (any, error) { return s.GetCertFile() },
 		"defaultKey":       func() (any, error) { return s.GetKeyFile() },
 		"tgBotEnable":      func() (any, error) { return s.GetTgbotEnabled() },
+		"tgBotCalendar":    func() (any, error) { return s.GetTgBotCalendar() },
 		"subThemeDir":      func() (any, error) { return s.GetSubThemeDir() },
 		"happLinkEnable":   func() (any, error) { return s.GetHappLinkEnable() },
 		"subClashEnable":   func() (any, error) { return s.GetSubClashEnable() },

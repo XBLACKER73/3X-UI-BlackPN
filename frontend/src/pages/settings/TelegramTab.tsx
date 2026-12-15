@@ -152,6 +152,23 @@ export default function TelegramTab({ allSetting, updateSetting }: TelegramTabPr
 
               <SettingListItem
                 paddings="small"
+                title={t('pages.settings.telegramCalendar')}
+                description={t('pages.settings.telegramCalendarDesc')}
+              >
+                <Select
+                  value={allSetting.tgBotCalendar ?? 'jalalian'}
+                  onChange={(v) => updateSetting({ tgBotCalendar: v })}
+                  style={{ width: '100%' }}
+                  options={[
+                    { value: 'jalalian', label: t('pages.settings.telegramCalendarJalali') },
+                    { value: 'gregorian', label: t('pages.settings.telegramCalendarGregorian') },
+                    { value: 'auto', label: t('pages.settings.telegramCalendarAuto') },
+                  ]}
+                />
+              </SettingListItem>
+
+              <SettingListItem
+                paddings="small"
                 title={t('pages.settings.telegramAPIServer')}
                 description={t('pages.settings.telegramAPIServerDesc')}
               >

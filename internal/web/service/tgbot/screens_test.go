@@ -18,7 +18,6 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/locale"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 
@@ -1175,7 +1174,7 @@ func TestLinksScreenShowsUsageToItsOwner(t *testing.T) {
 	if !ok {
 		t.Fatal("no screen was tracked")
 	}
-	if want := tb.I18nBot("tgbot.messages.upload", "Upload=="+common.FormatTraffic(0)); !strings.Contains(sc.body, want) {
+	if want := tb.I18nBot("tgbot.messages.cardUnlimitedQuota", "Used=="+uiTraffic(0)); !strings.Contains(sc.body, want) {
 		t.Errorf("the client's links screen shows no usage:\n%s", sc.body)
 	}
 	markup, _ := json.Marshal(sc.markup)

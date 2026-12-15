@@ -63,16 +63,19 @@ type AllSetting struct {
 	SubTrafficDepletedTemplate string `json:"subTrafficDepletedTemplate" form:"subTrafficDepletedTemplate"`
 	Datepicker                 string `json:"datepicker" form:"datepicker"`
 
-	TgBotEnable     bool   `json:"tgBotEnable" form:"tgBotEnable"`
-	TgBotToken      string `json:"tgBotToken" form:"tgBotToken"`
-	TgBotProxy      string `json:"tgBotProxy" form:"tgBotProxy"`
-	TgBotAPIServer  string `json:"tgBotAPIServer" form:"tgBotAPIServer"`
-	TgBotChatId     string `json:"tgBotChatId" form:"tgBotChatId"`
-	TgRunTime       string `json:"tgRunTime" form:"tgRunTime"`
-	TgBotBackup     bool   `json:"tgBotBackup" form:"tgBotBackup"`
-	TgCpu           int    `json:"tgCpu" form:"tgCpu" validate:"gte=0,lte=100"`
-	TgMemory        int    `json:"tgMemory" form:"tgMemory" validate:"gte=0,lte=100"`
-	TgLang          string `json:"tgLang" form:"tgLang"`
+	TgBotEnable    bool   `json:"tgBotEnable" form:"tgBotEnable"`
+	TgBotToken     string `json:"tgBotToken" form:"tgBotToken"`
+	TgBotProxy     string `json:"tgBotProxy" form:"tgBotProxy"`
+	TgBotAPIServer string `json:"tgBotAPIServer" form:"tgBotAPIServer"`
+	TgBotChatId    string `json:"tgBotChatId" form:"tgBotChatId"`
+	TgRunTime      string `json:"tgRunTime" form:"tgRunTime"`
+	TgBotBackup    bool   `json:"tgBotBackup" form:"tgBotBackup"`
+	TgCpu          int    `json:"tgCpu" form:"tgCpu" validate:"gte=0,lte=100"`
+	TgMemory       int    `json:"tgMemory" form:"tgMemory" validate:"gte=0,lte=100"`
+	TgLang         string `json:"tgLang" form:"tgLang"`
+	// TgBotCalendar picks the calendar the bot prints dates in: jalalian,
+	// gregorian, or auto to follow the panel's own date picker.
+	TgBotCalendar   string `json:"tgBotCalendar" form:"tgBotCalendar" validate:"omitempty,oneof=jalalian gregorian auto"`
 	TgEnabledEvents string `json:"tgEnabledEvents" form:"tgEnabledEvents"`
 
 	SmtpEnable         bool   `json:"smtpEnable" form:"smtpEnable"`

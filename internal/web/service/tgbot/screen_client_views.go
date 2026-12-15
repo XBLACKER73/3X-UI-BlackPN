@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
@@ -22,6 +23,18 @@ func qrPNG(content string, size int) ([]byte, error) {
 		size = 256
 	}
 	return qrcode.Encode(content, qrcode.Medium, size)
+}
+
+// copyButton is a one-tap copy for a link a customer would otherwise have to
+// select out of a message on a phone. Telegram caps the text at 256 characters
+// and rejects the entire keyboard when a button exceeds it, so a longer link
+// falls back to the code block the screen already prints.
+func copyButton(label, text string) (telego.InlineKeyboardButton, bool) {
+	text = strings.TrimSpace(text)
+	if text == "" || utf8.RuneCountInString(text) > 256 {
+		return telego.InlineKeyboardButton{}, false
+	}
+	return tu.InlineKeyboardButton(label).WithCopyText(&telego.CopyTextButton{Text: text}), true
 }
 
 // The client card and its screens (limits, expiry, IP log, TG binding, links,
@@ -166,20 +179,21 @@ func (t *Tgbot) screenClientLinks(chatID int64, email string) {
 	body := t.clientScreenBody(email, "")
 	own := t.ownClientTraffic(chatID, email)
 	if own != nil {
-		body = t.clientInfoMsg(own, true, true, true, true, true, false) + "\n"
+		body = t.clientCard(own) + "\n"
 	}
 	body += t.I18nBot("tgbot.messages.subURL", "URL=="+subURL)
 	if subJSON != "" {
 		body += t.I18nBot("tgbot.messages.jsonURL", "URL=="+subJSON)
 	}
 	body += t.I18nBot("tgbot.messages.refreshedOn", "Time=="+time.Now().Format("2006-01-02 15:04:05"))
-	rows := [][]telego.InlineKeyboardButton{
+	rows := t.linkCopyButtons(subURL, subJSON)
+	rows = append(rows,
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.individualLinks", t.encodeQuery("client_individual_links "+email))),
 		tu.InlineKeyboardRow(
 			t.btn("tgbot.buttons.getOneConfig", t.encodeQuery("client_one_link "+email)),
 			t.btn("tgbot.buttons.qrCode", t.encodeQuery("client_qr_links "+email)),
 		),
-	}
+	)
 	// The client card is admin-only; a client's own usage is already above.
 	if own == nil {
 		rows = append(rows, tu.InlineKeyboardRow(
@@ -211,6 +225,24 @@ func (t *Tgbot) screenIndividualLinks(chatID int64, email string) {
 	t.renderScreen(chatID, t.newScreen("links", body.String(), t.individualLinksRows()...))
 }
 
+// linkCopyButtons is the links screen's fastest path: copy the subscription (or
+// its JSON) with one tap instead of selecting text out of the message on a
+// phone. A link too long for Telegram's copy button is simply left to the code
+// block the screen already prints.
+func (t *Tgbot) linkCopyButtons(subURL, jsonURL string) [][]telego.InlineKeyboardButton {
+	var row []telego.InlineKeyboardButton
+	if button, ok := copyButton(t.I18nBot("tgbot.buttons.copySubLink"), subURL); ok {
+		row = append(row, button)
+	}
+	if button, ok := copyButton(t.I18nBot("tgbot.buttons.copyJsonLink"), jsonURL); ok {
+		row = append(row, button)
+	}
+	if len(row) == 0 {
+		return nil
+	}
+	return [][]telego.InlineKeyboardButton{tu.InlineKeyboardRow(row...)}
+}
+
 // individualLinksRows is the individual-links screen's keyboard: exactly one
 // control, the shared back row, since a second "Links" button was a duplicate.
 func (t *Tgbot) individualLinksRows() [][]telego.InlineKeyboardButton {
@@ -227,10 +259,11 @@ func (t *Tgbot) screenClientQR(chatID int64, email string) {
 	}
 	body := t.clientScreenBody(email, t.I18nBot("tgbot.answers.qrCodeForClient", "Email=="+email))
 	body += t.I18nBot("tgbot.messages.subURL", "URL=="+subURL)
-	rows := [][]telego.InlineKeyboardButton{
+	rows := t.linkCopyButtons(subURL, "")
+	rows = append(rows,
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.individualLinks", t.encodeQuery("client_individual_links "+email))),
 		t.backRow(),
-	}
+	)
 	// One picture carrying every code the bot once sent as separate documents;
 	// tiles carry no text (they are scanned), so the caption legend numbers them.
 	codes := t.subscriptionQRCodes(email, subURL)

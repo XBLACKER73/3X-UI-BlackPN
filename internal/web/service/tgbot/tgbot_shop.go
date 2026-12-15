@@ -11,7 +11,6 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
-	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 
 	"github.com/mymmrac/telego"
@@ -1185,7 +1184,7 @@ func (t *Tgbot) shopOrderStatusLine(order model.ShopOrder) string {
 	}
 	remaining := t.I18nBot("tgbot.unlimited")
 	if !status.UnlimitedTraffic {
-		remaining = common.FormatTraffic(status.RemainingBytes)
+		remaining = uiTraffic(status.RemainingBytes)
 	}
 	return t.I18nBot("tgbot.messages.shopOrderStatus",
 		"Remaining=="+remaining,

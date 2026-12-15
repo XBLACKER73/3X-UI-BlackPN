@@ -43,7 +43,7 @@ func (t *Tgbot) screenClientHome(chatID, userID int64, delivery ...screenDeliver
 	}
 	var body strings.Builder
 	for _, traffic := range traffics {
-		body.WriteString(t.clientInfoMsg(traffic, true, true, true, true, true, true))
+		body.WriteString(t.clientCard(traffic))
 		body.WriteString("\r\n")
 	}
 	// One subscription needs no choice (links and QR are right here); several are

@@ -62,6 +62,7 @@ export const AllSettingFieldsSchema = z
     outboundDownThreshold: z.number().int().min(1).max(100).optional(),
     nodeDownThreshold: z.number().int().min(1).max(100).optional(),
     tgLang: z.string().optional(),
+    tgBotCalendar: z.enum(['jalalian', 'gregorian', 'auto']).optional(),
     twoFactorEnable: z.boolean().optional(),
     twoFactorToken: z.string().optional(),
     xrayTemplateConfig: z.string().optional(),

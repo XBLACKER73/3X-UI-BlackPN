@@ -49,6 +49,9 @@ export class AllSetting {
   tgCpu = 80;
   tgMemory = 80;
   tgLang = 'en-US';
+  // The bot ships Persian, so its dates are Jalali unless the owner asks for
+  // Gregorian or for the panel's own date picker ("auto").
+  tgBotCalendar: 'jalalian' | 'gregorian' | 'auto' = 'jalalian';
   twoFactorEnable = false;
   twoFactorToken = '';
   xrayTemplateConfig = '';

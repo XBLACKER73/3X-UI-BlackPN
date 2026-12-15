@@ -568,6 +568,15 @@ export const SCHEMAS: Record<string, unknown> = {
       "tgBotBackup": {
         "type": "boolean"
       },
+      "tgBotCalendar": {
+        "description": "TgBotCalendar picks the calendar the bot prints dates in: jalalian,\ngregorian, or auto to follow the panel's own date picker.",
+        "enum": [
+          "jalalian",
+          "gregorian",
+          "auto"
+        ],
+        "type": "string"
+      },
       "tgBotChatId": {
         "type": "string"
       },
@@ -848,6 +857,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "subUpdates",
       "tgBotAPIServer",
       "tgBotBackup",
+      "tgBotCalendar",
       "tgBotChatId",
       "tgBotEnable",
       "tgBotProxy",
@@ -1480,6 +1490,15 @@ export const SCHEMAS: Record<string, unknown> = {
       "tgBotBackup": {
         "type": "boolean"
       },
+      "tgBotCalendar": {
+        "description": "TgBotCalendar picks the calendar the bot prints dates in: jalalian,\ngregorian, or auto to follow the panel's own date picker.",
+        "enum": [
+          "jalalian",
+          "gregorian",
+          "auto"
+        ],
+        "type": "string"
+      },
       "tgBotChatId": {
         "type": "string"
       },
@@ -1770,6 +1789,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "subUpdates",
       "tgBotAPIServer",
       "tgBotBackup",
+      "tgBotCalendar",
       "tgBotChatId",
       "tgBotEnable",
       "tgBotProxy",
