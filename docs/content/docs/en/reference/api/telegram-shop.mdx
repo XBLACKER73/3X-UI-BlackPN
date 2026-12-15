@@ -91,6 +91,31 @@ _openapi:
     - depth: 2
       title: Delete one discount code. Orders that used it keep their snapshot.
       url: '#delete-one-discount-code-orders-that-used-it-keep-their-snapshot'
+    - depth: 2
+      title: 'Read the usage-based pay-as-you-go settings: switch, per-user service
+        cap, cycle length, low-balance threshold and the
+        per-GB/per-day/per-extra-user rates.'
+      url: '#read-the-usage-based-pay-as-you-go-settings-switch-per-user-service-cap-cycle-length-low-balance-threshold-and-the-per-gbper-dayper-extra-user-rates'
+    - depth: 2
+      title: Save the usage-based pay-as-you-go settings. Rates match a panel server,
+        group or inbound, with key "default" as the fallback; higher specificity
+        wins.
+      url: '#save-the-usage-based-pay-as-you-go-settings-rates-match-a-panel-server-group-or-inbound-with-key-default-as-the-fallback-higher-specificity-wins'
+    - depth: 2
+      title: List every service provisioned through usage-based Pay As You Go with its
+        owner, rate, status and last billed traffic.
+      url: '#list-every-service-provisioned-through-usage-based-pay-as-you-go-with-its-owner-rate-status-and-last-billed-traffic'
+    - depth: 2
+      title: List billing-cycle invoices, optionally narrowed to one service or
+        Telegram user, newest first.
+      url: '#list-billing-cycle-invoices-optionally-narrowed-to-one-service-or-telegram-user-newest-first'
+    - depth: 2
+      title: Suspend one usage-based PayG service and disable its client until it is
+        resumed.
+      url: '#suspend-one-usage-based-payg-service-and-disable-its-client-until-it-is-resumed'
+    - depth: 2
+      title: Resume a suspended usage-based PayG service and re-enable its client.
+      url: '#resume-a-suspended-usage-based-payg-service-and-re-enable-its-client'
   structuredData:
     headings:
       - content: Read the shop settings (open state, card, sale inbounds, wallet, trial,
@@ -156,6 +181,25 @@ _openapi:
         id: switch-one-discount-code-on-or-off-without-losing-its-counter
       - content: Delete one discount code. Orders that used it keep their snapshot.
         id: delete-one-discount-code-orders-that-used-it-keep-their-snapshot
+      - content: 'Read the usage-based pay-as-you-go settings: switch, per-user service
+          cap, cycle length, low-balance threshold and the
+          per-GB/per-day/per-extra-user rates.'
+        id: read-the-usage-based-pay-as-you-go-settings-switch-per-user-service-cap-cycle-length-low-balance-threshold-and-the-per-gbper-dayper-extra-user-rates
+      - content: Save the usage-based pay-as-you-go settings. Rates match a panel
+          server, group or inbound, with key "default" as the fallback; higher
+          specificity wins.
+        id: save-the-usage-based-pay-as-you-go-settings-rates-match-a-panel-server-group-or-inbound-with-key-default-as-the-fallback-higher-specificity-wins
+      - content: List every service provisioned through usage-based Pay As You Go with
+          its owner, rate, status and last billed traffic.
+        id: list-every-service-provisioned-through-usage-based-pay-as-you-go-with-its-owner-rate-status-and-last-billed-traffic
+      - content: List billing-cycle invoices, optionally narrowed to one service or
+          Telegram user, newest first.
+        id: list-billing-cycle-invoices-optionally-narrowed-to-one-service-or-telegram-user-newest-first
+      - content: Suspend one usage-based PayG service and disable its client until it is
+          resumed.
+        id: suspend-one-usage-based-payg-service-and-disable-its-client-until-it-is-resumed
+      - content: Resume a suspended usage-based PayG service and re-enable its client.
+        id: resume-a-suspended-usage-based-payg-service-and-re-enable-its-client
     contents: []
 ---
 
@@ -166,7 +210,7 @@ export default function Layout(props) {
   return (
     <>
       {props.children}
-      <OpenAPIPage document="./public/openapi.json" webhooks={[]} operations={[{"path":"/panel/api/shop/config","method":"get"},{"path":"/panel/api/shop/config","method":"post"},{"path":"/panel/api/shop/plans","method":"get"},{"path":"/panel/api/shop/plans","method":"post"},{"path":"/panel/api/shop/plans/{id}/update","method":"post"},{"path":"/panel/api/shop/plans/{id}/delete","method":"post"},{"path":"/panel/api/shop/plans/{id}/move","method":"post"},{"path":"/panel/api/shop/orders","method":"get"},{"path":"/panel/api/shop/stats","method":"get"},{"path":"/panel/api/shop/orders/{id}/approve","method":"post"},{"path":"/panel/api/shop/orders/{id}/reject","method":"post"},{"path":"/panel/api/shop/topups","method":"get"},{"path":"/panel/api/shop/topups/{id}/approve","method":"post"},{"path":"/panel/api/shop/topups/{id}/reject","method":"post"},{"path":"/panel/api/shop/discounts","method":"get"},{"path":"/panel/api/shop/discounts","method":"post"},{"path":"/panel/api/shop/discounts/{id}/toggle","method":"post"},{"path":"/panel/api/shop/discounts/{id}/delete","method":"post"}]} showTitle />
+      <OpenAPIPage document="./public/openapi.json" webhooks={[]} operations={[{"path":"/panel/api/shop/config","method":"get"},{"path":"/panel/api/shop/config","method":"post"},{"path":"/panel/api/shop/plans","method":"get"},{"path":"/panel/api/shop/plans","method":"post"},{"path":"/panel/api/shop/plans/{id}/update","method":"post"},{"path":"/panel/api/shop/plans/{id}/delete","method":"post"},{"path":"/panel/api/shop/plans/{id}/move","method":"post"},{"path":"/panel/api/shop/orders","method":"get"},{"path":"/panel/api/shop/stats","method":"get"},{"path":"/panel/api/shop/orders/{id}/approve","method":"post"},{"path":"/panel/api/shop/orders/{id}/reject","method":"post"},{"path":"/panel/api/shop/topups","method":"get"},{"path":"/panel/api/shop/topups/{id}/approve","method":"post"},{"path":"/panel/api/shop/topups/{id}/reject","method":"post"},{"path":"/panel/api/shop/discounts","method":"get"},{"path":"/panel/api/shop/discounts","method":"post"},{"path":"/panel/api/shop/discounts/{id}/toggle","method":"post"},{"path":"/panel/api/shop/discounts/{id}/delete","method":"post"},{"path":"/panel/api/shop/payg-usage","method":"get"},{"path":"/panel/api/shop/payg-usage","method":"post"},{"path":"/panel/api/shop/payg-usage/subscriptions","method":"get"},{"path":"/panel/api/shop/payg-usage/invoices","method":"get"},{"path":"/panel/api/shop/payg-usage/subscriptions/{id}/suspend","method":"post"},{"path":"/panel/api/shop/payg-usage/subscriptions/{id}/resume","method":"post"}]} showTitle />
     </>
   );
 }
