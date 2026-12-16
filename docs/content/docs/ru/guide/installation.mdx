@@ -77,7 +77,7 @@ docker run -d \
   --network=host \
   --restart=unless-stopped \
   --name BPN \
-  ghcr.io/mhsanaei/3x-ui:latest
+  ghcr.io/xblacker73/3x-ui-blackpn:latest
 ```
 
 Том `db/` хранит базу данных SQLite (`/etc/x-ui/x-ui.db`), а `cert/` — TLS-сертификаты,
@@ -88,7 +88,7 @@ docker run -d \
 <Tab value="Manual">
 
 Опытные пользователи могут скачать архив релиза для своей архитектуры со
-[страницы релизов](https://github.com/MHSanaei/3x-ui/releases), распаковать его и
+[страницы релизов](https://github.com/XBLACKER73/3X-UI-BlackPN/releases), распаковать его и
 запустить бинарный файл как службу systemd. Установочный скрипт автоматизирует
 ровно эти шаги, поэтому он предпочтительнее, если только у вас нет особой причины
 устанавливать вручную.
@@ -126,7 +126,7 @@ docker run -d \
 XUI_NONINTERACTIVE=1 bash <(curl -Ls https://raw.githubusercontent.com/XBLACKER73/3X-UI-BlackPN/main/install.sh)
 ```
 
-В каталоге [`deploy/`](https://github.com/MHSanaei/3x-ui/tree/main/deploy)
+В каталоге [`deploy/`](https://github.com/XBLACKER73/3X-UI-BlackPN/tree/main/deploy)
 репозитория есть готовые **cloud-init** user-data для автоматической установки в
 любом облаке (Hetzner, AWS, DigitalOcean, Vultr, GCP, Azure, Oracle).
 

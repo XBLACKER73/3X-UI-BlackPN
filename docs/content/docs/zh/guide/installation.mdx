@@ -75,7 +75,7 @@ docker run -d \
   --network=host \
   --restart=unless-stopped \
   --name BPN \
-  ghcr.io/mhsanaei/3x-ui:latest
+  ghcr.io/xblacker73/3x-ui-blackpn:latest
 ```
 
 `db/` 卷保存 SQLite 数据库（`/etc/x-ui/x-ui.db`），`cert/`
@@ -85,7 +85,7 @@ docker run -d \
 
 <Tab value="Manual">
 
-高级用户可从[发布页面](https://github.com/MHSanaei/3x-ui/releases)
+高级用户可从[发布页面](https://github.com/XBLACKER73/3X-UI-BlackPN/releases)
 下载适用于你架构的发布归档包，解压后
 将二进制文件作为 systemd 服务运行。安装脚本正是将这些步骤自动化，
 因此除非你有特定理由要手动安装，否则更推荐使用脚本。
@@ -121,7 +121,7 @@ docker run -d \
 XUI_NONINTERACTIVE=1 bash <(curl -Ls https://raw.githubusercontent.com/XBLACKER73/3X-UI-BlackPN/main/install.sh)
 ```
 
-仓库的 [`deploy/`](https://github.com/MHSanaei/3x-ui/tree/main/deploy)
+仓库的 [`deploy/`](https://github.com/XBLACKER73/3X-UI-BlackPN/tree/main/deploy)
 目录提供了现成的 **cloud-init** user-data，可用于在任意云平台上进行无人值守安装
 （Hetzner、AWS、DigitalOcean、Vultr、GCP、Azure、Oracle）。
 

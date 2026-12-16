@@ -184,7 +184,7 @@ test that cannot fail is invisible to CI. `make verify` is the local gate.
 - SQLite to PostgreSQL: `bpn migrate-db --dsn "postgres://..."`, then set
   `XUI_DB_TYPE`/`XUI_DB_DSN` in that file and `systemctl restart x-ui`. The
   source SQLite file is left in place.
-- Docker image `ghcr.io/mhsanaei/3x-ui`; PostgreSQL profile
+- Docker image `ghcr.io/xblacker73/3x-ui-blackpn`; PostgreSQL profile
   `docker compose --profile postgres up -d`. Fail2ban IP-limit enforcement needs
   `NET_ADMIN` + `NET_RAW` (compose grants them; a bare `docker run` must add
   `--cap-add=NET_ADMIN --cap-add=NET_RAW`).

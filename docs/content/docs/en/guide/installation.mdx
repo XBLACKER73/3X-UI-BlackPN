@@ -76,7 +76,7 @@ docker run -d \
   --network=host \
   --restart=unless-stopped \
   --name BPN \
-  ghcr.io/mhsanaei/3x-ui:latest
+  ghcr.io/xblacker73/3x-ui-blackpn:latest
 ```
 
 The `db/` volume holds the SQLite database (`/etc/x-ui/x-ui.db`) and `cert/`
@@ -87,7 +87,7 @@ holds TLS certificates, so your data survives upgrades.
 <Tab value="Manual">
 
 For advanced users, download a release archive for your architecture from the
-[releases page](https://github.com/MHSanaei/3x-ui/releases), extract it, and run
+[releases page](https://github.com/XBLACKER73/3X-UI-BlackPN/releases), extract it, and run
 the binary as a systemd service. The install script automates exactly these
 steps, so it's preferred unless you have a specific reason to install by hand.
 
@@ -123,7 +123,7 @@ prompts, generating random credentials and writing them to
 XUI_NONINTERACTIVE=1 bash <(curl -Ls https://raw.githubusercontent.com/XBLACKER73/3X-UI-BlackPN/main/install.sh)
 ```
 
-The repo's [`deploy/`](https://github.com/MHSanaei/3x-ui/tree/main/deploy)
+The repo's [`deploy/`](https://github.com/XBLACKER73/3X-UI-BlackPN/tree/main/deploy)
 directory has ready-made **cloud-init** user-data for unattended installs on any
 cloud (Hetzner, AWS, DigitalOcean, Vultr, GCP, Azure, Oracle).
 

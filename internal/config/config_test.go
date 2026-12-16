@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -22,6 +23,29 @@ func TestGetPanelVersion(t *testing.T) {
 	buildCommit = "1d1128cf945c4615efa05cf41ba7fa766e2ee428"
 	if got := GetPanelVersion(); got != "dev+1d1128cf" {
 		t.Fatalf("dev build (full sha): GetPanelVersion = %q, want %q", got, "dev+1d1128cf")
+	}
+}
+
+func TestGetBaseVersionTagOverride(t *testing.T) {
+	orig := versionOverride
+	t.Cleanup(func() { versionOverride = orig })
+
+	versionOverride = ""
+	if got := GetBaseVersion(); got != strings.TrimSpace(version) {
+		t.Fatalf("embedded version: GetBaseVersion = %q, want %q", got, strings.TrimSpace(version))
+	}
+
+	versionOverride = "3.12.1"
+	if got := GetBaseVersion(); got != "3.12.1" {
+		t.Fatalf("tag override: GetBaseVersion = %q, want %q", got, "3.12.1")
+	}
+	if got := GetPanelVersion(); got != "3.12.1" {
+		t.Fatalf("stable tagged build: GetPanelVersion = %q, want %q", got, "3.12.1")
+	}
+
+	versionOverride = " v3.12.2\n"
+	if got := GetBaseVersion(); got != "3.12.2" {
+		t.Fatalf("v-prefixed override: GetBaseVersion = %q, want %q", got, "3.12.2")
 	}
 }
 

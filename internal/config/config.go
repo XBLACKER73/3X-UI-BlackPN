@@ -20,13 +20,12 @@ var version string
 //go:embed name
 var name string
 
-// buildCommit and buildDate are injected at build time via `-ldflags -X` for
-// CI per-commit (dev channel) builds; see .github/workflows/release.yml. They
-// stay empty for a plain `go build` and for stable tagged releases, which is how
-// IsDevBuild tells a rolling dev build apart from a stable/local one.
+// Injected at build time via `-ldflags -X`: versionOverride for tagged
+// releases, buildCommit/buildDate for dev builds (.github/workflows/release.yml).
 var (
-	buildCommit string
-	buildDate   string
+	versionOverride string
+	buildCommit     string
+	buildDate       string
 )
 
 // LogLevel represents the logging level for the application.
@@ -46,6 +45,9 @@ const (
 // version a panel advertises/displays (which adds a "dev+<sha>" label on dev
 // builds), use GetPanelVersion.
 func GetBaseVersion() string {
+	if v := strings.TrimSpace(versionOverride); v != "" {
+		return strings.TrimPrefix(v, "v")
+	}
 	return strings.TrimSpace(version)
 }
 

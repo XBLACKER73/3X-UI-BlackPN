@@ -12,7 +12,7 @@ export interface InstallOptions {
 }
 
 const REPO_RAW = 'https://raw.githubusercontent.com/XBLACKER73/3X-UI-BlackPN/main/install.sh';
-const IMAGE = 'ghcr.io/mhsanaei/3x-ui:latest';
+const IMAGE = 'ghcr.io/xblacker73/3x-ui-blackpn:latest';
 
 function isLatest(version: string): boolean {
   const v = version.trim().toLowerCase();

@@ -88,10 +88,12 @@ jobs:
           export CC=$(realpath "$(find "$TOOLCHAIN_DIR/bin" -name '*-gcc.br_real' -type f -executable | head -n1)")
           [ -z "$CC" ] && { echo "No gcc.br_real found in $TOOLCHAIN_DIR/bin" >&2; exit 1; }
           cd -
-          # Stamp the commit into per-commit (dev channel) builds only; tagged
-          # stable releases stay unstamped so config.IsDevBuild() returns false.
+          # Tagged releases stamp the tag into the binary; main builds stamp the
+          # commit instead, which is what config.IsDevBuild reads.
           LDFLAGS="-w -s -linkmode external -extldflags '-static'"
-          if [[ "$GITHUB_REF" != refs/tags/* ]]; then
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            LDFLAGS="$LDFLAGS -X github.com/mhsanaei/3x-ui/v3/internal/config.versionOverride=${GITHUB_REF_NAME#v}"
+          else
             LDFLAGS="$LDFLAGS -X github.com/mhsanaei/3x-ui/v3/internal/config.buildCommit=${GITHUB_SHA::8} -X github.com/mhsanaei/3x-ui/v3/internal/config.buildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           fi
           go build -buildvcs=true -ldflags "$LDFLAGS" -o xui-release -v .
@@ -239,14 +241,15 @@ jobs:
 
           # Version info + manifest resource: a bare stripped Go exe scores high on AV heuristics.
           PANEL_VERSION=$(tr -d '[:space:]' < internal/config/version)
-          go run github.com/tc-hib/go-winres@v0.3.3 make --arch amd64 \
-            --product-version "$PANEL_VERSION" --file-version "$PANEL_VERSION"
-
-          # Stamp the commit into per-commit (dev channel) builds only.
           LDFLAGS="-w -s"
-          if [[ "$GITHUB_REF" != refs/tags/* ]]; then
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            PANEL_VERSION="${GITHUB_REF_NAME#v}"
+            LDFLAGS="$LDFLAGS -X github.com/mhsanaei/3x-ui/v3/internal/config.versionOverride=${PANEL_VERSION}"
+          else
             LDFLAGS="$LDFLAGS -X github.com/mhsanaei/3x-ui/v3/internal/config.buildCommit=${GITHUB_SHA:0:8} -X github.com/mhsanaei/3x-ui/v3/internal/config.buildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           fi
+          go run github.com/tc-hib/go-winres@v0.3.3 make --arch amd64 \
+            --product-version "$PANEL_VERSION" --file-version "$PANEL_VERSION"
           go build -buildvcs=true -ldflags "$LDFLAGS" -o xui-release.exe -v .
           # The fork enforces speed limits through an overlay on the pinned
           # xray-core module, so bundle the patched core instead of upstream's zip.
