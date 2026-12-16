@@ -57,11 +57,9 @@ func newTestService(t *testing.T) (*Service, *fakeHost) {
 	svc.localIP = func() string { return "203.0.113.10" }
 	svc.exec = host.exec
 	svc.findSystemdRun = nil
-	svc.confDir = filepath.Join(dir, "overtun")
+	svc.iranPath = filepath.Join(dir, "overtun-iran.json")
+	svc.iranKeyPath = filepath.Join(dir, "overtun-monitor-key")
 	svc.metricsPath = filepath.Join(dir, "overtun-metrics.json")
-	svc.readProc = func(string) ([]byte, error) { return nil, os.ErrNotExist }
-	svc.statDisk = func(string) (uint64, uint64, error) { return 0, 0, os.ErrNotExist }
-	svc.probeAdmin = nil
 	return svc, host
 }
 
@@ -373,6 +371,9 @@ func TestDeployJobLifecycleAndBusyGuard(t *testing.T) {
 			payload["ports"] != "2022,2053" || payload["tport"] != "auto" {
 			t.Errorf("unexpected deploy payload: %#v", payload)
 		}
+		if pub, _ := payload["monitor_pubkey"].(string); !strings.HasPrefix(pub, "ssh-ed25519 ") || !strings.HasSuffix(pub, " bpn-monitor") {
+			t.Errorf("deploy payload is missing the monitoring key: %#v", payload)
+		}
 		close(started)
 		<-release
 		onLine("[STEP 1/6] Connecting to 198.51.100.7 with " + password)
@@ -438,6 +439,10 @@ func TestDeployJobLifecycleAndBusyGuard(t *testing.T) {
 	if status := svc.Status(); status.Busy {
 		t.Fatalf("expected idle status after completion, got %+v", status)
 	}
+	conn, ok := svc.loadIranConnection()
+	if !ok || conn.IP != "198.51.100.7" || conn.SSHPort != 22 || conn.SSHUser != "root" {
+		t.Fatalf("successful deploy must save the Iran connection for monitoring, got %+v ok=%v", conn, ok)
+	}
 }
 
 func TestDeployFailureReportsLastError(t *testing.T) {
@@ -471,6 +476,9 @@ func TestDeployFailureReportsLastError(t *testing.T) {
 			t.Fatal("deploy job did not finish")
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+	if _, ok := svc.loadIranConnection(); ok {
+		t.Fatal("failed deploy must not save an Iran monitoring connection")
 	}
 }
 

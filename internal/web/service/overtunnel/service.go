@@ -76,11 +76,9 @@ type Service struct {
 	localIP        func() string
 	now            func() time.Time
 
-	confDir     string
+	iranPath    string
+	iranKeyPath string
 	metricsPath string
-	readProc    func(string) ([]byte, error)
-	statDisk    func(string) (uint64, uint64, error)
-	probeAdmin  func(ctx context.Context, port int) (online, total int, ok bool)
 
 	installMu sync.Mutex
 
@@ -106,11 +104,9 @@ func NewService() *Service {
 		findSystemdRun: locateSystemdRun,
 		localIP:        detectLocalIP,
 		now:            time.Now,
-		confDir:        "/etc/overtun",
+		iranPath:       filepath.Join(config.GetDBFolderPath(), "overtun-iran.json"),
+		iranKeyPath:    filepath.Join(config.GetDBFolderPath(), "overtun-monitor-key"),
 		metricsPath:    filepath.Join(config.GetDBFolderPath(), "overtun-metrics.json"),
-		readProc:       os.ReadFile,
-		statDisk:       statDiskUsage,
-		probeAdmin:     probeFrpcAdmin,
 		jobs:           map[string]*Job{},
 	}
 }
@@ -209,21 +205,22 @@ type testPayload struct {
 }
 
 type deployPayload struct {
-	LocalRole  string `json:"local_role"`
-	IranIP     string `json:"iran_ip"`
-	KharejIP   string `json:"kharej_ip"`
-	SSHPort    int    `json:"ssh_port"`
-	SSHUser    string `json:"ssh_user"`
-	SSHPass    string `json:"ssh_pass"`
-	Method     string `json:"method"`
-	Name       string `json:"name"`
-	Mode       string `json:"mode"`
-	TPort      string `json:"tport"`
-	Ports      string `json:"ports"`
-	UDP        bool   `json:"udp"`
-	Domain     string `json:"domain"`
-	AutoShield bool   `json:"auto_shield"`
-	AutoIPLock bool   `json:"auto_iplock"`
+	LocalRole     string `json:"local_role"`
+	IranIP        string `json:"iran_ip"`
+	KharejIP      string `json:"kharej_ip"`
+	SSHPort       int    `json:"ssh_port"`
+	SSHUser       string `json:"ssh_user"`
+	SSHPass       string `json:"ssh_pass"`
+	Method        string `json:"method"`
+	Name          string `json:"name"`
+	Mode          string `json:"mode"`
+	TPort         string `json:"tport"`
+	Ports         string `json:"ports"`
+	UDP           bool   `json:"udp"`
+	Domain        string `json:"domain"`
+	AutoShield    bool   `json:"auto_shield"`
+	AutoIPLock    bool   `json:"auto_iplock"`
+	MonitorPubKey string `json:"monitor_pubkey"`
 }
 
 type sshTestRaw struct {
@@ -244,7 +241,7 @@ func defaultSecretDir() string {
 }
 
 func detectLocalIP() string {
-	conn, err := net.DialTimeout("udp4", "1.1.1.1:80", 2*time.Second)
+	conn, err := (&net.Dialer{Timeout: 2 * time.Second}).DialContext(context.Background(), "udp4", "1.1.1.1:80")
 	if err == nil {
 		defer conn.Close()
 		if addr, ok := conn.LocalAddr().(*net.UDPAddr); ok && addr.IP != nil && !addr.IP.IsUnspecified() {
@@ -488,9 +485,7 @@ for alias in overtun Over-Tun; do
 		ln -sfn -- "$target" "$link"
 	fi
 done
-if [ ! -f "$deploy" ]; then
-	bash -c 'source "$1" && write_deploy_engine' _ "$target"
-fi
+bash -c 'source "$1" && write_deploy_engine' _ "$target"
 test -f "$deploy"
 `
 
@@ -830,12 +825,7 @@ func (s *Service) TestSSH(ctx context.Context, req TestSSHRequest) (*SSHTestResu
 	if err := s.EnsureInstalled(ctx); err != nil {
 		return nil, err
 	}
-	secretPath, err := s.writeSecret(testPayload{
-		RemoteIP: req.RemoteIP,
-		SSHPort:  req.SSHPort,
-		SSHUser:  req.SSHUser,
-		SSHPass:  req.SSHPass,
-	})
+	secretPath, err := s.writeSecret(testPayload(req))
 	if err != nil {
 		return nil, err
 	}
@@ -929,22 +919,27 @@ func (s *Service) Deploy(ctx context.Context, req DeployRequest) (*Job, error) {
 	if err := s.EnsureInstalled(ctx); err != nil {
 		return nil, err
 	}
+	monitorKey, err := s.ensureIranKey()
+	if err != nil {
+		return nil, err
+	}
 	secretPath, err := s.writeSecret(deployPayload{
-		LocalRole:  "kharej",
-		IranIP:     req.IranIP,
-		KharejIP:   req.KharejIP,
-		SSHPort:    req.SSHPort,
-		SSHUser:    req.SSHUser,
-		SSHPass:    req.SSHPass,
-		Method:     req.Method,
-		Name:       req.Name,
-		Mode:       req.Mode,
-		TPort:      req.TPort,
-		Ports:      req.Ports,
-		UDP:        req.UDP,
-		Domain:     req.Domain,
-		AutoShield: req.AutoShield,
-		AutoIPLock: req.AutoIPLock,
+		LocalRole:     "kharej",
+		IranIP:        req.IranIP,
+		KharejIP:      req.KharejIP,
+		SSHPort:       req.SSHPort,
+		SSHUser:       req.SSHUser,
+		SSHPass:       req.SSHPass,
+		Method:        req.Method,
+		Name:          req.Name,
+		Mode:          req.Mode,
+		TPort:         req.TPort,
+		Ports:         req.Ports,
+		UDP:           req.UDP,
+		Domain:        req.Domain,
+		AutoShield:    req.AutoShield,
+		AutoIPLock:    req.AutoIPLock,
+		MonitorPubKey: monitorKey,
 	})
 	if err != nil {
 		return nil, err
@@ -976,7 +971,8 @@ func (s *Service) Deploy(ctx context.Context, req DeployRequest) (*Job, error) {
 	snapshot := *job
 	s.mu.Unlock()
 
-	go s.runDeploy(secretPath, id, req.SSHPass)
+	conn := iranConnection{IP: req.IranIP, SSHPort: req.SSHPort, SSHUser: req.SSHUser}
+	go s.runDeploy(secretPath, id, req.SSHPass, conn)
 	return &snapshot, nil
 }
 
@@ -990,7 +986,7 @@ func (s *Service) trimJobsLocked() {
 	}
 }
 
-func (s *Service) runDeploy(secretPath, jobID, password string) {
+func (s *Service) runDeploy(secretPath, jobID, password string, conn iranConnection) {
 	stdout, stderr, err := s.runCommand(context.Background(), "python3", []string{s.deployPath, "--run", secretPath}, nil, deployTimeout, func(line string) {
 		s.appendJobLine(jobID, password, line)
 	})
@@ -998,6 +994,11 @@ func (s *Service) runDeploy(secretPath, jobID, password string) {
 	cleanOut := scrub(password, stdout)
 	success := err == nil
 	message := "Tunnel deployed successfully"
+	if success {
+		if saveErr := s.saveIranConnection(conn); saveErr != nil {
+			s.appendJobLine(jobID, password, "WARN: could not save the Iran server for live monitoring: "+saveErr.Error())
+		}
+	}
 	if !success {
 		message = extractError(cleanOut)
 		if message == "" {

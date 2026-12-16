@@ -708,6 +708,48 @@ def test_ssh_json(cfg):
         'has_overtun': kv.get('HAS_OT') == '1',
     }
 
+def valid_pubkey(key):
+    return bool(re.match(r'^ssh-ed25519 [A-Za-z0-9+/=]{20,}(?: [A-Za-z0-9@._-]{1,64})?$', key or ''))
+
+def install_monitor_key(ssh, pubkey, timeout=20):
+    pub = (pubkey or '').strip()
+    if not valid_pubkey(pub):
+        return False
+    line = f'restrict {pub} bpn-monitor'
+    q = shlex.quote(line)
+    cmd = (
+        'umask 077; mkdir -p "$HOME/.ssh" 2>/dev/null; chmod 700 "$HOME/.ssh" 2>/dev/null; '
+        'f="$HOME/.ssh/authorized_keys"; touch "$f" 2>/dev/null; chmod 600 "$f" 2>/dev/null; '
+        f'grep -qxF {q} "$f" 2>/dev/null || printf \'%s\\n\' {q} >> "$f"; '
+        f'grep -qxF {q} "$f" >/dev/null 2>&1 && echo __OV_KEY_OK__ || echo __OV_KEY_FAIL__'
+    )
+    rc, out, err = ssh.run(cmd, timeout=timeout)
+    return rc == 0 and '__OV_KEY_OK__' in out
+
+def authorize_key(cfg):
+    host = str(cfg.get('remote_ip') or '').strip()
+    port = int(cfg.get('ssh_port') or 22)
+    user = str(cfg.get('ssh_user') or 'root').strip()
+    pw = str(cfg.get('ssh_pass') or '')
+    pub = str(cfg.get('public_key') or '').strip()
+    if not host or not pw or not user:
+        return {'ok': False, 'message': 'Iran server IP, SSH user and password are required'}
+    if not valid_pubkey(pub):
+        return {'ok': False, 'message': 'The monitoring public key is invalid'}
+    if not ensure_ssh_client():
+        return {'ok': False, 'message': 'openssh-client could not be installed on the panel server'}
+    with SSHSession(host, port, user, pw) as ssh:
+        rc, out, err = ssh.run('id -u', timeout=18)
+        if rc != 0:
+            msg = (err or out or '').strip()
+            one = ' | '.join(l.strip() for l in msg.splitlines() if l.strip())[:180]
+            return {'ok': False, 'message': f'SSH login failed: {one or "unknown error"}'}
+        if out.strip() != '0':
+            return {'ok': False, 'message': 'The SSH user must be root to monitor the Iran server'}
+        if not install_monitor_key(ssh, pub):
+            return {'ok': False, 'message': 'Could not write the monitoring key to authorized_keys on the Iran server'}
+    return {'ok': True, 'message': 'SSH connection verified and the monitoring key was installed on the Iran server'}
+
 def pick_smart_method(pref, peer_ip, iran_ip, domain, iran_cores, iran_ram, iran_free_ports, iran_p80_ok):
     """Live route probe when user chooses 'auto' or 'spoof-auto'."""
     p_rc, p_out, _ = run_local(['ping', '-c', '5', '-i', '0.2', '-W', '1', peer_ip], timeout=8)
@@ -893,6 +935,12 @@ def run_deploy(cfg):
     log(f'  OK: {chk.get("output")}')
 
     with SSHSession(remote_ip, ssh_port, ssh_user, ssh_pass) as ssh:
+        if cfg.get('monitor_pubkey'):
+            log('[SETUP] Authorizing the panel monitoring key on the IRAN server...')
+            if install_monitor_key(ssh, cfg.get('monitor_pubkey')):
+                log('  OK: Monitoring key installed (live monitoring uses key-only SSH).')
+            else:
+                log('  WARN: Monitoring key was not installed; live monitoring will ask you to reconnect.')
         l_cores, l_ram, l_arch, l_p80 = get_hw_info(False)
         r_cores, r_ram, r_arch, r_p80 = get_hw_info(True, ssh)
         iran_is_remote = (local_role == 'kharej')
@@ -1003,7 +1051,7 @@ def run_deploy(cfg):
 
 def main():
     if len(sys.argv) < 3:
-        print('Usage: overtun-deploy.py --test|--run <secret_json_path>', file=sys.stderr)
+        print('Usage: overtun-deploy.py --test|--authorize|--run <secret_json_path>', file=sys.stderr)
         sys.exit(2)
     action, sec_path = sys.argv[1], sys.argv[2]
     try:
@@ -1022,6 +1070,9 @@ def main():
 
     if action == '--test':
         print(json.dumps(test_ssh_json(cfg), separators=(',', ':')))
+        sys.exit(0)
+    elif action == '--authorize':
+        print(json.dumps(authorize_key(cfg), separators=(',', ':')))
         sys.exit(0)
     elif action == '--run':
         sys.exit(run_deploy(cfg))

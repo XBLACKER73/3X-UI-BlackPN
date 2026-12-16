@@ -3311,9 +3311,9 @@
       "actionDone": "Action completed",
       "actionFailed": "Action failed",
       "monitorTitle": "Live monitoring",
-      "monitorHint": "Rates and peaks are sampled every 2 seconds. Traffic totals come from systemd IPAccounting on each tunnel service and are accumulated from panel start (persisted in the panel data folder).",
+      "monitorHint": "Rates and peaks are sampled every 2 seconds from the Iran server over key-only SSH. Traffic totals come from systemd IPAccounting on each Iran tunnel service and are accumulated per Iran server (persisted in the panel data folder).",
       "lastUpdate": "Updated {time}",
-      "hostTitle": "Server resources",
+      "hostTitle": "Iran server resources",
       "hostCpu": "Server CPU",
       "hostMem": "Server RAM",
       "hostDisk": "Server disk",
@@ -3337,7 +3337,18 @@
       "tunnelUptime": "Uptime",
       "tunnelRestarts": "Restarts",
       "tunnelTasks": "Tasks",
-      "tunnelProxies": "Proxies online"
+      "iranMonitorTitle": "Iran server monitoring",
+      "monitorServer": "Monitored Iran server",
+      "monitorChange": "Change",
+      "monitorConnect": "Enable Iran monitoring",
+      "monitorReconnect": "Reconnect and reinstall key",
+      "monitorConnecting": "Connecting...",
+      "monitorSuccess": "Monitoring key installed on the Iran server",
+      "monitorNotConfigured": "Live monitoring is not set up yet. Enter the Iran server SSH login; the panel installs its monitoring key once and then samples the Iran server without a password.",
+      "monitorKeyHelp": "The SSH password is only used to install the monitoring key and is never stored.",
+      "iranUnreachable": "Cannot reach the Iran server over SSH",
+      "monitorFieldsRequired": "Enter the Iran server IP and SSH password.",
+      "monitorPortInvalid": "SSH port must be a number between 1 and 65535."
     }
   },
   "tgbot": {

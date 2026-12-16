@@ -3311,9 +3311,9 @@
       "actionDone": "Action completed",
       "actionFailed": "Action failed",
       "monitorTitle": "Live monitoring",
-      "monitorHint": "Rates and peaks are sampled every 2 seconds. Traffic totals come from systemd IPAccounting on each tunnel service and are accumulated from panel start (persisted in the panel data folder).",
+      "monitorHint": "速率和峰值每 2 秒通过仅密钥 SSH 从伊朗服务器采样。流量总量来自伊朗各隧道服务的 systemd IPAccounting，并按伊朗服务器累计（保存在面板数据目录中）。",
       "lastUpdate": "Updated {time}",
-      "hostTitle": "Server resources",
+      "hostTitle": "伊朗服务器资源",
       "hostCpu": "Server CPU",
       "hostMem": "Server RAM",
       "hostDisk": "Server disk",
@@ -3337,7 +3337,18 @@
       "tunnelUptime": "Uptime",
       "tunnelRestarts": "Restarts",
       "tunnelTasks": "Tasks",
-      "tunnelProxies": "Proxies online"
+      "iranMonitorTitle": "伊朗服务器监控",
+      "monitorServer": "受监控的伊朗服务器",
+      "monitorChange": "更改",
+      "monitorConnect": "启用伊朗监控",
+      "monitorReconnect": "重新连接并重装密钥",
+      "monitorConnecting": "连接中...",
+      "monitorSuccess": "监控密钥已安装到伊朗服务器",
+      "monitorNotConfigured": "实时监控尚未设置。请输入伊朗服务器的 SSH 登录信息；面板会安装一次监控密钥，之后无需密码即可对伊朗服务器采样。",
+      "monitorKeyHelp": "SSH 密码仅用于安装监控密钥，绝不会被保存。",
+      "iranUnreachable": "无法通过 SSH 访问伊朗服务器",
+      "monitorFieldsRequired": "请输入伊朗服务器 IP 和 SSH 密码。",
+      "monitorPortInvalid": "SSH 端口必须是 1 到 65535 之间的数字。"
     }
   },
   "tgbot": {

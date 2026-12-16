@@ -1,0 +1,117 @@
+---
+title: Reverse tunnel (Overal-Tun)
+description: 'Manages Overal-Tun reverse tunnels from the panel server, which is
+  always the Kharej (foreign) side. The panel installs the bundled engine
+  locally, verifies SSH credentials and deploys/configure the remote Iran side
+  automatically through the engine zero-touch deploy helper. Live monitoring
+  samples the Iran server over key-only SSH: the monitoring key is installed by
+  monitor/connect or by a successful deploy, and the saved connection (IP, SSH
+  port, SSH user) is kept in the panel data folder. Requires the
+  <code>settings</code> section permission, a Linux panel host running as root,
+  and <code>python3</code> for the deploy helper. SSH passwords are passed only
+  through a 0600 temporary file and are scrubbed from every response and job
+  log.'
+full: true
+_openapi:
+  preload:
+    - ./public/openapi.json
+  toc:
+    - depth: 2
+      title: Report whether the tunnel engine can run on this host, whether it and its
+        deploy helper are installed, the detected local (Kharej) IP, and any
+        running deployment job.
+      url: '#report-whether-the-tunnel-engine-can-run-on-this-host-whether-it-and-its-deploy-helper-are-installed-the-detected-local-kharej-ip-and-any-running-deployment-job'
+    - depth: 2
+      title: List tunnels installed on the panel (Kharej) server.
+      url: '#list-tunnels-installed-on-the-panel-kharej-server'
+    - depth: 2
+      title: Sample live monitoring of the Iran server. The panel connects over
+        key-only SSH (key installed once by monitor/connect or deploy), reads
+        host CPU/RAM/disk/load/network with tunnel service state, IPAccounting
+        traffic counters, CPU/RAM/disk per Iran tunnel, and computes
+        bytes-per-second rates from consecutive samples. Cumulative traffic,
+        CPU/RAM/disk/speed peaks and the sampling start time are persisted in
+        the panel data folder per Iran server (user@ip:port); switching the
+        monitored Iran server starts a fresh ledger.
+      url: '#sample-live-monitoring-of-the-iran-server-the-panel-connects-over-key-only-ssh-key-installed-once-by-monitorconnect-or-deploy-reads-host-cpuramdiskloadnetwork-with-tunnel-service-state-ipaccounting-traffic-counters-cpuramdisk-per-iran-tunnel-and-computes-bytes-per-second-rates-from-consecutive-samples-cumulative-traffic-cpuramdiskspeed-peaks-and-the-sampling-start-time-are-persisted-in-the-panel-data-folder-per-iran-server-useripport-switching-the-monitored-iran-server-starts-a-fresh-ledger'
+    - depth: 2
+      title: Install or refresh the bundled Overal-Tun engine and prepare its deploy
+        helper on the panel server.
+      url: '#install-or-refresh-the-bundled-overal-tun-engine-and-prepare-its-deploy-helper-on-the-panel-server'
+    - depth: 2
+      title: Verify the SSH login and hardware of the remote Iran server through the
+        deploy helper.
+      url: '#verify-the-ssh-login-and-hardware-of-the-remote-iran-server-through-the-deploy-helper'
+    - depth: 2
+      title: Verify the Iran SSH login with the given password, install the panel
+        monitoring public key on the Iran server (root-only, key-only
+        monitoring) and save the Iran connection used by live monitoring. The
+        SSH password is passed through a 0600 temporary file, is never stored
+        and is scrubbed from responses.
+      url: '#verify-the-iran-ssh-login-with-the-given-password-install-the-panel-monitoring-public-key-on-the-iran-server-root-only-key-only-monitoring-and-save-the-iran-connection-used-by-live-monitoring-the-ssh-password-is-passed-through-a-0600-temporary-file-is-never-stored-and-is-scrubbed-from-responses'
+    - depth: 2
+      title: 'Start a background zero-touch deployment: create the tunnel on the
+        remote Iran server, read its connection code and connect this Kharej
+        server, with optional DPI shield and IP lock hardening.'
+      url: '#start-a-background-zero-touch-deployment-create-the-tunnel-on-the-remote-iran-server-read-its-connection-code-and-connect-this-kharej-server-with-optional-dpi-shield-and-ip-lock-hardening'
+    - depth: 2
+      title: 'Poll a deployment job: running flag, final success, status message and
+        the scrubbed deployment log.'
+      url: '#poll-a-deployment-job-running-flag-final-success-status-message-and-the-scrubbed-deployment-log'
+    - depth: 2
+      title: 'Run a lifecycle or tuning action: start, stop, restart, remove, rename,
+        portAdd, portDel, mode, spoofOn or spoofOff.'
+      url: '#run-a-lifecycle-or-tuning-action-start-stop-restart-remove-rename-portadd-portdel-mode-spoofon-or-spoofoff'
+  structuredData:
+    headings:
+      - content: Report whether the tunnel engine can run on this host, whether it and
+          its deploy helper are installed, the detected local (Kharej) IP, and
+          any running deployment job.
+        id: report-whether-the-tunnel-engine-can-run-on-this-host-whether-it-and-its-deploy-helper-are-installed-the-detected-local-kharej-ip-and-any-running-deployment-job
+      - content: List tunnels installed on the panel (Kharej) server.
+        id: list-tunnels-installed-on-the-panel-kharej-server
+      - content: Sample live monitoring of the Iran server. The panel connects over
+          key-only SSH (key installed once by monitor/connect or deploy), reads
+          host CPU/RAM/disk/load/network with tunnel service state, IPAccounting
+          traffic counters, CPU/RAM/disk per Iran tunnel, and computes
+          bytes-per-second rates from consecutive samples. Cumulative traffic,
+          CPU/RAM/disk/speed peaks and the sampling start time are persisted in
+          the panel data folder per Iran server (user@ip:port); switching the
+          monitored Iran server starts a fresh ledger.
+        id: sample-live-monitoring-of-the-iran-server-the-panel-connects-over-key-only-ssh-key-installed-once-by-monitorconnect-or-deploy-reads-host-cpuramdiskloadnetwork-with-tunnel-service-state-ipaccounting-traffic-counters-cpuramdisk-per-iran-tunnel-and-computes-bytes-per-second-rates-from-consecutive-samples-cumulative-traffic-cpuramdiskspeed-peaks-and-the-sampling-start-time-are-persisted-in-the-panel-data-folder-per-iran-server-useripport-switching-the-monitored-iran-server-starts-a-fresh-ledger
+      - content: Install or refresh the bundled Overal-Tun engine and prepare its deploy
+          helper on the panel server.
+        id: install-or-refresh-the-bundled-overal-tun-engine-and-prepare-its-deploy-helper-on-the-panel-server
+      - content: Verify the SSH login and hardware of the remote Iran server through the
+          deploy helper.
+        id: verify-the-ssh-login-and-hardware-of-the-remote-iran-server-through-the-deploy-helper
+      - content: Verify the Iran SSH login with the given password, install the panel
+          monitoring public key on the Iran server (root-only, key-only
+          monitoring) and save the Iran connection used by live monitoring. The
+          SSH password is passed through a 0600 temporary file, is never stored
+          and is scrubbed from responses.
+        id: verify-the-iran-ssh-login-with-the-given-password-install-the-panel-monitoring-public-key-on-the-iran-server-root-only-key-only-monitoring-and-save-the-iran-connection-used-by-live-monitoring-the-ssh-password-is-passed-through-a-0600-temporary-file-is-never-stored-and-is-scrubbed-from-responses
+      - content: 'Start a background zero-touch deployment: create the tunnel on the
+          remote Iran server, read its connection code and connect this Kharej
+          server, with optional DPI shield and IP lock hardening.'
+        id: start-a-background-zero-touch-deployment-create-the-tunnel-on-the-remote-iran-server-read-its-connection-code-and-connect-this-kharej-server-with-optional-dpi-shield-and-ip-lock-hardening
+      - content: 'Poll a deployment job: running flag, final success, status message and
+          the scrubbed deployment log.'
+        id: poll-a-deployment-job-running-flag-final-success-status-message-and-the-scrubbed-deployment-log
+      - content: 'Run a lifecycle or tuning action: start, stop, restart, remove,
+          rename, portAdd, portDel, mode, spoofOn or spoofOff.'
+        id: run-a-lifecycle-or-tuning-action-start-stop-restart-remove-rename-portadd-portdel-mode-spoofon-or-spoofoff
+    contents: []
+---
+
+{/* This file was generated by Fumadocs. Do not edit this file directly. Any changes should be made by running the generation command again. */}
+
+export default function Layout(props) {
+  const { OpenAPIPage } = props.components ?? {};
+  return (
+    <>
+      {props.children}
+      <OpenAPIPage document="./public/openapi.json" webhooks={[]} operations={[{"path":"/panel/api/tunnel/status","method":"get"},{"path":"/panel/api/tunnel/list","method":"get"},{"path":"/panel/api/tunnel/metrics","method":"get"},{"path":"/panel/api/tunnel/install","method":"post"},{"path":"/panel/api/tunnel/test-ssh","method":"post"},{"path":"/panel/api/tunnel/monitor/connect","method":"post"},{"path":"/panel/api/tunnel/deploy","method":"post"},{"path":"/panel/api/tunnel/job/{id}","method":"get"},{"path":"/panel/api/tunnel/action","method":"post"}]} showTitle />
+    </>
+  );
+}

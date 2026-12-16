@@ -3311,9 +3311,9 @@
       "actionDone": "Action completed",
       "actionFailed": "Action failed",
       "monitorTitle": "Live monitoring",
-      "monitorHint": "Rates and peaks are sampled every 2 seconds. Traffic totals come from systemd IPAccounting on each tunnel service and are accumulated from panel start (persisted in the panel data folder).",
+      "monitorHint": "Rýchlosti a špičky sa vzorkujú každé 2 sekundy z iránskeho servera cez SSH iba s kľúčom. Objemy prevádzky pochádzajú z IPAccounting systemd na každej tunelovej službe v Iráne a kumulujú sa pre každý iránsky server (ukladajú sa v priečinku údajov panela).",
       "lastUpdate": "Updated {time}",
-      "hostTitle": "Server resources",
+      "hostTitle": "Prostriedky iránskeho servera",
       "hostCpu": "Server CPU",
       "hostMem": "Server RAM",
       "hostDisk": "Server disk",
@@ -3337,7 +3337,18 @@
       "tunnelUptime": "Uptime",
       "tunnelRestarts": "Restarts",
       "tunnelTasks": "Tasks",
-      "tunnelProxies": "Proxies online"
+      "iranMonitorTitle": "Monitorovanie iránskeho servera",
+      "monitorServer": "Monitorovaný iránsky server",
+      "monitorChange": "Zmeniť",
+      "monitorConnect": "Zapnúť monitorovanie Iránu",
+      "monitorReconnect": "Znova sa pripojiť a nainštalovať kľúč",
+      "monitorConnecting": "Pripájanie...",
+      "monitorSuccess": "Monitorovací kľúč bol nainštalovaný na iránskom serveri",
+      "monitorNotConfigured": "Živé monitorovanie ešte nie je nastavené. Zadajte SSH prihlásenie iránskeho servera; panel raz nainštaluje monitorovací kľúč a potom vzorkuje iránsky server bez hesla.",
+      "monitorKeyHelp": "Heslo SSH sa používa iba na inštaláciu monitorovacieho kľúča a nikdy sa neukladá.",
+      "iranUnreachable": "Iránsky server nie je dostupný cez SSH",
+      "monitorFieldsRequired": "Zadajte IP iránskeho servera a heslo SSH.",
+      "monitorPortInvalid": "SSH port musí byť číslo medzi 1 a 65535."
     }
   },
   "tgbot": {

@@ -72,6 +72,71 @@
   border-radius: 10px;
 }
 
+.tunnel-page .tunnel-connect-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 8px;
+}
+
+.tunnel-page .tunnel-connect-title {
+  margin-bottom: 0;
+}
+
+.tunnel-page .tunnel-connect-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.tunnel-page .tunnel-connect-alert {
+  margin-bottom: 10px;
+}
+
+.tunnel-page .tunnel-connect-hint {
+  margin-bottom: 10px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.tunnel-page .tunnel-connect-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin-bottom: 12px;
+}
+
+@container (min-width: 560px) {
+  .tunnel-page .tunnel-connect-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.tunnel-page .tunnel-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tunnel-page .tunnel-field-label {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ant-color-text-secondary);
+}
+
+.tunnel-page .tunnel-connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
 .tunnel-page .tunnel-host-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

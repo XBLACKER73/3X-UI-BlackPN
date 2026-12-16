@@ -3311,9 +3311,9 @@
       "actionDone": "Action completed",
       "actionFailed": "Action failed",
       "monitorTitle": "Live monitoring",
-      "monitorHint": "Rates and peaks are sampled every 2 seconds. Traffic totals come from systemd IPAccounting on each tunnel service and are accumulated from panel start (persisted in the panel data folder).",
+      "monitorHint": "Velocidades e picos são amostrados a cada 2 segundos do servidor do Irã via SSH somente com chave. Os totais de tráfego vêm do IPAccounting do systemd em cada serviço de túnel do Irã e são acumulados por servidor do Irã (persistidos na pasta de dados do painel).",
       "lastUpdate": "Updated {time}",
-      "hostTitle": "Server resources",
+      "hostTitle": "Recursos do servidor do Irã",
       "hostCpu": "Server CPU",
       "hostMem": "Server RAM",
       "hostDisk": "Server disk",
@@ -3337,7 +3337,18 @@
       "tunnelUptime": "Uptime",
       "tunnelRestarts": "Restarts",
       "tunnelTasks": "Tasks",
-      "tunnelProxies": "Proxies online"
+      "iranMonitorTitle": "Monitoramento do servidor do Irã",
+      "monitorServer": "Servidor do Irã monitorado",
+      "monitorChange": "Alterar",
+      "monitorConnect": "Ativar monitoramento do Irã",
+      "monitorReconnect": "Reconectar e reinstalar chave",
+      "monitorConnecting": "Conectando...",
+      "monitorSuccess": "Chave de monitoramento instalada no servidor do Irã",
+      "monitorNotConfigured": "O monitoramento ao vivo ainda não está configurado. Informe o login SSH do servidor do Irã; o painel instala sua chave de monitoramento uma vez e depois coleta dados do servidor do Irã sem senha.",
+      "monitorKeyHelp": "A senha SSH é usada apenas para instalar a chave de monitoramento e nunca é armazenada.",
+      "iranUnreachable": "Não é possível alcançar o servidor do Irã via SSH",
+      "monitorFieldsRequired": "Informe o IP do servidor do Irã e a senha SSH.",
+      "monitorPortInvalid": "A porta SSH deve ser um número entre 1 e 65535."
     }
   },
   "tgbot": {

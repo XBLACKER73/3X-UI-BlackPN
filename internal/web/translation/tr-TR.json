@@ -3311,9 +3311,9 @@
       "actionDone": "Action completed",
       "actionFailed": "Action failed",
       "monitorTitle": "Live monitoring",
-      "monitorHint": "Rates and peaks are sampled every 2 seconds. Traffic totals come from systemd IPAccounting on each tunnel service and are accumulated from panel start (persisted in the panel data folder).",
+      "monitorHint": "Hızlar ve zirveler her 2 saniyede bir İran sunucusundan yalnızca anahtarlı SSH ile örneklenir. Trafik toplamları İran'daki her tünel servisinin systemd IPAccounting verisinden gelir ve her İran sunucusu için ayrı birikir (panel veri klasöründe saklanır).",
       "lastUpdate": "Updated {time}",
-      "hostTitle": "Server resources",
+      "hostTitle": "İran sunucu kaynakları",
       "hostCpu": "Server CPU",
       "hostMem": "Server RAM",
       "hostDisk": "Server disk",
@@ -3337,7 +3337,18 @@
       "tunnelUptime": "Uptime",
       "tunnelRestarts": "Restarts",
       "tunnelTasks": "Tasks",
-      "tunnelProxies": "Proxies online"
+      "iranMonitorTitle": "İran sunucu izleme",
+      "monitorServer": "İzlenen İran sunucusu",
+      "monitorChange": "Değiştir",
+      "monitorConnect": "İran izlemeyi etkinleştir",
+      "monitorReconnect": "Yeniden bağlan ve anahtarı kur",
+      "monitorConnecting": "Bağlanıyor...",
+      "monitorSuccess": "İzleme anahtarı İran sunucusuna kuruldu",
+      "monitorNotConfigured": "Canlı izleme henüz ayarlanmadı. İran sunucusunun SSH bilgilerini girin; panel izleme anahtarını bir kez kurar ve ardından İran sunucusunu parolasız örnekler.",
+      "monitorKeyHelp": "SSH parolası yalnızca izleme anahtarını kurmak için kullanılır ve asla saklanmaz.",
+      "iranUnreachable": "İran sunucusuna SSH ile ulaşılamıyor",
+      "monitorFieldsRequired": "İran sunucusu IP adresini ve SSH parolasını girin.",
+      "monitorPortInvalid": "SSH portu 1 ile 65535 arasında bir sayı olmalıdır."
     }
   },
   "tgbot": {

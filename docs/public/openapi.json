@@ -7678,7 +7678,7 @@
     },
     {
       "name": "Reverse tunnel (Overal-Tun)",
-      "description": "Manages Overal-Tun reverse tunnels from the panel server, which is always the Kharej (foreign) side. The panel installs the bundled engine locally, verifies SSH credentials and deploys/configure the remote Iran side automatically through the engine zero-touch deploy helper. Requires the <code>settings</code> section permission, a Linux panel host running as root, and <code>python3</code> for the deploy helper. SSH passwords are passed only through a 0600 temporary file and are scrubbed from every response and job log."
+      "description": "Manages Overal-Tun reverse tunnels from the panel server, which is always the Kharej (foreign) side. The panel installs the bundled engine locally, verifies SSH credentials and deploys/configure the remote Iran side automatically through the engine zero-touch deploy helper. Live monitoring samples the Iran server over key-only SSH: the monitoring key is installed by monitor/connect or by a successful deploy, and the saved connection (IP, SSH port, SSH user) is kept in the panel data folder. Requires the <code>settings</code> section permission, a Linux panel host running as root, and <code>python3</code> for the deploy helper. SSH passwords are passed only through a 0600 temporary file and are scrubbed from every response and job log."
     },
     {
       "name": "REALITY watch",
@@ -21526,6 +21526,107 @@
         }
       }
     },
+    "/panel/api/tunnel/metrics": {
+      "get": {
+        "tags": [
+          "Reverse tunnel (Overal-Tun)"
+        ],
+        "summary": "Sample live monitoring of the Iran server. The panel connects over key-only SSH (key installed once by monitor/connect or deploy), reads host CPU/RAM/disk/load/network with tunnel service state, IPAccounting traffic counters, CPU/RAM/disk per Iran tunnel, and computes bytes-per-second rates from consecutive samples. Cumulative traffic, CPU/RAM/disk/speed peaks and the sampling start time are persisted in the panel data folder per Iran server (user@ip:port); switching the monitored Iran server starts a fresh ledger.",
+        "operationId": "get_panel_api_tunnel_metrics",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "available": true,
+                    "sampledAt": 1760000000000,
+                    "since": 1759990000000,
+                    "iran": {
+                      "configured": true,
+                      "reachable": true,
+                      "ip": "198.51.100.7",
+                      "sshPort": 22,
+                      "sshUser": "root"
+                    },
+                    "host": {
+                      "cpuPercent": 12.5,
+                      "peakCpuPercent": 40,
+                      "cpuCores": 4,
+                      "load1": 0.42,
+                      "load5": 0.35,
+                      "load15": 0.3,
+                      "memTotal": 4294967296,
+                      "memUsed": 2147483648,
+                      "memPercent": 50,
+                      "peakMemPercent": 61.2,
+                      "diskTotal": 42949672960,
+                      "diskUsed": 12884901888,
+                      "diskPercent": 30,
+                      "peakDiskPercent": 30,
+                      "rxSpeed": 1250000,
+                      "txSpeed": 480000,
+                      "peakRxSpeed": 9000000,
+                      "peakTxSpeed": 3000000,
+                      "rxTotal": 123456789,
+                      "txTotal": 98765432,
+                      "interface": "eth0",
+                      "uptimeSeconds": 864000
+                    },
+                    "tunnels": [
+                      {
+                        "id": "main",
+                        "name": "bpn-tunnel",
+                        "role": "iran",
+                        "transport": "wss",
+                        "port": "8443",
+                        "ports": "2022,2053",
+                        "state": "active",
+                        "active": true,
+                        "hasRaw": false,
+                        "rawActive": false,
+                        "mainPid": 1234,
+                        "uptimeSeconds": 3600,
+                        "restarts": 0,
+                        "tasks": 4,
+                        "downloadSpeed": 1048576,
+                        "uploadSpeed": 262144,
+                        "peakDownloadSpeed": 8388608,
+                        "peakUploadSpeed": 2097152,
+                        "trafficIn": 1073741824,
+                        "trafficOut": 268435456,
+                        "trafficTotal": 1342177280,
+                        "trafficAvailable": true,
+                        "cpuPercent": 1.25,
+                        "peakCpuPercent": 12.5,
+                        "memoryBytes": 52428800,
+                        "peakMemoryBytes": 62914560,
+                        "diskBytes": 4096,
+                        "peakDiskBytes": 8192
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/tunnel/install": {
       "post": {
         "tags": [
@@ -21606,6 +21707,66 @@
                     "ramMb": 4096,
                     "os": "Debian 12",
                     "hasOvertun": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/tunnel/monitor/connect": {
+      "post": {
+        "tags": [
+          "Reverse tunnel (Overal-Tun)"
+        ],
+        "summary": "Verify the Iran SSH login with the given password, install the panel monitoring public key on the Iran server (root-only, key-only monitoring) and save the Iran connection used by live monitoring. The SSH password is passed through a 0600 temporary file, is never stored and is scrubbed from responses.",
+        "operationId": "post_panel_api_tunnel_monitor_connect",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "iranIp": "198.51.100.7",
+                "sshPort": 22,
+                "sshUser": "root",
+                "sshPass": "********"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "ok": true,
+                    "message": "SSH connection verified and the monitoring key was installed on the Iran server",
+                    "iran": {
+                      "configured": true,
+                      "reachable": false,
+                      "ip": "198.51.100.7",
+                      "sshPort": 22,
+                      "sshUser": "root"
+                    }
                   }
                 }
               }

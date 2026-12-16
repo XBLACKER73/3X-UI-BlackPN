@@ -39,6 +39,11 @@ linters:
           - staticcheck
         text: "ST1005:"
 
+  settings:
+    misspell:
+      ignore-rules:
+        - overtun
+
 formatters:
   enable:
     - gofumpt

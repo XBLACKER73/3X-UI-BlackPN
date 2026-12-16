@@ -3311,9 +3311,9 @@
       "actionDone": "Action completed",
       "actionFailed": "Action failed",
       "monitorTitle": "Live monitoring",
-      "monitorHint": "Rates and peaks are sampled every 2 seconds. Traffic totals come from systemd IPAccounting on each tunnel service and are accumulated from panel start (persisted in the panel data folder).",
+      "monitorHint": "Kecepatan dan puncak disampel setiap 2 detik dari server Iran melalui SSH khusus kunci. Total traffic berasal dari IPAccounting systemd pada setiap layanan tunnel Iran dan diakumulasikan per server Iran (disimpan di folder data panel).",
       "lastUpdate": "Updated {time}",
-      "hostTitle": "Server resources",
+      "hostTitle": "Sumber daya server Iran",
       "hostCpu": "Server CPU",
       "hostMem": "Server RAM",
       "hostDisk": "Server disk",
@@ -3337,7 +3337,18 @@
       "tunnelUptime": "Uptime",
       "tunnelRestarts": "Restarts",
       "tunnelTasks": "Tasks",
-      "tunnelProxies": "Proxies online"
+      "iranMonitorTitle": "Pemantauan server Iran",
+      "monitorServer": "Server Iran yang dipantau",
+      "monitorChange": "Ubah",
+      "monitorConnect": "Aktifkan pemantauan Iran",
+      "monitorReconnect": "Sambungkan ulang dan pasang kunci",
+      "monitorConnecting": "Menghubungkan...",
+      "monitorSuccess": "Kunci pemantauan terpasang di server Iran",
+      "monitorNotConfigured": "Pemantauan langsung belum diatur. Masukkan login SSH server Iran; panel memasang kunci pemantauan sekali lalu mengambil sampel server Iran tanpa kata sandi.",
+      "monitorKeyHelp": "Kata sandi SSH hanya dipakai untuk memasang kunci pemantauan dan tidak pernah disimpan.",
+      "iranUnreachable": "Server Iran tidak dapat dijangkau melalui SSH",
+      "monitorFieldsRequired": "Masukkan IP server Iran dan kata sandi SSH.",
+      "monitorPortInvalid": "Port SSH harus berupa angka antara 1 dan 65535."
     }
   },
   "tgbot": {

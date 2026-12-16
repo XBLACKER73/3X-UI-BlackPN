@@ -27,8 +27,23 @@ func (a *TunnelController) initRouter(g *gin.RouterGroup) {
 	tunnel.POST("/install", a.install)
 	tunnel.POST("/test-ssh", a.testSSH)
 	tunnel.POST("/deploy", a.deploy)
+	tunnel.POST("/monitor/connect", a.connectMonitoring)
 	tunnel.GET("/job/:id", a.job)
 	tunnel.POST("/action", a.action)
+}
+
+func (a *TunnelController) connectMonitoring(c *gin.Context) {
+	var form overtunnel.ConnectMonitoringRequest
+	if err := c.ShouldBindJSON(&form); err != nil {
+		jsonMsg(c, "invalid form data", err)
+		return
+	}
+	result, err := a.service.ConnectMonitoring(c.Request.Context(), form)
+	if err != nil {
+		jsonMsg(c, "monitoring setup failed", err)
+		return
+	}
+	jsonObj(c, result, nil)
 }
 
 func (a *TunnelController) status(c *gin.Context) {

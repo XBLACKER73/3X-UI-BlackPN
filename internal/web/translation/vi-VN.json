@@ -3311,9 +3311,9 @@
       "actionDone": "Action completed",
       "actionFailed": "Action failed",
       "monitorTitle": "Live monitoring",
-      "monitorHint": "Rates and peaks are sampled every 2 seconds. Traffic totals come from systemd IPAccounting on each tunnel service and are accumulated from panel start (persisted in the panel data folder).",
+      "monitorHint": "Tốc độ và đỉnh được lấy mẫu mỗi 2 giây từ máy chủ Iran qua SSH chỉ dùng khóa. Tổng lưu lượng lấy từ IPAccounting của systemd trên từng dịch vụ tunnel tại Iran và được cộng dồn theo từng máy chủ Iran (lưu trong thư mục dữ liệu của bảng điều khiển).",
       "lastUpdate": "Updated {time}",
-      "hostTitle": "Server resources",
+      "hostTitle": "Tài nguyên máy chủ Iran",
       "hostCpu": "Server CPU",
       "hostMem": "Server RAM",
       "hostDisk": "Server disk",
@@ -3337,7 +3337,18 @@
       "tunnelUptime": "Uptime",
       "tunnelRestarts": "Restarts",
       "tunnelTasks": "Tasks",
-      "tunnelProxies": "Proxies online"
+      "iranMonitorTitle": "Giám sát máy chủ Iran",
+      "monitorServer": "Máy chủ Iran đang giám sát",
+      "monitorChange": "Thay đổi",
+      "monitorConnect": "Bật giám sát Iran",
+      "monitorReconnect": "Kết nối lại và cài lại khóa",
+      "monitorConnecting": "Đang kết nối...",
+      "monitorSuccess": "Đã cài khóa giám sát lên máy chủ Iran",
+      "monitorNotConfigured": "Giám sát trực tiếp chưa được thiết lập. Nhập thông tin đăng nhập SSH của máy chủ Iran; bảng điều khiển cài khóa giám sát một lần rồi lấy mẫu máy chủ Iran không cần mật khẩu.",
+      "monitorKeyHelp": "Mật khẩu SSH chỉ dùng một lần để cài khóa giám sát và không bao giờ được lưu.",
+      "iranUnreachable": "Không thể kết nối tới máy chủ Iran qua SSH",
+      "monitorFieldsRequired": "Nhập IP máy chủ Iran và mật khẩu SSH.",
+      "monitorPortInvalid": "Cổng SSH phải là số từ 1 đến 65535."
     }
   },
   "tgbot": {

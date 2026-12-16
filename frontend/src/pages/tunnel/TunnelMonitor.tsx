@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Card, Skeleton, Space, Tag, Typography, theme } from 'antd';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Alert, Button, Card, Input, Skeleton, Space, Tag, Typography, theme } from 'antd';
 import {
   ArrowDownOutlined,
   ArrowUpOutlined,
@@ -71,9 +71,21 @@ export interface TunnelMetrics {
   peakMemoryBytes: number;
   diskBytes: number;
   peakDiskBytes: number;
-  proxiesKnown: boolean;
-  proxiesOnline: number;
-  proxiesTotal: number;
+}
+
+export interface IranStatus {
+  configured: boolean;
+  reachable: boolean;
+  ip?: string;
+  sshPort?: number;
+  sshUser?: string;
+  error?: string;
+}
+
+interface IranConnectResult {
+  ok: boolean;
+  message: string;
+  iran: IranStatus;
 }
 
 interface TunnelMetricsResponse {
@@ -81,6 +93,7 @@ interface TunnelMetricsResponse {
   reason?: string;
   sampledAt: number;
   since?: number;
+  iran: IranStatus;
   host: HostMetrics;
   tunnels: TunnelMetrics[];
 }
@@ -99,6 +112,20 @@ async function apiGet<T>(url: string): Promise<T> {
   const msg = await HttpUtil.get<T>(url, undefined, { silent: true });
   if (!msg.success) throw new Error(msg.msg || 'Request failed');
   return msg.obj as T;
+}
+
+async function apiPost<T>(url: string, body: unknown): Promise<T> {
+  const msg = await HttpUtil.post<T>(url, body, {
+    silent: true,
+    headers: { 'Content-Type': 'application/json' },
+  });
+  if (!msg.success) throw new Error(msg.msg || 'Request failed');
+  return msg.obj as T;
+}
+
+function iranTarget(iran: IranStatus | undefined): string {
+  if (!iran?.configured || !iran.ip) return '';
+  return `${iran.sshUser || 'root'}@${iran.ip}:${iran.sshPort || 22}`;
 }
 
 function formatPercent(value: number): string {
@@ -141,6 +168,186 @@ function MetaItem({ label, value }: { label: string; value: ReactNode }) {
         <span className="tunnel-meta-value">{value}</span>
       </Ltr>
     </span>
+  );
+}
+
+function IranMonitorBox({
+  iran,
+  onConnected,
+}: {
+  iran: IranStatus;
+  onConnected: () => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const [editing, setEditing] = useState(false);
+  const [ip, setIp] = useState(iran.ip ?? '');
+  const [port, setPort] = useState(String(iran.sshPort || 22));
+  const [user, setUser] = useState(iran.sshUser || 'root');
+  const [pass, setPass] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const showForm = editing || !iran.configured || !iran.reachable;
+  const target = iranTarget(iran);
+
+  const closeForm = () => {
+    setEditing(false);
+    setError('');
+    setNotice('');
+    setPass('');
+  };
+
+  const submit = async () => {
+    setError('');
+    setNotice('');
+    const host = ip.trim();
+    const portText = port.trim() === '' ? '22' : port.trim();
+    const sshPort = Number(portText);
+    if (!host || !pass) {
+      setError(t('pages.tunnel.monitorFieldsRequired'));
+      return;
+    }
+    if (!/^\d+$/.test(portText) || sshPort < 1 || sshPort > 65535) {
+      setError(t('pages.tunnel.monitorPortInvalid'));
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await apiPost<IranConnectResult>('/panel/api/tunnel/monitor/connect', {
+        iranIp: host,
+        sshPort,
+        sshUser: user.trim() || 'root',
+        sshPass: pass,
+      });
+      if (!result.ok) {
+        setError(result.message || t('pages.tunnel.actionFailed'));
+        return;
+      }
+      setPass('');
+      setEditing(false);
+      setNotice(result.message || t('pages.tunnel.monitorSuccess'));
+      await onConnected();
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : t('somethingWentWrong'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="tunnel-host-card">
+      <div className="tunnel-connect-head">
+        <div className="tunnel-section-title tunnel-connect-title">
+          {t('pages.tunnel.iranMonitorTitle')}
+        </div>
+        {!showForm && (
+          <Space size="small" wrap>
+            <Typography.Text type="secondary" className="tunnel-connect-target">
+              <span>{t('pages.tunnel.monitorServer')}</span>
+              <Ltr>
+                <span className="tunnel-mono">{target}</span>
+              </Ltr>
+            </Typography.Text>
+            <Button
+              size="small"
+              onClick={() => {
+                setNotice('');
+                setError('');
+                setEditing(true);
+              }}
+            >
+              {t('pages.tunnel.monitorChange')}
+            </Button>
+          </Space>
+        )}
+      </div>
+      {iran.configured && !iran.reachable && (
+        <Alert
+          type="warning"
+          showIcon
+          className="tunnel-connect-alert"
+          title={t('pages.tunnel.iranUnreachable')}
+          description={iran.error}
+        />
+      )}
+      {notice && <Alert type="success" showIcon className="tunnel-connect-alert" title={notice} />}
+      {showForm && (
+        <>
+          <Typography.Paragraph type="secondary" className="tunnel-connect-hint">
+            {iran.configured
+              ? t('pages.tunnel.monitorKeyHelp')
+              : t('pages.tunnel.monitorNotConfigured')}
+          </Typography.Paragraph>
+          <div className="tunnel-connect-grid">
+            <div className="tunnel-field">
+              <label className="tunnel-field-label" htmlFor="tunnel-iran-ip">
+                {t('pages.tunnel.iranIp')}
+              </label>
+              <Input
+                id="tunnel-iran-ip"
+                value={ip}
+                placeholder="1.2.3.4"
+                autoComplete="off"
+                onChange={(event) => setIp(event.target.value)}
+              />
+            </div>
+            <div className="tunnel-field">
+              <label className="tunnel-field-label" htmlFor="tunnel-iran-port">
+                {t('pages.tunnel.sshPort')}
+              </label>
+              <Input
+                id="tunnel-iran-port"
+                value={port}
+                inputMode="numeric"
+                autoComplete="off"
+                onChange={(event) => setPort(event.target.value)}
+              />
+            </div>
+            <div className="tunnel-field">
+              <label className="tunnel-field-label" htmlFor="tunnel-iran-user">
+                {t('pages.tunnel.sshUser')}
+              </label>
+              <Input
+                id="tunnel-iran-user"
+                value={user}
+                autoComplete="off"
+                onChange={(event) => setUser(event.target.value)}
+              />
+            </div>
+            <div className="tunnel-field">
+              <label className="tunnel-field-label" htmlFor="tunnel-iran-pass">
+                {t('pages.tunnel.sshPass')}
+              </label>
+              <Input.Password
+                id="tunnel-iran-pass"
+                value={pass}
+                autoComplete="new-password"
+                onChange={(event) => setPass(event.target.value)}
+                onPressEnter={() => void submit()}
+              />
+            </div>
+          </div>
+          <div className="tunnel-connect-actions">
+            <Space wrap>
+              <Button type="primary" loading={busy} onClick={() => void submit()}>
+                {busy
+                  ? t('pages.tunnel.monitorConnecting')
+                  : iran.configured
+                    ? t('pages.tunnel.monitorReconnect')
+                    : t('pages.tunnel.monitorConnect')}
+              </Button>
+              {editing && iran.configured && iran.reachable && (
+                <Button disabled={busy} onClick={closeForm}>
+                  {t('cancel')}
+                </Button>
+              )}
+            </Space>
+            {error && <Alert type="error" showIcon title={error} />}
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -265,12 +472,6 @@ function TunnelMonitorCard({
           />
           <MetaItem label={t('pages.tunnel.tunnelRestarts')} value={String(tun.restarts)} />
           <MetaItem label={t('pages.tunnel.tunnelTasks')} value={String(tun.tasks)} />
-          {tun.proxiesKnown && (
-            <MetaItem
-              label={t('pages.tunnel.tunnelProxies')}
-              value={`${tun.proxiesOnline}/${tun.proxiesTotal}`}
-            />
-          )}
         </div>
       </div>
 
@@ -380,7 +581,7 @@ function appendHistory(
   prev: Record<string, SpeedSample[]>,
   response: TunnelMetricsResponse,
 ): Record<string, SpeedSample[]> {
-  if (!response.available) return prev;
+  if (!response.available || response.tunnels.length === 0) return prev;
   let changed = false;
   const next: Record<string, SpeedSample[]> = {};
   for (const tun of response.tunnels) {
@@ -402,14 +603,22 @@ function appendHistory(
 
 export default function TunnelMonitor({ enabled }: { enabled: boolean }) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const [history, setHistory] = useState<Record<string, SpeedSample[]>>({});
   const [refreshing, setRefreshing] = useState(false);
+  const targetRef = useRef('');
 
   const metricsQuery = useQuery({
     queryKey: METRICS_KEY,
     queryFn: async () => {
       const next = await apiGet<TunnelMetricsResponse>('/panel/api/tunnel/metrics');
-      setHistory((prev) => appendHistory(prev, next));
+      const target = iranTarget(next.iran);
+      if (targetRef.current !== target) {
+        targetRef.current = target;
+        setHistory(appendHistory({}, next));
+      } else {
+        setHistory((prev) => appendHistory(prev, next));
+      }
       return next;
     },
     enabled,
@@ -426,6 +635,12 @@ export default function TunnelMonitor({ enabled }: { enabled: boolean }) {
     } finally {
       setRefreshing(false);
     }
+  };
+
+  const handleConnected = async () => {
+    targetRef.current = '';
+    setHistory({});
+    await queryClient.invalidateQueries({ queryKey: METRICS_KEY });
   };
 
   return (
@@ -483,20 +698,25 @@ export default function TunnelMonitor({ enabled }: { enabled: boolean }) {
             <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
               {t('pages.tunnel.monitorHint')}
             </Typography.Paragraph>
-            <HostMonitor host={data.host} />
-            {data.tunnels.length === 0 ? (
-              <Typography.Text type="secondary">{t('pages.tunnel.noTunnels')}</Typography.Text>
-            ) : (
-              <div className="tunnel-monitor-list">
-                {data.tunnels.map((tun) => (
-                  <TunnelMonitorCard
-                    key={tun.id}
-                    tun={tun}
-                    host={data.host}
-                    history={history[tun.id] ?? EMPTY_HISTORY}
-                  />
-                ))}
-              </div>
+            <IranMonitorBox iran={data.iran} onConnected={handleConnected} />
+            {data.iran.reachable && (
+              <>
+                <HostMonitor host={data.host} />
+                {data.tunnels.length === 0 ? (
+                  <Typography.Text type="secondary">{t('pages.tunnel.noTunnels')}</Typography.Text>
+                ) : (
+                  <div className="tunnel-monitor-list">
+                    {data.tunnels.map((tun) => (
+                      <TunnelMonitorCard
+                        key={tun.id}
+                        tun={tun}
+                        host={data.host}
+                        history={history[tun.id] ?? EMPTY_HISTORY}
+                      />
+                    ))}
+                  </div>
+                )}
+              </>
             )}
           </>
         )}

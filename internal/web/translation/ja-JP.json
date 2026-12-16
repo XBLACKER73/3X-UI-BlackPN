@@ -3311,9 +3311,9 @@
       "actionDone": "Action completed",
       "actionFailed": "Action failed",
       "monitorTitle": "Live monitoring",
-      "monitorHint": "Rates and peaks are sampled every 2 seconds. Traffic totals come from systemd IPAccounting on each tunnel service and are accumulated from panel start (persisted in the panel data folder).",
+      "monitorHint": "速度とピークは鍵専用 SSH で 2 秒ごとにイランサーバーから取得します。累積通信量はイラン側各トンネルサービスの systemd IPAccounting から取得し、イランサーバーごとに集計してパネルのデータフォルダーに保存します。",
       "lastUpdate": "Updated {time}",
-      "hostTitle": "Server resources",
+      "hostTitle": "イランサーバーのリソース",
       "hostCpu": "Server CPU",
       "hostMem": "Server RAM",
       "hostDisk": "Server disk",
@@ -3337,7 +3337,18 @@
       "tunnelUptime": "Uptime",
       "tunnelRestarts": "Restarts",
       "tunnelTasks": "Tasks",
-      "tunnelProxies": "Proxies online"
+      "iranMonitorTitle": "イランサーバーの監視",
+      "monitorServer": "監視対象のイランサーバー",
+      "monitorChange": "変更",
+      "monitorConnect": "イラン監視を有効化",
+      "monitorReconnect": "再接続して鍵を再インストール",
+      "monitorConnecting": "接続中...",
+      "monitorSuccess": "監視鍵をイランサーバーにインストールしました",
+      "monitorNotConfigured": "ライブ監視はまだ設定されていません。イランサーバーの SSH ログイン情報を入力してください。パネルが監視鍵を一度インストールし、その後はパスワードなしでイランサーバーをサンプリングします。",
+      "monitorKeyHelp": "SSH パスワードは監視鍵のインストールにのみ使用され、保存されることはありません。",
+      "iranUnreachable": "SSH でイランサーバーに到達できません",
+      "monitorFieldsRequired": "イランサーバーの IP と SSH パスワードを入力してください。",
+      "monitorPortInvalid": "SSH ポートは 1〜65535 の数値で入力してください。"
     }
   },
   "tgbot": {

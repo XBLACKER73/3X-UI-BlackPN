@@ -3311,9 +3311,9 @@
       "actionDone": "Action completed",
       "actionFailed": "Action failed",
       "monitorTitle": "Live monitoring",
-      "monitorHint": "Rates and peaks are sampled every 2 seconds. Traffic totals come from systemd IPAccounting on each tunnel service and are accumulated from panel start (persisted in the panel data folder).",
+      "monitorHint": "تُجمع السرعات والذُّرى كل ثانيتين من خادم إيران عبر SSH بالمفتاح فقط. تأتي أحجام البيانات من IPAccounting في خدمة systemd لكل نفق على خادم إيران وتُراكم لكل خادم إيران على حدة (تُحفظ في مجلد بيانات اللوحة).",
       "lastUpdate": "Updated {time}",
-      "hostTitle": "Server resources",
+      "hostTitle": "موارد خادم إيران",
       "hostCpu": "Server CPU",
       "hostMem": "Server RAM",
       "hostDisk": "Server disk",
@@ -3337,7 +3337,18 @@
       "tunnelUptime": "Uptime",
       "tunnelRestarts": "Restarts",
       "tunnelTasks": "Tasks",
-      "tunnelProxies": "Proxies online"
+      "iranMonitorTitle": "مراقبة خادم إيران",
+      "monitorServer": "خادم إيران المراقَب",
+      "monitorChange": "تغيير",
+      "monitorConnect": "تفعيل مراقبة إيران",
+      "monitorReconnect": "إعادة الاتصال وتثبيت المفتاح",
+      "monitorConnecting": "جارٍ الاتصال...",
+      "monitorSuccess": "تم تثبيت مفتاح المراقبة على خادم إيران",
+      "monitorNotConfigured": "لم يتم إعداد المراقبة المباشرة بعد. أدخل بيانات دخول SSH لخادم إيران ليُثبّت اللوحة مفتاح المراقبة مرة واحدة ثم يجمع البيانات من خادم إيران دون كلمة مرور.",
+      "monitorKeyHelp": "تُستخدم كلمة مرور SSH فقط لتثبيت مفتاح المراقبة ولا تُخزَّن أبدًا.",
+      "iranUnreachable": "تعذّر الوصول إلى خادم إيران عبر SSH",
+      "monitorFieldsRequired": "أدخل عنوان IP لخادم إيران وكلمة مرور SSH.",
+      "monitorPortInvalid": "يجب أن يكون منفذ SSH رقمًا بين 1 و 65535."
     }
   },
   "tgbot": {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -13,130 +14,253 @@ import (
 	"time"
 )
 
-func writeTunnelFixture(t *testing.T, base, id, env string) string {
-	t.Helper()
-	dir := base
-	if id != "main" {
-		dir = filepath.Join(base, "tunnels", id)
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "tunnel.env"), []byte(env), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "frp.toml"), []byte("serverAddr = \"127.0.0.1\"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return dir
+type probeSection struct {
+	key  string
+	args []string
+	body string
 }
 
-func fakeProcReader(files map[string]string) func(string) ([]byte, error) {
-	return func(path string) ([]byte, error) {
-		if data, ok := files[path]; ok {
-			return []byte(data), nil
+func probeOutput(sections ...probeSection) string {
+	var b strings.Builder
+	b.WriteString("__OVM_BEGIN__\n")
+	for _, sec := range sections {
+		b.WriteString("@@" + sec.key)
+		for _, arg := range sec.args {
+			b.WriteString("\t" + arg)
 		}
-		return nil, os.ErrNotExist
+		b.WriteString("\n")
+		if sec.body != "" {
+			b.WriteString(strings.TrimRight(sec.body, "\n") + "\n")
+		}
+	}
+	b.WriteString("@@END\n__OVM_END__\n")
+	return b.String()
+}
+
+type iranProbeFixture struct {
+	cpuTotal, cpuIdle uint64
+	memTotalKB        int64
+	memAvailKB        int64
+	netRx, netTx      int64
+	diskTotalKB       int64
+	diskAvailKB       int64
+	cores             int
+	uptime            float64
+	load              string
+	mainIn, mainOut   int64
+	mainCPU, rawCPU   uint64
+	mainRSSKB         int64
+	rawRSSKB          int64
+	mainPID, rawPID   int
+}
+
+func defaultIranFixture() iranProbeFixture {
+	return iranProbeFixture{
+		cpuTotal: 1000, cpuIdle: 800,
+		memTotalKB: 1_000_000, memAvailKB: 400_000,
+		netRx: 10000, netTx: 2000,
+		diskTotalKB: 1_000_000, diskAvailKB: 750_000,
+		cores: 4, uptime: 1000, load: "0.50 0.25 0.10 1/100 1234",
+		mainIn: 1000, mainOut: 500,
+		mainCPU: 1_000_000_000, rawCPU: 500_000_000,
+		mainRSSKB: 1024, rawRSSKB: 512,
+		mainPID: 100, rawPID: 101,
 	}
 }
 
-func TestMetricsSamplesTrafficResourcesAndPeaks(t *testing.T) {
-	svc, host := newTestService(t)
-	base := svc.confDir
-	mainDir := writeTunnelFixture(t, base, "main", "ROLE=kharej\nNAME=Test Tunnel\nTRANSPORT=wss\nTPORT=8443\nPORTS=2022,2053\nRAWSVC=overtun-raw\n")
-	t2Dir := writeTunnelFixture(t, base, "t2", "ROLE=kharej\nNAME=Second\nTRANSPORT=faketcp\nTPORT=9443\nPORTS=2096\n")
+func (f iranProbeFixture) text() string {
+	cpuUser := uint64(0)
+	if f.cpuTotal > f.cpuIdle {
+		cpuUser = f.cpuTotal - f.cpuIdle
+	}
+	mem := fmt.Sprintf("MemTotal:       %d kB\nMemFree:         100000 kB\nMemAvailable:    %d kB\n", f.memTotalKB, f.memAvailKB)
+	dev := "Inter-|   Receive                                                |  Transmit\n" +
+		" face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed\n" +
+		fmt.Sprintf("  eth0: %d 10 0 0 0 0 0 0 %d 20 0 0 0 0 0 0\n", f.netRx, f.netTx)
+	route := "Iface\tDestination\tGateway\neth0\t00000000\t0100000A\n"
+	sysd := strings.Join([]string{
+		"Id=overtun.service", "LoadState=loaded", "ActiveState=active", "SubState=running",
+		"MainPID=" + itoa(f.mainPID), "NRestarts=1", "IPAccounting=yes",
+		"IPIngressBytes=" + utoa(uint64(f.mainIn)), "IPEgressBytes=" + utoa(uint64(f.mainOut)),
+		"CPUUsageNSec=" + utoa(f.mainCPU), "MemoryCurrent=4096", "TasksCurrent=3",
+		"ExecMainStartTimestampMonotonic=900000000", "",
+		"Id=overtun-raw.service", "LoadState=loaded", "ActiveState=active", "MainPID=" + itoa(f.rawPID),
+		"NRestarts=0", "IPAccounting=no", "CPUUsageNSec=" + utoa(f.rawCPU), "MemoryCurrent=2048",
+		"TasksCurrent=1", "",
+		"Id=overtun-t2.service", "LoadState=loaded", "ActiveState=inactive", "MainPID=0",
+		"NRestarts=0", "IPAccounting=yes", "CPUUsageNSec=[not set]", "",
+		"Id=overtun-raw-t2.service", "LoadState=loaded", "ActiveState=inactive", "MainPID=0",
+		"NRestarts=0", "IPAccounting=no", "CPUUsageNSec=[not set]", "",
+	}, "\n")
+	mainEnv := "ROLE=iran\nNAME=Iran Main\nTRANSPORT=wss\nTPORT=8443\nPORTS=2022,2053\nRAWSVC=overtun-raw\n"
+	t2Env := "ROLE=iran\nNAME=Second\nTRANSPORT=faketcp\nTPORT=9443\nPORTS=2096\n"
+	kharejEnv := "ROLE=kharej\nNAME=Should Skip\nTRANSPORT=wss\nTPORT=8443\nPORTS=2022\n"
+	mainStat := "100 (frps) S 1 100 100 0 -1 4194560 100 0 0 0 10 10 0 0 20 0 1 0 900 1000 100 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n"
+	rawStat := "101 (udp2raw) S 1 101 101 0 -1 4194560 100 0 0 0 5 5 0 0 20 0 1 0 900 1000 100 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n"
+	return probeOutput(
+		probeSection{key: "HOSTSTAT", body: fmt.Sprintf("cpu  %d 0 0 %d 0 0 0 0\ncpu0 1 0 0 1 0 0 0 0\n", cpuUser, f.cpuIdle)},
+		probeSection{key: "HOSTLOAD", body: f.load + "\n"},
+		probeSection{key: "HOSTUPTIME", body: fmt.Sprintf("%.2f 900.00\n", f.uptime)},
+		probeSection{key: "HOSTMEM", body: mem},
+		probeSection{key: "HOSTDEV", body: dev},
+		probeSection{key: "HOSTROUTE", body: route},
+		probeSection{key: "HOSTDF", body: fmt.Sprintf("%d %d\n", f.diskTotalKB, f.diskAvailKB)},
+		probeSection{key: "CORES", body: itoa(f.cores) + "\n"},
+		probeSection{key: "TUNNEL", args: []string{"main", "4096", "1"}, body: mainEnv},
+		probeSection{key: "TUNNEL", args: []string{"t2", "2048", "1"}, body: t2Env},
+		probeSection{key: "TUNNEL", args: []string{"t3", "512", "0"}, body: kharejEnv},
+		probeSection{key: "SYSTEMD", body: sysd},
+		probeSection{key: "PIDSTAT", args: []string{itoa(f.mainPID)}, body: mainStat},
+		probeSection{key: "PIDRSS", args: []string{itoa(f.mainPID)}, body: fmt.Sprintf("%d\n", f.mainRSSKB)},
+		probeSection{key: "PIDSTAT", args: []string{itoa(f.rawPID)}, body: rawStat},
+		probeSection{key: "PIDRSS", args: []string{itoa(f.rawPID)}, body: fmt.Sprintf("%d\n", f.rawRSSKB)},
+	)
+}
 
+func seedIranConnection(t *testing.T, svc *Service, ip string, port int, user string) {
+	t.Helper()
+	data, err := json.Marshal(iranConnection{IP: ip, SSHPort: port, SSHUser: user})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(svc.iranPath, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(svc.iranKeyPath, []byte("-----BEGIN OPENSSH PRIVATE KEY-----\ntest\n-----END OPENSSH PRIVATE KEY-----\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// sshProbeHost fakes the panel's SSH client: only `ssh -i <iranKey>` is expected.
+func sshProbeHost(svc *Service, output func() (string, string, error)) func(context.Context, string, []string, []string, time.Duration, func(string)) (string, string, error) {
+	return func(ctx context.Context, name string, args []string, env []string, timeout time.Duration, onLine func(string)) (string, string, error) {
+		if name != "ssh" {
+			return "", "", errors.New("unexpected command: " + name)
+		}
+		if len(args) < 4 || args[0] != "-i" || args[1] != svc.iranKeyPath || args[2] != "-p" {
+			return "", "", fmt.Errorf("unexpected ssh args: %v", args)
+		}
+		joined := strings.Join(args, " ")
+		for _, want := range []string{"BatchMode=yes", "PasswordAuthentication=no", "IdentitiesOnly=yes", "StrictHostKeyChecking=no", "LogLevel=ERROR"} {
+			if !strings.Contains(joined, want) {
+				return "", "", fmt.Errorf("ssh args missing %q: %v", want, args)
+			}
+		}
+		target := args[len(args)-2]
+		if !strings.HasSuffix(target, "@198.51.100.7") && !strings.HasSuffix(target, "@198.51.100.8") || !strings.Contains(args[len(args)-1], "__OVM_BEGIN__") {
+			return "", "", fmt.Errorf("unexpected ssh target/script: %v", args[len(args)-2:])
+		}
+		return output()
+	}
+}
+
+func TestParseIranProbe(t *testing.T) {
+	fx := defaultIranFixture()
+	fx.mainCPU = 3_000_000_000
+	fx.rawCPU = 1_500_000_000
+	raw := fx.text()
+	payload, ok := extractProbePayload(raw)
+	if !ok {
+		t.Fatalf("probe markers not found in fixture")
+	}
+	snap, err := parseIranProbe(payload)
+	if err != nil {
+		t.Fatalf("parseIranProbe: %v", err)
+	}
+	if snap.cores != 4 || snap.hostCPUIdle != 800 || snap.hostCPUTotal != 1000 || !snap.hostCPUOK {
+		t.Fatalf("unexpected cpu snapshot: %+v", snap)
+	}
+	if snap.load1 != 0.5 || snap.load5 != 0.25 || snap.load15 != 0.1 || snap.uptime != 1000 {
+		t.Fatalf("unexpected load/uptime: %+v", snap)
+	}
+	if !snap.memOK || snap.memTotal != 1_000_000*1024 || snap.memAvail != 400_000*1024 {
+		t.Fatalf("unexpected memory: %+v", snap)
+	}
+	if !snap.diskOK || snap.diskTotal != 1_000_000*1024 || snap.diskUsed != 250_000*1024 {
+		t.Fatalf("unexpected disk: %+v", snap)
+	}
+	if !snap.netOK || snap.netRx != 10000 || snap.netTx != 2000 || snap.netIface != "eth0" {
+		t.Fatalf("unexpected network: %+v", snap)
+	}
+	if len(snap.confs) != 2 {
+		t.Fatalf("expected only iran tunnels (kharej filtered), got %+v", snap.confs)
+	}
+	main := snap.confs[0]
+	if main.ID != "main" || main.Name != "Iran Main" || main.Role != "iran" || main.Transport != "wss" ||
+		main.Unit != "overtun" || main.RawUnit != "overtun-raw" || !main.HasRaw || main.DiskBytes != 4096 || main.API != 7500 {
+		t.Fatalf("unexpected main conf: %+v", main)
+	}
+	second := snap.confs[1]
+	if second.ID != "t2" || second.Name != "Second" || second.Role != "iran" || !second.HasRaw || second.DiskBytes != 2048 || second.API != 7501 {
+		t.Fatalf("unexpected second conf: %+v", second)
+	}
+	unit := snap.systemd["overtun"]
+	if unit == nil || unit.MainPID != 100 || unit.NRestarts != 1 || unit.IngressBytes != 1000 || unit.EgressBytes != 500 || unit.CPUUsageNSec != 3_000_000_000 {
+		t.Fatalf("unexpected systemd unit: %+v", unit)
+	}
+	if snap.procCPU[100] != 200_000_000 || snap.procCPU[101] != 100_000_000 {
+		t.Fatalf("unexpected process cpu: %+v", snap.procCPU)
+	}
+	if snap.procRSS[100] != 1024*1024 || snap.procRSS[101] != 512*1024 {
+		t.Fatalf("unexpected process rss: %+v", snap.procRSS)
+	}
+	if _, err := parseIranProbe(""); err == nil {
+		t.Fatal("empty probe output must fail")
+	}
+}
+
+func TestMetricsNotConfigured(t *testing.T) {
+	svc, host := newTestService(t)
+	resp := svc.Metrics(context.Background())
+	if !resp.Available || resp.Reason != "" || resp.SampledAt == 0 {
+		t.Fatalf("unexpected response envelope: %+v", resp)
+	}
+	if resp.Iran.Configured || resp.Iran.Reachable {
+		t.Fatalf("fresh service must not be configured: %+v", resp.Iran)
+	}
+	if resp.Tunnels == nil || len(resp.Tunnels) != 0 {
+		t.Fatalf("expected empty tunnel list, got %+v", resp.Tunnels)
+	}
+	if len(host.recorded()) != 0 {
+		t.Fatalf("not-configured monitoring must not run commands: %+v", host.recorded())
+	}
+}
+
+func TestMetricsProbesIranServerAndTracksPeaks(t *testing.T) {
+	svc, host := newTestService(t)
+	seedIranConnection(t, svc, "198.51.100.7", 2222, "monitor")
 	now := time.Unix(1_700_000_000, 0)
 	svc.now = func() time.Time { return now }
 
-	proc := map[string]string{
-		"/proc/stat":       "cpu  100 0 100 800 0 0 0 0\ncpu0 50 0 50 400 0 0 0 0\n",
-		"/proc/loadavg":    "0.50 0.25 0.10 1/100 1234\n",
-		"/proc/uptime":     "1000.00 900.00\n",
-		"/proc/meminfo":    "MemTotal:       1000000 kB\nMemFree:         100000 kB\nMemAvailable:    400000 kB\n",
-		"/proc/net/dev":    "Inter-|   Receive                                                |  Transmit\n face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed\n  eth0: 10000 10 0 0 0 0 0 0 2000 20 0 0 0 0 0 0\n",
-		"/proc/net/route":  "Iface\tDestination\tGateway\neth0\t00000000\t0100000A\n",
-		"/proc/100/status": "Name:\tfrpc\nVmRSS:\t1024 kB\n",
-		"/proc/101/status": "Name:\tudp2raw\nVmRSS:\t512 kB\n",
-		"/proc/200/status": "Name:\tfrpc\nVmRSS:\t2048 kB\n",
-	}
-	svc.readProc = fakeProcReader(proc)
-
-	diskUsed := uint64(250)
-	svc.statDisk = func(string) (uint64, uint64, error) { return 1000, diskUsed, nil }
-	svc.probeAdmin = func(_ context.Context, port int) (int, int, bool) {
-		if port == 7400 {
-			return 1, 2, true
+	fx := defaultIranFixture()
+	var failProbe error
+	host.fn = sshProbeHost(svc, func() (string, string, error) {
+		if failProbe != nil {
+			return "", "ssh: connect to host 198.51.100.7 port 2222: Connection timed out", failProbe
 		}
-		return 0, 0, false
-	}
-
-	systemdOutput := func(mainIn, mainOut, mainCPU, rawCPU uint64, mainPID, rawPID int) string {
-		return strings.Join([]string{
-			"Id=overtun.service",
-			"LoadState=loaded",
-			"ActiveState=active",
-			"SubState=running",
-			"MainPID=" + itoa(mainPID),
-			"NRestarts=1",
-			"IPAccounting=yes",
-			"IPIngressBytes=" + utoa(mainIn),
-			"IPEgressBytes=" + utoa(mainOut),
-			"CPUUsageNSec=" + utoa(mainCPU),
-			"MemoryCurrent=4096",
-			"TasksCurrent=3",
-			"ExecMainStartTimestampMonotonic=900000000",
-			"",
-			"Id=overtun-raw.service",
-			"LoadState=loaded",
-			"ActiveState=active",
-			"MainPID=" + itoa(rawPID),
-			"NRestarts=0",
-			"IPAccounting=no",
-			"CPUUsageNSec=" + utoa(rawCPU),
-			"MemoryCurrent=2048",
-			"TasksCurrent=1",
-			"",
-			"Id=overtun-t2.service",
-			"LoadState=loaded",
-			"ActiveState=inactive",
-			"MainPID=0",
-			"IPAccounting=yes",
-			"CPUUsageNSec=[not set]",
-			"",
-		}, "\n")
-	}
-	host.fn = func(ctx context.Context, name string, args []string, env []string, timeout time.Duration, onLine func(string)) (string, string, error) {
-		if name != "systemctl" {
-			return "", "", errors.New("unexpected command: " + name)
-		}
-		joined := strings.Join(args, " ")
-		if !strings.Contains(joined, "show") || !strings.Contains(joined, "overtun-t2") {
-			return "", "", errors.New("unexpected systemctl args: " + joined)
-		}
-		switch {
-		case now.Equal(time.Unix(1_700_000_000, 0)):
-			return systemdOutput(1000, 500, 1_000_000_000, 500_000_000, 100, 101), "", nil
-		case now.Equal(time.Unix(1_700_000_002, 0)):
-			return systemdOutput(5000, 2500, 3_000_000_000, 1_500_000_000, 100, 101), "", nil
-		default:
-			return systemdOutput(100, 50, 500_000_000, 250_000_000, 100, 101), "", nil
-		}
-	}
+		return fx.text(), "", nil
+	})
 
 	resp := svc.Metrics(context.Background())
-	if !resp.Available || len(resp.Tunnels) != 2 {
-		t.Fatalf("unexpected metrics response: %+v", resp)
+	if !resp.Available || !resp.Iran.Configured || !resp.Iran.Reachable || resp.Iran.Error != "" {
+		t.Fatalf("unexpected iran status: %+v", resp)
+	}
+	if resp.Iran.IP != "198.51.100.7" || resp.Iran.SSHPort != 2222 || resp.Iran.SSHUser != "monitor" {
+		t.Fatalf("unexpected iran info: %+v", resp.Iran)
+	}
+	if len(resp.Tunnels) != 2 {
+		t.Fatalf("expected two iran tunnels, got %+v", resp.Tunnels)
 	}
 	if resp.Host.Interface != "eth0" || resp.Host.MemPercent != 60 || resp.Host.DiskPercent != 25 ||
-		resp.Host.CPUCores != runtime.NumCPU() || resp.Host.UptimeSeconds != 1000 {
+		resp.Host.CPUCores != 4 || resp.Host.UptimeSeconds != 1000 {
 		t.Fatalf("unexpected host metrics: %+v", resp.Host)
 	}
-	if resp.Host.Load1 != 0.5 || resp.Host.RxTotal != 10000 || resp.Host.TxTotal != 2000 {
-		t.Fatalf("unexpected host load/net: %+v", resp.Host)
+	if resp.Host.Load1 != 0.5 || resp.Host.RxTotal != 10000 || resp.Host.TxTotal != 2000 ||
+		resp.Host.DiskTotal != 1_000_000*1024 || resp.Host.DiskUsed != 250_000*1024 {
+		t.Fatalf("unexpected host load/net/disk: %+v", resp.Host)
 	}
 	main := resp.Tunnels[0]
-	if main.ID != "main" || main.Name != "Test Tunnel" || main.Role != "kharej" ||
+	if main.ID != "main" || main.Name != "Iran Main" || main.Role != "iran" ||
 		!main.Active || main.State != "active" || !main.RawActive || main.MainPID != 100 ||
 		main.Restarts != 1 || main.Tasks != 4 || main.UptimeSeconds != 100 {
 		t.Fatalf("unexpected main tunnel meta: %+v", main)
@@ -150,32 +274,27 @@ func TestMetricsSamplesTrafficResourcesAndPeaks(t *testing.T) {
 	if main.MemoryBytes != 1024*1024+512*1024 || main.PeakMemoryBytes != main.MemoryBytes {
 		t.Fatalf("unexpected memory: %+v", main)
 	}
-	if main.DiskBytes <= 0 || main.PeakDiskBytes != main.DiskBytes {
+	if main.DiskBytes != 4096 || main.PeakDiskBytes != 4096 {
 		t.Fatalf("unexpected disk: %+v", main)
-	}
-	if !main.ProxiesKnown || main.ProxiesOnline != 1 || main.ProxiesTotal != 2 {
-		t.Fatalf("unexpected proxy state: %+v", main)
 	}
 	second := resp.Tunnels[1]
 	if second.ID != "t2" || second.Active || second.State != "inactive" || !second.HasRaw ||
-		second.ProxiesKnown || second.TrafficAvailable {
+		second.RawActive || second.TrafficAvailable || second.DiskBytes != 2048 {
 		t.Fatalf("unexpected second tunnel: %+v", second)
 	}
-	if main.DiskBytes <= int64(len("ROLE=kharej\nNAME=Test Tunnel\nTRANSPORT=wss\nTPORT=8443\nPORTS=2022,2053\nRAWSVC=overtun-raw\n")) {
-		t.Fatalf("expected main dir size to include files, got %d", main.DiskBytes)
-	}
-	if _, err := os.Stat(filepath.Join(base, "..", "overtun-metrics.json")); err != nil {
+	if _, err := os.Stat(svc.metricsPath); err != nil {
 		t.Fatalf("metrics ledger was not persisted: %v", err)
 	}
 
 	// Second sample: deltas become live rates, peaks and counters advance.
 	now = now.Add(2 * time.Second)
-	proc["/proc/stat"] = "cpu  200 0 200 1600 0 0 0 0\n"
-	proc["/proc/meminfo"] = "MemTotal:       1000000 kB\nMemFree:         100000 kB\nMemAvailable:    300000 kB\n"
-	proc["/proc/net/dev"] = "Inter-|   Receive |  Transmit\n face |bytes ...\n  eth0: 30000 10 0 0 0 0 0 0 6000 20 0 0 0 0 0 0\n"
-	proc["/proc/100/status"] = "Name:\tfrpc\nVmRSS:\t2048 kB\n"
-	proc["/proc/101/status"] = "Name:\tudp2raw\nVmRSS:\t1024 kB\n"
-	diskUsed = 300
+	fx.cpuTotal, fx.cpuIdle = 2000, 1600
+	fx.memAvailKB = 300_000
+	fx.netRx, fx.netTx = 30000, 6000
+	fx.diskAvailKB = 700_000
+	fx.mainIn, fx.mainOut = 5000, 2500
+	fx.mainCPU, fx.rawCPU = 3_000_000_000, 1_500_000_000
+	fx.mainRSSKB, fx.rawRSSKB = 2048, 1024
 
 	resp = svc.Metrics(context.Background())
 	main = resp.Tunnels[0]
@@ -193,7 +312,7 @@ func TestMetricsSamplesTrafficResourcesAndPeaks(t *testing.T) {
 	if main.TrafficTotal != 5000+2500 || main.TrafficIn != 5000 || main.TrafficOut != 2500 {
 		t.Fatalf("unexpected cumulative traffic: %+v", main)
 	}
-	expectedCPU := round2(clampFloat(1.5/float64(runtime.NumCPU())*100, 0, 100))
+	expectedCPU := round2(clampFloat(1.5/4*100, 0, 100))
 	if main.CPUPercent != expectedCPU || main.PeakCPUPercent != expectedCPU {
 		t.Fatalf("unexpected tunnel CPU: got %.2f want %.2f", main.CPUPercent, expectedCPU)
 	}
@@ -204,6 +323,9 @@ func TestMetricsSamplesTrafficResourcesAndPeaks(t *testing.T) {
 	// Third sample: service counters reset after a restart; totals add the new
 	// counters and speeds/CPU drop to zero without lowering previous peaks.
 	now = now.Add(2 * time.Second)
+	fx.mainIn, fx.mainOut = 100, 50
+	fx.mainCPU, fx.rawCPU = 500_000_000, 250_000_000
+
 	resp = svc.Metrics(context.Background())
 	main = resp.Tunnels[0]
 	if main.TrafficIn != 5100 || main.TrafficOut != 2550 || main.TrafficTotal != 7650 {
@@ -216,48 +338,123 @@ func TestMetricsSamplesTrafficResourcesAndPeaks(t *testing.T) {
 		t.Fatalf("peaks must survive counter reset: %+v", main)
 	}
 
-	// A new service instance reloads persisted totals and peaks.
+	// A new service instance reloads persisted totals and peaks for the same Iran server.
 	svc2, host2 := newTestService(t)
-	svc2.confDir = base
+	svc2.iranPath = svc.iranPath
+	svc2.iranKeyPath = svc.iranKeyPath
 	svc2.metricsPath = svc.metricsPath
 	svc2.now = func() time.Time { return now.Add(2 * time.Second) }
-	svc2.readProc = fakeProcReader(proc)
-	svc2.statDisk = func(string) (uint64, uint64, error) { return 1000, diskUsed, nil }
-	host2.fn = func(ctx context.Context, name string, args []string, env []string, timeout time.Duration, onLine func(string)) (string, string, error) {
-		return systemdOutput(150, 80, 750_000_000, 250_000_000, 100, 101), "", nil
-	}
+	fx2 := fx
+	fx2.mainIn, fx2.mainOut = 150, 80
+	fx2.mainCPU, fx2.rawCPU = 750_000_000, 250_000_000
+	host2.fn = sshProbeHost(svc2, func() (string, string, error) { return fx2.text(), "", nil })
 	resp = svc2.Metrics(context.Background())
 	main = resp.Tunnels[0]
 	if main.TrafficIn != 5150 || main.TrafficOut != 2580 || main.TrafficTotal != 7730 {
 		t.Fatalf("persisted ledger not resumed: %+v", main)
 	}
 	if main.PeakDownloadSpeed != 2000 || main.PeakUploadSpeed != 1000 || main.PeakCPUPercent != expectedCPU {
-		t.Fatalf("persisted peaks not loaded: %+v", main)
+		t.Fatalf("persisted tunnel peaks not loaded: %+v", main)
 	}
 	if resp.Host.PeakMemPercent != 70 || resp.Host.PeakDiskPercent != 30 || resp.Host.PeakRxSpeed != 10000 {
 		t.Fatalf("persisted host peaks not loaded: %+v", resp.Host)
 	}
-	_ = t2Dir
-	_ = mainDir
+}
+
+func TestMetricsReportsProbeFailureAndResetsBaselines(t *testing.T) {
+	svc, host := newTestService(t)
+	seedIranConnection(t, svc, "198.51.100.7", 2222, "monitor")
+	now := time.Unix(1_700_000_000, 0)
+	svc.now = func() time.Time { return now }
+	fx := defaultIranFixture()
+	var fail bool
+	host.fn = sshProbeHost(svc, func() (string, string, error) {
+		if fail {
+			return "", "ssh: connect to host 198.51.100.7 port 2222: Connection timed out", errors.New("exit status 255")
+		}
+		return fx.text(), "", nil
+	})
+	first := svc.Metrics(context.Background())
+	if !first.Iran.Reachable || len(first.Tunnels) != 2 || first.Since == 0 {
+		t.Fatalf("initial sample failed: %+v", first)
+	}
+
+	now = now.Add(2 * time.Second)
+	fail = true
+	resp := svc.Metrics(context.Background())
+	if !resp.Available || !resp.Iran.Configured || resp.Iran.Reachable {
+		t.Fatalf("probe failure must mark iran unreachable: %+v", resp)
+	}
+	if !strings.Contains(resp.Iran.Error, "timed out") || resp.Iran.IP != "198.51.100.7" {
+		t.Fatalf("unexpected iran error info: %+v", resp.Iran)
+	}
+	if len(resp.Tunnels) != 0 || resp.Host.CPUCores != 0 {
+		t.Fatalf("failed probe must not report stale metrics: %+v", resp)
+	}
+	if resp.Since != first.Since {
+		t.Fatalf("since must survive a failed probe: got %d want %d", resp.Since, first.Since)
+	}
+
+	// Recovery starts a fresh speed baseline instead of averaging over the outage.
+	now = now.Add(30 * time.Second)
+	fail = false
+	fx.mainIn, fx.mainOut = 9000, 4500
+	recovered := svc.Metrics(context.Background())
+	if !recovered.Iran.Reachable || len(recovered.Tunnels) != 2 {
+		t.Fatalf("recovered probe failed: %+v", recovered)
+	}
+	main := recovered.Tunnels[0]
+	if main.DownloadSpeed != 0 || main.UploadSpeed != 0 || recovered.Host.CPUPercent != 0 || recovered.Host.RxSpeed != 0 {
+		t.Fatalf("recovery must establish a new baseline, got %+v host=%+v", main, recovered.Host)
+	}
+	if main.TrafficIn != 9000 || main.TrafficOut != 4500 {
+		t.Fatalf("recovery counters must be added to persisted totals: %+v", main)
+	}
+}
+
+func TestMetricsLedgerResetsWhenIranConnectionChanges(t *testing.T) {
+	svc, host := newTestService(t)
+	seedIranConnection(t, svc, "198.51.100.7", 22, "root")
+	svc.now = func() time.Time { return time.Unix(1_700_000_000, 0) }
+	fx := defaultIranFixture()
+	fx.mainIn, fx.mainOut = 1000, 500
+	host.fn = sshProbeHost(svc, func() (string, string, error) { return fx.text(), "", nil })
+	first := svc.Metrics(context.Background())
+	if first.Tunnels[0].TrafficIn != 1000 {
+		t.Fatalf("unexpected first totals: %+v", first.Tunnels[0])
+	}
+
+	svc2, host2 := newTestService(t)
+	svc2.iranPath = svc.iranPath
+	svc2.iranKeyPath = svc.iranKeyPath
+	svc2.metricsPath = svc.metricsPath
+	seedIranConnection(t, svc2, "198.51.100.8", 22, "root")
+	svc2.now = func() time.Time { return time.Unix(1_700_000_002, 0) }
+	fx2 := fx
+	fx2.mainIn, fx2.mainOut = 200, 100
+	host2.fn = sshProbeHost(svc2, func() (string, string, error) { return fx2.text(), "", nil })
+	second := svc2.Metrics(context.Background())
+	if !second.Iran.Reachable || second.Iran.IP != "198.51.100.8" {
+		t.Fatalf("unexpected second iran info: %+v", second)
+	}
+	if second.Tunnels[0].TrafficIn != 200 || second.Tunnels[0].TrafficOut != 100 || second.Tunnels[0].TrafficTotal != 300 {
+		t.Fatalf("a different Iran server must not inherit the old server's totals: %+v", second.Tunnels[0])
+	}
+	if second.Host.PeakMemPercent != 60 || second.Host.PeakRxSpeed != 0 {
+		t.Fatalf("host peaks must restart for a different Iran server: %+v", second.Host)
+	}
 }
 
 func TestMetricsUnavailableEnvironment(t *testing.T) {
-	svc, _ := newTestService(t)
+	svc, host := newTestService(t)
+	seedIranConnection(t, svc, "198.51.100.7", 22, "root")
 	svc.goos = "windows"
 	resp := svc.Metrics(context.Background())
-	if resp.Available || resp.Reason == "" || len(resp.Tunnels) != 0 {
+	if resp.Available || resp.Reason == "" || len(resp.Tunnels) != 0 || resp.Iran.Configured {
 		t.Fatalf("expected unavailable response, got %+v", resp)
 	}
-}
-
-func TestMetricsEmptyDirectoryReturnsEmptyList(t *testing.T) {
-	svc, _ := newTestService(t)
-	resp := svc.Metrics(context.Background())
-	if !resp.Available || resp.Tunnels == nil || len(resp.Tunnels) != 0 {
-		t.Fatalf("expected available empty metrics, got %+v", resp)
-	}
-	if resp.SampledAt == 0 || resp.Since == 0 {
-		t.Fatalf("expected timestamps, got %+v", resp)
+	if len(host.recorded()) != 0 {
+		t.Fatalf("unavailable environment must not run commands: %+v", host.recorded())
 	}
 }
 
@@ -303,7 +500,8 @@ func TestMetricsLedgerJSONShape(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "x-ui")
 	svc.metricsPath = filepath.Join(dir, "overtun-metrics.json")
 	led := metricsLedger{
-		Since: 123,
+		Since:  123,
+		Target: "root@198.51.100.7:22",
 		Tunnels: map[string]*tunnelLedger{
 			"main": {TotalIn: 10, TotalOut: 20, HasCounter: true, LastCounterIn: 1, LastCounterOut: 2},
 		},
@@ -318,7 +516,7 @@ func TestMetricsLedgerJSONShape(t *testing.T) {
 		t.Fatalf("decode ledger: %v", err)
 	}
 	entry := decoded.Tunnels["main"]
-	if decoded.Since != 123 || entry == nil || entry.TotalIn != 10 || entry.TotalOut != 20 || !entry.HasCounter {
+	if decoded.Since != 123 || decoded.Target != "root@198.51.100.7:22" || entry == nil || entry.TotalIn != 10 || entry.TotalOut != 20 || !entry.HasCounter {
 		t.Fatalf("unexpected ledger roundtrip: %+v", decoded)
 	}
 	info, err := os.Stat(svc.metricsPath)
@@ -327,6 +525,12 @@ func TestMetricsLedgerJSONShape(t *testing.T) {
 	}
 	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
 		t.Fatalf("metrics ledger must be private, got mode %o", info.Mode().Perm())
+	}
+	if loaded := svc.loadMetricsLedger("other@198.51.100.8:22"); len(loaded.Tunnels) != 0 || loaded.Target != "other@198.51.100.8:22" || loaded.Since != 0 {
+		t.Fatalf("ledger for another Iran server must start fresh: %+v", loaded)
+	}
+	if loaded := svc.loadMetricsLedger("root@198.51.100.7:22"); loaded.Since != 123 || loaded.Tunnels["main"] == nil {
+		t.Fatalf("ledger for the same Iran server must resume: %+v", loaded)
 	}
 	if math.Abs(round2(12.345)-12.35) > 1e-9 {
 		t.Fatalf("round2 mismatch: %v", round2(12.345))
