@@ -424,14 +424,14 @@ export default function TunnelPage() {
                     <Alert
                       type="error"
                       showIcon
-                      message={errorText(statusQuery.error, t('somethingWentWrong'))}
+                      title={errorText(statusQuery.error, t('somethingWentWrong'))}
                     />
                   )}
                   {status && !status.available && (
                     <Alert
                       type="warning"
                       showIcon
-                      message={t('pages.tunnel.unavailable')}
+                      title={t('pages.tunnel.unavailable')}
                       description={status.reason}
                     />
                   )}
@@ -439,7 +439,7 @@ export default function TunnelPage() {
                     <Alert
                       type={status.installed && status.engineReady ? 'success' : 'info'}
                       showIcon
-                      message={
+                      title={
                         status.installed && status.engineReady
                           ? t('pages.tunnel.engineInstalled')
                           : t('pages.tunnel.engineMissing')
@@ -571,12 +571,12 @@ export default function TunnelPage() {
                         {t('pages.tunnel.deploy')}
                       </Button>
                     </Space>
-                    {sshError && <Alert type="error" showIcon message={sshError} />}
+                    {sshError && <Alert type="error" showIcon title={sshError} />}
                     {sshResult && (
                       <Alert
                         type={sshResult.ok ? 'success' : 'error'}
                         showIcon
-                        message={
+                        title={
                           sshResult.ok ? t('pages.tunnel.sshOk') : t('pages.tunnel.actionFailed')
                         }
                         description={
@@ -673,7 +673,7 @@ export default function TunnelPage() {
                     type="error"
                     showIcon
                     style={{ marginBottom: 12 }}
-                    message={errorText(listQuery.error, t('somethingWentWrong'))}
+                    title={errorText(listQuery.error, t('somethingWentWrong'))}
                   />
                 )}
                 <Table<TunnelRow>

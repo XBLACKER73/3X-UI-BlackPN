@@ -13,7 +13,7 @@
   margin: 0;
   padding: 10px 12px;
   overflow: auto;
-  border: 1px solid rgba(128, 128, 128, 0.25);
+  border: 1px solid var(--ant-color-border-secondary);
   border-radius: 8px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
@@ -26,131 +26,318 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
   direction: ltr;
+  unicode-bidi: isolate;
 }
 
 .tunnel-page .tunnel-last-update {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  unicode-bidi: plaintext;
+}
+
+/* Monitoring: every colour and border comes from the AntD theme tokens, and
+   grids use fixed column counts so no row is ever left half empty. */
+
+.tunnel-page .tunnel-ltr {
+  unicode-bidi: isolate;
+}
+
+.tunnel-page .tunnel-peak {
+  unicode-bidi: plaintext;
+}
+
+.tunnel-page .tunnel-sep {
+  color: var(--ant-color-text-quaternary);
+}
+
+.tunnel-page .tunnel-monitor-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tunnel-page .tunnel-section-title {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ant-color-text);
 }
 
 .tunnel-page .tunnel-host-card {
-  padding: 10px 12px;
-  border: 1px solid rgba(128, 128, 128, 0.22);
+  container-type: inline-size;
+  padding: 12px;
+  border: 1px solid var(--ant-color-border-secondary);
   border-radius: 10px;
-}
-
-.tunnel-page .tunnel-host-title {
-  display: block;
-  margin-bottom: 8px;
-  font-size: 13px;
 }
 
 .tunnel-page .tunnel-host-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
-.tunnel-page .tunnel-monitor-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
-  gap: 16px;
+@container (min-width: 560px) {
+  .tunnel-page .tunnel-host-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.tunnel-page .tunnel-monitor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .tunnel-page .tunnel-monitor-card {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
   padding: 12px;
-  border: 1px solid rgba(128, 128, 128, 0.25);
+  border: 1px solid var(--ant-color-border-secondary);
   border-radius: 10px;
 }
 
 .tunnel-page .tunnel-monitor-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 8px 16px;
+}
+
+.tunnel-page .tunnel-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.tunnel-page .tunnel-name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--ant-color-text);
+  overflow-wrap: anywhere;
+}
+
+.tunnel-page .tunnel-id {
+  line-height: 22px;
+  color: var(--ant-color-text-secondary);
+}
+
+.tunnel-page .tunnel-tag {
+  margin-inline-end: 0;
+  font-size: 12px;
+  line-height: 20px;
+  unicode-bidi: plaintext;
 }
 
 .tunnel-page .tunnel-monitor-meta {
-  row-gap: 2px;
-  column-gap: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
   font-size: 12px;
+  line-height: 22px;
 }
 
-.tunnel-page .tunnel-traffic-warning {
-  font-size: 12px;
+.tunnel-page .tunnel-meta-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.tunnel-page .tunnel-meta-label {
+  color: var(--ant-color-text-secondary);
+}
+
+.tunnel-page .tunnel-meta-value {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--ant-color-text);
 }
 
 .tunnel-page .tunnel-chart-block {
   min-width: 0;
 }
 
-.tunnel-page .tunnel-chart-title {
-  margin-bottom: 2px;
-  font-size: 12px;
-  opacity: 0.75;
-}
-
 .tunnel-page .tunnel-chart-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  align-items: center;
   justify-content: space-between;
-  margin-bottom: 2px;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
+  gap: 4px 16px;
+  margin-bottom: 4px;
 }
 
+.tunnel-page .tunnel-chart-title {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--ant-color-text-secondary);
+}
+
+.tunnel-page .tunnel-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.tunnel-page .tunnel-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.tunnel-page .tunnel-legend-swatch {
+  flex: none;
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.tunnel-page .tunnel-legend-label {
+  color: var(--ant-color-text-secondary);
+}
+
+.tunnel-page .tunnel-legend-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ant-color-text);
+}
+
+.tunnel-page .tunnel-chart-unavailable {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 120px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--ant-color-fill-quaternary);
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.tunnel-page .tunnel-chart-unavailable > span {
+  min-width: 0;
+}
+
+.tunnel-page .tunnel-chart-unavailable .anticon {
+  flex: none;
+  font-size: 14px;
+  color: var(--ant-color-warning);
+}
+
+.tunnel-page .tunnel-stat-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tunnel-page .tunnel-speed-grid,
 .tunnel-page .tunnel-stat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
+@container (min-width: 500px) {
+  .tunnel-page .tunnel-speed-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 560px) {
+  .tunnel-page .tunnel-stat-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 1080px) {
+  .tunnel-page .tunnel-stat-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
 .tunnel-page .tunnel-stat-tile {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  padding: 8px 10px;
-  border: 1px solid rgba(128, 128, 128, 0.18);
+  padding: 10px 12px;
+  border: 1px solid var(--ant-color-border-secondary);
   border-radius: 8px;
-  background: rgba(128, 128, 128, 0.04);
+  background: var(--ant-color-fill-quaternary);
 }
 
 .tunnel-page .tunnel-stat-label {
   margin-bottom: 2px;
   overflow: hidden;
-  font-size: 11px;
-  opacity: 0.75;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ant-color-text-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .tunnel-page .tunnel-stat-value {
-  direction: ltr;
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
+  font-size: 16px;
   font-weight: 600;
+  line-height: 22px;
+  color: var(--ant-color-text);
   text-align: start;
-  unicode-bidi: isolate;
+  font-variant-numeric: tabular-nums;
 }
 
 .tunnel-page .tunnel-stat-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 4px;
   margin-top: 2px;
-  font-size: 11px;
-  opacity: 0.7;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--ant-color-text-tertiary);
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 640px) {
-  .tunnel-page .tunnel-monitor-grid {
-    grid-template-columns: 1fr;
+.tunnel-page .tunnel-net {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+}
+
+.tunnel-page .tunnel-net-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.tunnel-page .tunnel-net-part .anticon {
+  font-size: 11px;
+  color: var(--ant-color-text-tertiary);
+}
+
+@container (max-width: 420px) {
+  .tunnel-page .tunnel-stat-tile {
+    padding: 8px 10px;
   }
 
-  .tunnel-page .tunnel-monitor-card {
-    padding: 10px;
+  .tunnel-page .tunnel-stat-value {
+    font-size: 14px;
+    line-height: 20px;
   }
 }

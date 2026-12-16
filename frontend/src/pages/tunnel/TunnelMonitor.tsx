@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Card, Skeleton, Space, Tag, Typography, theme } from 'antd';
@@ -7,6 +8,7 @@ import {
   ArrowUpOutlined,
   DashboardOutlined,
   ReloadOutlined,
+  WarningOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 
@@ -91,6 +93,7 @@ interface SpeedSample {
 
 const METRICS_KEY = ['panel', 'tunnel', 'metrics'] as const;
 const SPEED_HISTORY_POINTS = 90;
+const EMPTY_HISTORY: SpeedSample[] = [];
 
 async function apiGet<T>(url: string): Promise<T> {
   const msg = await HttpUtil.get<T>(url, undefined, { silent: true });
@@ -103,47 +106,93 @@ function formatPercent(value: number): string {
   return `${value.toFixed(2)}%`;
 }
 
-function StatTile({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function Ltr({ children }: { children: ReactNode }) {
+  return (
+    <span className="tunnel-ltr" dir="ltr">
+      {children}
+    </span>
+  );
+}
+
+function Peak({ label }: { label: string }) {
+  const { t } = useTranslation();
+  return <span className="tunnel-peak">{t('pages.tunnel.peakValue', { value: label })}</span>;
+}
+
+function StatTile({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
   return (
     <div className="tunnel-stat-tile">
-      <div className="tunnel-stat-label">{label}</div>
-      <div className="tunnel-stat-value">{value}</div>
-      {sub && <div className="tunnel-stat-sub">{sub}</div>}
+      <div className="tunnel-stat-label" title={label}>
+        {label}
+      </div>
+      <div className="tunnel-stat-value">
+        <Ltr>{value}</Ltr>
+      </div>
+      {sub != null && <div className="tunnel-stat-sub">{sub}</div>}
     </div>
+  );
+}
+
+function MetaItem({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <span className="tunnel-meta-item">
+      <span className="tunnel-meta-label">{label}</span>
+      <Ltr>
+        <span className="tunnel-meta-value">{value}</span>
+      </Ltr>
+    </span>
   );
 }
 
 function HostMonitor({ host }: { host: HostMetrics }) {
   const { t } = useTranslation();
   const formatSpeed = useSpeedFormatter();
-  const peak = (value: string) => t('pages.tunnel.peakValue', { value });
-  const netSub = host.interface
-    ? `${host.interface} · ${peak(`${formatSpeed(host.peakRxSpeed)} / ${formatSpeed(host.peakTxSpeed)}`)}`
-    : peak(`${formatSpeed(host.peakRxSpeed)} / ${formatSpeed(host.peakTxSpeed)}`);
+  const netSub = (
+    <>
+      {host.interface && (
+        <>
+          <Ltr>{host.interface}</Ltr>
+          <span className="tunnel-sep" aria-hidden>
+            ·
+          </span>
+        </>
+      )}
+      <Peak label={`${formatSpeed(host.peakRxSpeed)} / ${formatSpeed(host.peakTxSpeed)}`} />
+    </>
+  );
   return (
     <div className="tunnel-host-card">
-      <Typography.Text strong className="tunnel-host-title">
-        {t('pages.tunnel.hostTitle')}
-      </Typography.Text>
+      <div className="tunnel-section-title">{t('pages.tunnel.hostTitle')}</div>
       <div className="tunnel-host-grid">
         <StatTile
           label={t('pages.tunnel.hostCpu')}
           value={formatPercent(host.cpuPercent)}
-          sub={peak(formatPercent(host.peakCpuPercent))}
+          sub={<Peak label={formatPercent(host.peakCpuPercent)} />}
         />
         <StatTile
           label={t('pages.tunnel.hostMem')}
           value={`${SizeFormatter.sizeFormat(host.memUsed)} / ${SizeFormatter.sizeFormat(host.memTotal)}`}
-          sub={peak(formatPercent(host.peakMemPercent))}
+          sub={<Peak label={formatPercent(host.peakMemPercent)} />}
         />
         <StatTile
           label={t('pages.tunnel.hostDisk')}
           value={`${SizeFormatter.sizeFormat(host.diskUsed)} / ${SizeFormatter.sizeFormat(host.diskTotal)}`}
-          sub={peak(formatPercent(host.peakDiskPercent))}
+          sub={<Peak label={formatPercent(host.peakDiskPercent)} />}
         />
         <StatTile
           label={t('pages.tunnel.hostNet')}
-          value={`↓ ${formatSpeed(host.rxSpeed)} · ↑ ${formatSpeed(host.txSpeed)}`}
+          value={
+            <span className="tunnel-net">
+              <span className="tunnel-net-part">
+                <ArrowDownOutlined aria-hidden />
+                {formatSpeed(host.rxSpeed)}
+              </span>
+              <span className="tunnel-net-part">
+                <ArrowUpOutlined aria-hidden />
+                {formatSpeed(host.txSpeed)}
+              </span>
+            </span>
+          }
           sub={netSub}
         />
         <StatTile
@@ -173,74 +222,90 @@ function TunnelMonitorCard({
   const formatSpeed = useSpeedFormatter();
   const downColor = token.colorInfo;
   const upColor = token.colorWarning;
-  const peak = (value: string) => t('pages.tunnel.peakValue', { value });
   const trafficKnown = tun.trafficAvailable || tun.trafficTotal > 0;
-  const trafficValue = (value: number) =>
-    trafficKnown ? SizeFormatter.sizeFormat(value) : '—';
+  const trafficValue = (value: number) => (trafficKnown ? SizeFormatter.sizeFormat(value) : '—');
   const speedValue = (value: number) =>
     tun.trafficAvailable || value > 0 ? formatSpeed(value) : '—';
-  const labels = history.map((sample) => dayjs(sample.t).format('HH:mm:ss'));
-  const showChart = history.length > 0;
+  const downData = useMemo(() => history.map((sample) => sample.down), [history]);
+  const upData = useMemo(() => history.map((sample) => sample.up), [history]);
+  const labels = useMemo(
+    () => history.map((sample) => dayjs(sample.t).format('HH:mm:ss')),
+    [history],
+  );
+  const state = tun.state || (tun.active ? 'active' : 'inactive');
+  const rawState = tun.rawState || (tun.rawActive ? 'active' : 'inactive');
+  const ramPercent =
+    host.memTotal > 0 ? `${((tun.memoryBytes / host.memTotal) * 100).toFixed(2)}%` : '';
 
   return (
     <div className="tunnel-monitor-card">
       <div className="tunnel-monitor-head">
-        <Space wrap size="small">
-          <Typography.Text strong>{tun.name || tun.id}</Typography.Text>
-          <Typography.Text type="secondary" className="tunnel-mono">
-            {tun.id}
-          </Typography.Text>
-          {tun.role && <Tag>{tun.role}</Tag>}
-          {tun.transport && <Tag color="blue">{tun.transport}</Tag>}
-          <Tag color={tun.active ? 'green' : 'default'}>
-            {tun.state || (tun.active ? 'active' : 'inactive')}
-          </Tag>
-          {tun.hasRaw && (
-            <Tag color={tun.rawActive ? 'green' : 'default'}>
-              {`${t('pages.tunnel.rawService')}: ${tun.rawState || (tun.rawActive ? 'active' : 'inactive')}`}
+        <div className="tunnel-identity">
+          <span className="tunnel-name">{tun.name || tun.id}</span>
+          {tun.name && <span className="tunnel-mono tunnel-id">{tun.id}</span>}
+          {tun.role && <Tag className="tunnel-tag">{tun.role}</Tag>}
+          {tun.transport && (
+            <Tag color="blue" className="tunnel-tag">
+              {tun.transport}
             </Tag>
           )}
-        </Space>
-        <Space wrap size="small" className="tunnel-monitor-meta">
-          <Typography.Text type="secondary">
-            {`${t('pages.tunnel.tunnelUptime')}: ${TimeFormatter.formatSecond(tun.uptimeSeconds)}`}
-          </Typography.Text>
-          <Typography.Text type="secondary">
-            {`${t('pages.tunnel.tunnelRestarts')}: ${tun.restarts}`}
-          </Typography.Text>
-          <Typography.Text type="secondary">
-            {`${t('pages.tunnel.tunnelTasks')}: ${tun.tasks}`}
-          </Typography.Text>
-          {tun.proxiesKnown && (
-            <Typography.Text type="secondary">
-              {`${t('pages.tunnel.tunnelProxies')}: ${tun.proxiesOnline}/${tun.proxiesTotal}`}
-            </Typography.Text>
+          <Tag color={tun.active ? 'green' : 'default'} className="tunnel-tag">
+            {state}
+          </Tag>
+          {tun.hasRaw && (
+            <Tag color={tun.rawActive ? 'green' : 'default'} className="tunnel-tag">
+              {`${t('pages.tunnel.rawService')}: ${rawState}`}
+            </Tag>
           )}
-        </Space>
+        </div>
+        <div className="tunnel-monitor-meta">
+          <MetaItem
+            label={t('pages.tunnel.tunnelUptime')}
+            value={TimeFormatter.formatSecond(tun.uptimeSeconds)}
+          />
+          <MetaItem label={t('pages.tunnel.tunnelRestarts')} value={String(tun.restarts)} />
+          <MetaItem label={t('pages.tunnel.tunnelTasks')} value={String(tun.tasks)} />
+          {tun.proxiesKnown && (
+            <MetaItem
+              label={t('pages.tunnel.tunnelProxies')}
+              value={`${tun.proxiesOnline}/${tun.proxiesTotal}`}
+            />
+          )}
+        </div>
       </div>
 
-      {!tun.trafficAvailable && (
-        <Typography.Text type="warning" className="tunnel-traffic-warning">
-          {t('pages.tunnel.trafficUnavailable')}
-        </Typography.Text>
-      )}
-
-      {showChart && (
+      {tun.trafficAvailable ? (
         <div className="tunnel-chart-block">
-          <div className="tunnel-chart-title">{t('pages.tunnel.speedChart')}</div>
           <div className="tunnel-chart-head">
-            <span style={{ color: downColor }}>
-              <ArrowDownOutlined aria-hidden /> {t('pages.tunnel.liveDownload')}:{' '}
-              {speedValue(tun.downloadSpeed)}
-            </span>
-            <span style={{ color: upColor }}>
-              <ArrowUpOutlined aria-hidden /> {t('pages.tunnel.liveUpload')}:{' '}
-              {speedValue(tun.uploadSpeed)}
-            </span>
+            <div className="tunnel-chart-title">{t('pages.tunnel.speedChart')}</div>
+            <div className="tunnel-chart-legend">
+              <span className="tunnel-legend-item">
+                <span
+                  className="tunnel-legend-swatch"
+                  style={{ background: downColor }}
+                  aria-hidden
+                />
+                <span className="tunnel-legend-label">{t('pages.tunnel.liveDownload')}</span>
+                <Ltr>
+                  <span className="tunnel-legend-value">{speedValue(tun.downloadSpeed)}</span>
+                </Ltr>
+              </span>
+              <span className="tunnel-legend-item">
+                <span
+                  className="tunnel-legend-swatch"
+                  style={{ background: upColor }}
+                  aria-hidden
+                />
+                <span className="tunnel-legend-label">{t('pages.tunnel.liveUpload')}</span>
+                <Ltr>
+                  <span className="tunnel-legend-value">{speedValue(tun.uploadSpeed)}</span>
+                </Ltr>
+              </span>
+            </div>
           </div>
           <Sparkline
-            data={history.map((sample) => sample.down)}
-            data2={history.map((sample) => sample.up)}
+            data={downData}
+            data2={upData}
             labels={labels}
             height={96}
             strokeWidth={1.75}
@@ -257,58 +322,96 @@ function TunnelMonitorCard({
             maxPoints={SPEED_HISTORY_POINTS}
           />
         </div>
+      ) : (
+        <div className="tunnel-chart-unavailable">
+          <WarningOutlined aria-hidden />
+          <span>{t('pages.tunnel.trafficUnavailable')}</span>
+        </div>
       )}
 
-      <div className="tunnel-stat-grid">
-        <StatTile
-          label={t('pages.tunnel.liveDownload')}
-          value={speedValue(tun.downloadSpeed)}
-        />
-        <StatTile label={t('pages.tunnel.liveUpload')} value={speedValue(tun.uploadSpeed)} />
-        <StatTile
-          label={t('pages.tunnel.peakDownload')}
-          value={speedValue(tun.peakDownloadSpeed)}
-        />
-        <StatTile label={t('pages.tunnel.peakUpload')} value={speedValue(tun.peakUploadSpeed)} />
-        <StatTile
-          label={t('pages.tunnel.trafficIn')}
-          value={trafficValue(tun.trafficIn)}
-        />
-        <StatTile
-          label={t('pages.tunnel.trafficOut')}
-          value={trafficValue(tun.trafficOut)}
-        />
-        <StatTile
-          label={t('pages.tunnel.trafficTotal')}
-          value={trafficValue(tun.trafficTotal)}
-        />
-        <StatTile
-          label={t('pages.tunnel.cpuUsage')}
-          value={formatPercent(tun.cpuPercent)}
-          sub={peak(formatPercent(tun.peakCpuPercent))}
-        />
-        <StatTile
-          label={t('pages.tunnel.ramUsage')}
-          value={SizeFormatter.sizeFormat(tun.memoryBytes)}
-          sub={`${host.memTotal > 0 ? `${((tun.memoryBytes / host.memTotal) * 100).toFixed(2)}% · ` : ''}${peak(SizeFormatter.sizeFormat(tun.peakMemoryBytes))}`}
-        />
-        <StatTile
-          label={t('pages.tunnel.diskUsage')}
-          value={SizeFormatter.sizeFormat(tun.diskBytes)}
-          sub={peak(SizeFormatter.sizeFormat(tun.peakDiskBytes))}
-        />
+      <div className="tunnel-stat-groups">
+        <div className="tunnel-speed-grid">
+          <StatTile label={t('pages.tunnel.liveDownload')} value={speedValue(tun.downloadSpeed)} />
+          <StatTile label={t('pages.tunnel.liveUpload')} value={speedValue(tun.uploadSpeed)} />
+          <StatTile
+            label={t('pages.tunnel.peakDownload')}
+            value={speedValue(tun.peakDownloadSpeed)}
+          />
+          <StatTile label={t('pages.tunnel.peakUpload')} value={speedValue(tun.peakUploadSpeed)} />
+        </div>
+        <div className="tunnel-stat-grid">
+          <StatTile label={t('pages.tunnel.trafficIn')} value={trafficValue(tun.trafficIn)} />
+          <StatTile label={t('pages.tunnel.trafficOut')} value={trafficValue(tun.trafficOut)} />
+          <StatTile label={t('pages.tunnel.trafficTotal')} value={trafficValue(tun.trafficTotal)} />
+          <StatTile
+            label={t('pages.tunnel.cpuUsage')}
+            value={formatPercent(tun.cpuPercent)}
+            sub={<Peak label={formatPercent(tun.peakCpuPercent)} />}
+          />
+          <StatTile
+            label={t('pages.tunnel.ramUsage')}
+            value={SizeFormatter.sizeFormat(tun.memoryBytes)}
+            sub={
+              <>
+                {ramPercent && (
+                  <>
+                    <Ltr>{ramPercent}</Ltr>
+                    <span className="tunnel-sep" aria-hidden>
+                      ·
+                    </span>
+                  </>
+                )}
+                <Peak label={SizeFormatter.sizeFormat(tun.peakMemoryBytes)} />
+              </>
+            }
+          />
+          <StatTile
+            label={t('pages.tunnel.diskUsage')}
+            value={SizeFormatter.sizeFormat(tun.diskBytes)}
+            sub={<Peak label={SizeFormatter.sizeFormat(tun.peakDiskBytes)} />}
+          />
+        </div>
       </div>
     </div>
   );
 }
 
+function appendHistory(
+  prev: Record<string, SpeedSample[]>,
+  response: TunnelMetricsResponse,
+): Record<string, SpeedSample[]> {
+  if (!response.available) return prev;
+  let changed = false;
+  const next: Record<string, SpeedSample[]> = {};
+  for (const tun of response.tunnels) {
+    const old = prev[tun.id] ?? EMPTY_HISTORY;
+    const last = old[old.length - 1];
+    if (last && last.t >= response.sampledAt) {
+      next[tun.id] = old;
+      continue;
+    }
+    next[tun.id] = [
+      ...old,
+      { t: response.sampledAt, down: tun.downloadSpeed || 0, up: tun.uploadSpeed || 0 },
+    ].slice(-SPEED_HISTORY_POINTS);
+    changed = true;
+  }
+  if (Object.keys(prev).length !== Object.keys(next).length) changed = true;
+  return changed ? next : prev;
+}
+
 export default function TunnelMonitor({ enabled }: { enabled: boolean }) {
   const { t } = useTranslation();
   const [history, setHistory] = useState<Record<string, SpeedSample[]>>({});
+  const [refreshing, setRefreshing] = useState(false);
 
   const metricsQuery = useQuery({
     queryKey: METRICS_KEY,
-    queryFn: () => apiGet<TunnelMetricsResponse>('/panel/api/tunnel/metrics'),
+    queryFn: async () => {
+      const next = await apiGet<TunnelMetricsResponse>('/panel/api/tunnel/metrics');
+      setHistory((prev) => appendHistory(prev, next));
+      return next;
+    },
     enabled,
     refetchInterval: enabled ? 2000 : false,
     refetchIntervalInBackground: false,
@@ -316,31 +419,13 @@ export default function TunnelMonitor({ enabled }: { enabled: boolean }) {
 
   const data = metricsQuery.data;
 
-  useEffect(() => {
-    if (!data?.available) return;
-    setHistory((prev) => {
-      let changed = false;
-      const next: Record<string, SpeedSample[]> = {};
-      for (const tun of data.tunnels) {
-        const old = prev[tun.id] ?? [];
-        const last = old[old.length - 1];
-        if (last && last.t >= data.sampledAt) {
-          next[tun.id] = old;
-          continue;
-        }
-        next[tun.id] = [
-          ...old,
-          { t: data.sampledAt, down: tun.downloadSpeed || 0, up: tun.uploadSpeed || 0 },
-        ].slice(-SPEED_HISTORY_POINTS);
-        changed = true;
-      }
-      if (Object.keys(prev).length !== Object.keys(next).length) changed = true;
-      return changed ? next : prev;
-    });
-  }, [data]);
-
-  const refresh = () => {
-    void metricsQuery.refetch();
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      await metricsQuery.refetch();
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   return (
@@ -363,21 +448,21 @@ export default function TunnelMonitor({ enabled }: { enabled: boolean }) {
           )}
           <Button
             icon={<ReloadOutlined aria-hidden />}
-            loading={metricsQuery.isFetching}
+            loading={refreshing}
             disabled={!enabled}
             aria-label={t('pages.tunnel.refresh')}
             title={t('pages.tunnel.refresh')}
-            onClick={refresh}
+            onClick={() => void refresh()}
           />
         </Space>
       }
     >
-      <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
+      <div className="tunnel-monitor-body">
         {metricsQuery.isError && (
           <Alert
             type="error"
             showIcon
-            message={
+            title={
               metricsQuery.error instanceof Error && metricsQuery.error.message
                 ? metricsQuery.error.message
                 : t('somethingWentWrong')
@@ -386,7 +471,12 @@ export default function TunnelMonitor({ enabled }: { enabled: boolean }) {
         )}
         {!data && metricsQuery.isLoading && <Skeleton active paragraph={{ rows: 3 }} />}
         {data && !data.available && (
-          <Alert type="warning" showIcon message={t('pages.tunnel.unavailable')} description={data.reason} />
+          <Alert
+            type="warning"
+            showIcon
+            title={t('pages.tunnel.unavailable')}
+            description={data.reason}
+          />
         )}
         {data?.available && (
           <>
@@ -397,20 +487,20 @@ export default function TunnelMonitor({ enabled }: { enabled: boolean }) {
             {data.tunnels.length === 0 ? (
               <Typography.Text type="secondary">{t('pages.tunnel.noTunnels')}</Typography.Text>
             ) : (
-              <div className="tunnel-monitor-grid">
+              <div className="tunnel-monitor-list">
                 {data.tunnels.map((tun) => (
                   <TunnelMonitorCard
                     key={tun.id}
                     tun={tun}
                     host={data.host}
-                    history={history[tun.id] ?? []}
+                    history={history[tun.id] ?? EMPTY_HISTORY}
                   />
                 ))}
               </div>
             )}
           </>
         )}
-      </Space>
+      </div>
     </Card>
   );
 }
