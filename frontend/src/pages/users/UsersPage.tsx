@@ -122,8 +122,12 @@ export default function UsersPage() {
         disabled: Boolean(values.disabled),
       };
       const msg = editing
-        ? await HttpUtil.post<PanelUser>(`/panel/api/users/${editing.id}/update`, payload)
-        : await HttpUtil.post<PanelUser>('/panel/api/users', payload);
+        ? await HttpUtil.post<PanelUser>(`/panel/api/users/${editing.id}/update`, payload, {
+            headers: { 'Content-Type': 'application/json' },
+          })
+        : await HttpUtil.post<PanelUser>('/panel/api/users', payload, {
+            headers: { 'Content-Type': 'application/json' },
+          });
       if (msg.success) {
         messageApi.success(msg.msg || t('pages.users.saved'));
         setModalOpen(false);
