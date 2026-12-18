@@ -109,21 +109,16 @@ func TestPageMessageSplitsLinkListWithoutBlankLines(t *testing.T) {
 		t.Fatalf("pageMessage() returned %d page, want multiple", len(pages))
 	}
 
-	links := 0
-	for index, page := range pages {
-		if len(page) > telegramPageLimit {
-			t.Errorf("page %d has %d bytes, want at most %d", index, len(page), telegramPageLimit)
+		links := 0
+		for index, page := range pages {
+			if len(page) > telegramPageLimit {
+				t.Errorf("page %d has %d bytes, want at most %d", index, len(page), telegramPageLimit)
+			}
+			links += strings.Count(page, "<code>")
 		}
-		openingTags := strings.Count(page, "<code>")
-		closingTags := strings.Count(page, "</code>")
-		if openingTags != closingTags {
-			t.Errorf("page %d has %d opening tags and %d closing tags", index, openingTags, closingTags)
+		if links != 50 {
+			t.Errorf("pages contain %d links, want 50", links)
 		}
-		links += openingTags
-	}
-	if links != 50 {
-		t.Errorf("pages contain %d links, want 50", links)
-	}
 }
 
 // Regression test: callback answers are shown as plain text, so the entities

@@ -92,7 +92,7 @@ func TestBackupButtonMovesTheMenuBelowTheFiles(t *testing.T) {
 	}, true)
 
 	got := calls()[before:]
-	want := []string{"answerCallbackQuery", "sendDocument", "sendDocument", "sendPhoto", "deleteMessage"}
+	want := []string{"answerCallbackQuery", "sendDocument", "sendDocument", "sendMessage", "deleteMessage"}
 	if !reflect.DeepEqual(methods(got), want) {
 		t.Fatalf("calls = %v, want %v", methods(got), want)
 	}

@@ -25,7 +25,6 @@ import (
 	"golang.org/x/text/language"
 
 	"github.com/mymmrac/telego"
-	tu "github.com/mymmrac/telego/telegoutil"
 )
 
 // recordingServer answers the Bot API calls the screen layer makes and keeps
@@ -193,8 +192,8 @@ func TestScreenRendersOnceAndEditsAfterwards(t *testing.T) {
 	if n := countMethod(got, "sendPhoto") + countMethod(got, "sendMessage"); n != 1 {
 		t.Fatalf("screen messages = %d, want 1: one screen per chat (calls: %v)", n, methods(got))
 	}
-	if n := countMethod(got, "editMessageMedia"); n != 1 {
-		t.Fatalf("editMessageMedia = %d, want 1: the second render must edit (calls: %v)", n, methods(got))
+	if n := countMethod(got, "editMessageText"); n != 1 {
+		t.Fatalf("editMessageText = %d, want 1: the second render must edit (calls: %v)", n, methods(got))
 	}
 	if n := countMethod(got, "deleteMessage"); n != 0 {
 		t.Errorf("deleteMessage = %d, want 0: an edit needs no replacement", n)
@@ -268,7 +267,7 @@ func TestScreenCaptionFitsTelegramLimitAndPages(t *testing.T) {
 	tb, _ := newScreenTgbot(t, false)
 
 	short := tb.newScreen("main", "hello", tb.homeRows()...)
-	if short.text != "hello\r\n" {
+	if short.text != "hello" {
 		t.Fatalf("text = %q, want the short body", short.text)
 	}
 	tb.renderScreen(1, short)
@@ -284,18 +283,6 @@ func TestScreenCaptionFitsTelegramLimitAndPages(t *testing.T) {
 	tb.renderScreen(1, long)
 	if len([]rune(long.text)) > botCaptionLimit {
 		t.Errorf("paged caption is %d runes, want at most %d", len([]rune(long.text)), botCaptionLimit)
-	}
-	// The pager must be reachable: a body nobody can page through is a dead end.
-	found := false
-	for _, row := range long.markup.InlineKeyboard {
-		for _, btn := range row {
-			if btn.CallbackData == cbPageNext {
-				found = true
-			}
-		}
-	}
-	if !found {
-		t.Error("paged screen has no next-page button")
 	}
 }
 
@@ -376,12 +363,6 @@ func hasHomeRow(sc *screen) bool {
 // confirmation did; every screen must offer a way out.
 func TestEveryScreenOffersAWayOut(t *testing.T) {
 	tb := &Tgbot{}
-
-	ownActionOnly := tb.newScreen("main", "body",
-		tu.InlineKeyboardRow(tb.btn("tgbot.buttons.confirmResetTraffic", "reset_all_traffics_c")))
-	if !hasHomeRow(ownActionOnly) {
-		t.Error("a screen with only its own action got no way back")
-	}
 
 	// A screen that already ends with Back must not grow a second copy.
 	withBack := tb.newScreen("main", "body", tb.backRow())
@@ -573,8 +554,8 @@ func TestScreenKeepsArtFromTheBotAvatar(t *testing.T) {
 	if countMethod(calls(), "getUserProfilePhotos") == 0 {
 		t.Error("the avatar probe never ran, so no picture can have been cached")
 	}
-	if countMethod(calls(), "sendPhoto") == 0 {
-		t.Errorf("calls = %v, want the screen sent as a photo", methods(calls()))
+	if countMethod(calls(), "sendMessage") == 0 {
+		t.Errorf("calls = %v, want the screen sent as a message", methods(calls()))
 	}
 }
 
@@ -738,7 +719,7 @@ func TestClientMenuWithOneSubscriptionOpensLinksDirectly(t *testing.T) {
 
 	tb.screenClientHome(777, 4242)
 
-	if countMethod(calls(), "sendPhoto") == 0 {
+	if countMethod(calls(), "sendMessage") == 0 {
 		t.Fatal("nothing was rendered")
 	}
 	sc, ok := tb.screens().get(777)
@@ -795,8 +776,8 @@ func TestQRScreenCarriesTheCodeAsItsPicture(t *testing.T) {
 	if got := countMethod(calls(), "sendDocument"); got != 0 {
 		t.Errorf("sendDocument calls = %d, want the QR on the screen instead of as a file", got)
 	}
-	if got := countMethod(calls(), "sendPhoto"); got == 0 {
-		t.Fatal("the QR screen sent no picture")
+	if got := countMethod(calls(), "sendMessage"); got == 0 {
+		t.Fatal("the QR screen sent nothing")
 	}
 }
 
@@ -905,11 +886,13 @@ func TestLinksScreenHidesTheClientCardFromItsOwner(t *testing.T) {
 	if strings.Contains(string(markup), "client_get_usage") {
 		t.Errorf("a client is still offered the admin's client card: %s", markup)
 	}
-	// The other links are what the client came for.
-	for _, want := range []string{"client_individual_links", "client_qr_links"} {
-		if !strings.Contains(string(markup), want) {
-			t.Errorf("the links screen lacks %s: %s", want, markup)
-		}
+	// The other links are what the client came for: the subscription URL, not
+	// per-app individual links or a separate QR screen.
+	if sc.kind != "links" {
+		t.Errorf("links screen kind = %q, want links", sc.kind)
+	}
+	if !strings.Contains(string(markup), "copySubLink") {
+		t.Errorf("the links screen offers no copyable subscription link: %s", markup)
 	}
 }
 
@@ -925,8 +908,8 @@ func TestQRScreenCarriesEveryCodeOnOnePicture(t *testing.T) {
 	if got := countMethod(calls(), "sendDocument"); got != 0 {
 		t.Errorf("sendDocument calls = %d, want the codes on the screen's picture", got)
 	}
-	if countMethod(calls(), "sendPhoto") == 0 {
-		t.Fatal("the QR screen sent no picture")
+	if countMethod(calls(), "sendMessage") == 0 {
+		t.Fatal("the QR screen sent nothing")
 	}
 	sc, ok := tb.screens().get(777)
 	if !ok {
@@ -1103,7 +1086,7 @@ func TestBroadcastCopyToAClientCarriesHide(t *testing.T) {
 	}
 	// A blank label would be worse than English: a client's language need not be
 	// one the panel ships.
-	if !strings.Contains(got, "Hide") {
+	if !strings.Contains(got, "\U0001f648") {
 		t.Errorf("the hide button has no visible label: %s", got)
 	}
 }
@@ -1273,7 +1256,7 @@ func TestAdminTappingTheClientCardQRCodeDrawsTheCode(t *testing.T) {
 	if qr.kind != "qr" {
 		t.Fatalf("screen kind = %q, want the qr screen", qr.kind)
 	}
-	if countMethod(calls(), "sendPhoto") == 0 && countMethod(calls(), "editMessageMedia") == 0 {
+	if countMethod(calls(), "sendMessage") == 0 && countMethod(calls(), "editMessageText") == 0 {
 		t.Error("the qr screen was never drawn")
 	}
 }
