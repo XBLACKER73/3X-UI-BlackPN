@@ -132,7 +132,7 @@ func TestFailedCommandScreenSendKeepsPreviousMenu(t *testing.T) {
 	tb := initReportDB(t)
 	setTestAdmins(t, 1)
 	tb.resolveScreenArt()
-	previous := &screen{msgID: 333, kind: "main", hasPhoto: true, photo: "avatar", text: "previous menu"}
+	previous := &screen{msgID: 333, kind: "main", text: "previous menu"}
 	tb.screens().put(500, previous)
 	tb.answerCommand(&telego.Message{MessageID: 444, Chat: telego.Chat{ID: 500, Type: "private"}, From: &telego.User{ID: 1}, Text: "/start"}, 500, true)
 	current, ok := tb.screens().get(500)

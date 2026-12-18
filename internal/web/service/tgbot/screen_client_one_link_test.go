@@ -3,7 +3,6 @@ package tgbot
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
@@ -115,90 +114,5 @@ func TestSplitEmailIndex(t *testing.T) {
 			t.Errorf("splitEmailIndex(%q) = (%q, %d, %v), want (%q, %d, %v)",
 				tc.arg, email, index, ok, tc.wantEmail, tc.wantIndex, tc.wantOK)
 		}
-	}
-}
-
-// "Get one" on a config attached to two inbounds offers each by the name its
-// app will show, and the chosen one comes back with its own QR as the picture.
-func TestGetOneOffersEachLinkAndShowsTheChosenOne(t *testing.T) {
-	tb, _ := newScreenTgbot(t, false)
-	initReportDB(t)
-	setTestAdmins(t)
-	seedLinkedClient(t, 4242, "pick@x", "Alpha", "Beta")
-
-	tapClientLinks(t, tb, 4242, "client_one_link pick@x")
-	sc, ok := tb.screens().get(4242)
-	if !ok {
-		t.Fatal("the picker was not drawn")
-	}
-	var picked []string
-	for _, row := range sc.markup.InlineKeyboard {
-		for _, button := range row {
-			if strings.HasPrefix(button.CallbackData, "link_one pick@x ") {
-				picked = append(picked, button.Text+" → "+button.CallbackData)
-			}
-		}
-	}
-	if len(picked) != 2 || !strings.Contains(picked[0], "Alpha") || !strings.Contains(picked[1], "Beta") {
-		t.Fatalf("picker offers %v, want Alpha then Beta", picked)
-	}
-
-	tapClientLinks(t, tb, 4242, "link_one pick@x 1")
-	sc, _ = tb.screens().get(4242)
-	if !strings.Contains(sc.qrSource, "vless://") || !strings.Contains(sc.qrSource, ":4431") {
-		t.Fatalf("the QR encodes %q, want Beta's link on port 4431", sc.qrSource)
-	}
-	if sc.qrPicture == nil || !strings.Contains(sc.body, "Beta") {
-		t.Errorf("the chosen link is not on the screen: body %q", sc.body)
-	}
-}
-
-// VMess keeps its remark inside the base64 body, not after "#", so a picker that
-// read only fragments listed every VMess inbound as the same "VMESS".
-func TestGetOneNamesVMessLinksByTheirRemark(t *testing.T) {
-	tb, _ := newScreenTgbot(t, false)
-	initReportDB(t)
-	setTestAdmins(t)
-	seedLinkedClientOn(t, model.VMESS, 4242, "vm@x", "Alpha", "Beta")
-
-	tapClientLinks(t, tb, 4242, "client_one_link vm@x")
-	sc, ok := tb.screens().get(4242)
-	if !ok {
-		t.Fatal("the picker was not drawn")
-	}
-	var labels []string
-	for _, row := range sc.markup.InlineKeyboard {
-		for _, button := range row {
-			if strings.HasPrefix(button.CallbackData, "link_one vm@x ") {
-				labels = append(labels, button.Text)
-			}
-		}
-	}
-	if len(labels) != 2 || !strings.Contains(labels[0], "Alpha") || !strings.Contains(labels[1], "Beta") {
-		t.Fatalf("picker offers %q, want Alpha then Beta", labels)
-	}
-}
-
-// One link is nothing to choose from, so the picker opens it at once; a stale
-// index from an inbound since removed is refused rather than shown.
-func TestGetOneOpensASingleLinkAndRefusesAStaleIndex(t *testing.T) {
-	tb, calls := newScreenTgbot(t, false)
-	initReportDB(t)
-	setTestAdmins(t)
-	seedLinkedClient(t, 4242, "solo@x", "Only")
-
-	tapClientLinks(t, tb, 4242, "client_one_link")
-	sc, ok := tb.screens().get(4242)
-	if !ok || !strings.Contains(sc.qrSource, ":4430") {
-		t.Fatalf("the single link did not open directly: %v", methods(calls()))
-	}
-
-	before := len(calls())
-	tapClientLinks(t, tb, 4242, "link_one solo@x 3")
-	if got := countMethod(calls()[before:], "sendMessage"); got != 1 {
-		t.Errorf("a stale index sent %v, want one notice", methods(calls()[before:]))
-	}
-	if sc, _ := tb.screens().get(4242); !strings.Contains(sc.qrSource, ":4430") {
-		t.Errorf("a stale index replaced the screen with %q", sc.qrSource)
 	}
 }

@@ -86,11 +86,11 @@ func TestAddClientStartsOnADraftWithNoInboundChosen(t *testing.T) {
 		t.Fatal("the add-client flow drew no screen")
 	}
 	// The draft card is shown, and nothing is attached yet.
-	if !strings.Contains(sc.pages[0], "newclient") && !strings.Contains(sc.pages[0], "Email") {
-		t.Errorf("the first screen is not the draft card: %s", sc.pages[0])
+	if !strings.Contains(sc.text, "newclient") && !strings.Contains(sc.text, "Email") {
+		t.Errorf("the first screen is not the draft card: %s", sc.text)
 	}
-	if strings.Contains(sc.pages[0], "pickInbound") || strings.Contains(sc.pages[0], "Pick the inbound") {
-		t.Errorf("the flow still opens on an inbound picker: %s", sc.pages[0])
+	if strings.Contains(sc.text, "pickInbound") || strings.Contains(sc.text, "Pick the inbound") {
+		t.Errorf("the flow still opens on an inbound picker: %s", sc.text)
 	}
 	markup, _ := json.Marshal(sc.markup)
 	if !strings.Contains(string(markup), "add_client_attach_more") {

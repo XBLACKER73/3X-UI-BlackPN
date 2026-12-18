@@ -169,9 +169,10 @@ func (t *Tgbot) ownClientTraffic(chatID int64, email string) *xray.ClientTraffic
 	return nil
 }
 
-// screenClientLinks draws the subscription and the links of a client.
+// screenClientLinks draws ONLY the subscription URL and its QR — the single
+// delivery method for a purchased plan. No individual configs, no per-app links.
 func (t *Tgbot) screenClientLinks(chatID int64, email string) {
-	subURL, subJSON, err := t.buildSubscriptionURLs(email)
+	subURL, _, err := t.buildSubscriptionURLs(email)
 	if err != nil {
 		t.sendNotice(chatID, t.I18nBot("tgbot.answers.errorOperation"))
 		return
@@ -182,75 +183,14 @@ func (t *Tgbot) screenClientLinks(chatID int64, email string) {
 		body = t.clientCard(own) + "\n"
 	}
 	body += t.I18nBot("tgbot.messages.subURL", "URL=="+subURL)
-	if subJSON != "" {
-		body += t.I18nBot("tgbot.messages.jsonURL", "URL=="+subJSON)
-	}
 	body += t.I18nBot("tgbot.messages.refreshedOn", "Time=="+time.Now().Format("2006-01-02 15:04:05"))
-	rows := t.linkCopyButtons(subURL, subJSON)
-	rows = append(rows,
-		tu.InlineKeyboardRow(t.btn("tgbot.buttons.individualLinks", t.encodeQuery("client_individual_links "+email))),
-		tu.InlineKeyboardRow(
-			t.btn("tgbot.buttons.getOneConfig", t.encodeQuery("client_one_link "+email)),
-			t.btn("tgbot.buttons.qrCode", t.encodeQuery("client_qr_links "+email)),
-		),
-	)
-	// The client card is admin-only; a client's own usage is already above.
-	if own == nil {
-		rows = append(rows, tu.InlineKeyboardRow(
-			t.btn("tgbot.buttons.clientCard", t.encodeQuery("client_get_usage "+email))))
-	}
+	rows := t.linkCopyButtons(subURL)
 	rows = append(rows, t.backRow())
 	t.renderScreen(chatID, t.newScreen("links", body, rows...))
 }
 
-// screenIndividualLinks renders the per-app links of the subscription as one
-// (paged) message instead of one message per app.
-func (t *Tgbot) screenIndividualLinks(chatID int64, email string) {
-	subURL, _, err := t.buildSubscriptionURLs(email)
-	if err != nil {
-		t.sendNotice(chatID, t.I18nBot("tgbot.answers.errorOperation"))
-		return
-	}
-	links, err := t.clientSubLinks(email, subURL)
-	if err != nil || len(links) == 0 {
-		t.sendNotice(chatID, t.I18nBot("tgbot.noResult"))
-		return
-	}
-	var body strings.Builder
-	body.WriteString(t.clientHeader(email))
-	body.WriteString(html.EscapeString(t.I18nBot("tgbot.buttons.individualLinks")) + "\n\n")
-	for _, link := range links {
-		body.WriteString("<code>" + html.EscapeString(link) + "</code>\n")
-	}
-	t.renderScreen(chatID, t.newScreen("links", body.String(), t.individualLinksRows()...))
-}
-
-// linkCopyButtons is the links screen's fastest path: copy the subscription (or
-// its JSON) with one tap instead of selecting text out of the message on a
-// phone. A link too long for Telegram's copy button is simply left to the code
-// block the screen already prints.
-func (t *Tgbot) linkCopyButtons(subURL, jsonURL string) [][]telego.InlineKeyboardButton {
-	var row []telego.InlineKeyboardButton
-	if button, ok := copyButton(t.I18nBot("tgbot.buttons.copySubLink"), subURL); ok {
-		row = append(row, button)
-	}
-	if button, ok := copyButton(t.I18nBot("tgbot.buttons.copyJsonLink"), jsonURL); ok {
-		row = append(row, button)
-	}
-	if len(row) == 0 {
-		return nil
-	}
-	return [][]telego.InlineKeyboardButton{tu.InlineKeyboardRow(row...)}
-}
-
-// individualLinksRows is the individual-links screen's keyboard: exactly one
-// control, the shared back row, since a second "Links" button was a duplicate.
-func (t *Tgbot) individualLinksRows() [][]telego.InlineKeyboardButton {
-	return [][]telego.InlineKeyboardButton{t.backRow()}
-}
-
-// screenClientQR renders the subscription QR as the screen picture and leaves
-// the individual QRs to a document, so one screen covers the tap.
+// screenClientQR renders the subscription QR as the screen picture with the
+// subscription URL as its caption — one code, one link.
 func (t *Tgbot) screenClientQR(chatID int64, email string) {
 	subURL, _, err := t.buildSubscriptionURLs(email)
 	if err != nil {
@@ -259,26 +199,25 @@ func (t *Tgbot) screenClientQR(chatID int64, email string) {
 	}
 	body := t.clientScreenBody(email, t.I18nBot("tgbot.answers.qrCodeForClient", "Email=="+email))
 	body += t.I18nBot("tgbot.messages.subURL", "URL=="+subURL)
-	rows := t.linkCopyButtons(subURL, "")
-	rows = append(rows,
-		tu.InlineKeyboardRow(t.btn("tgbot.buttons.individualLinks", t.encodeQuery("client_individual_links "+email))),
-		t.backRow(),
-	)
-	// One picture carrying every code the bot once sent as separate documents;
-	// tiles carry no text (they are scanned), so the caption legend numbers them.
-	codes := t.subscriptionQRCodes(email, subURL)
-	if len(codes) == 0 {
-		t.sendNotice(chatID, t.I18nBot("tgbot.answers.errorOperation"))
-		return
-	}
-	sc := t.newScreen("qr", body+t.qrCodeLegend(codes), rows...)
-	sc.qrPicture = qrSheetPicture(codes)
-	sc.qrSource = subURL
-	if sc.qrPicture == nil {
-		t.sendNotice(chatID, t.I18nBot("tgbot.answers.errorOperation"))
-		return
-	}
+	body += t.I18nBot("tgbot.messages.refreshedOn", "Time=="+time.Now().Format("2006-01-02 15:04:05"))
+	rows := t.linkCopyButtons(subURL)
+	rows = append(rows, t.backRow())
+	sc := t.newScreen("qr", body, rows...)
 	t.renderScreen(chatID, sc)
+}
+
+// linkCopyButtons is the fastest path: copy the subscription URL with one tap
+// instead of selecting text out of the message on a phone. A link too long for
+// Telegram's copy button is simply left to the code block the screen already prints.
+func (t *Tgbot) linkCopyButtons(subURL string) [][]telego.InlineKeyboardButton {
+	var row []telego.InlineKeyboardButton
+	if button, ok := copyButton(t.I18nBot("tgbot.buttons.copySubLink"), subURL); ok {
+		row = append(row, button)
+	}
+	if len(row) == 0 {
+		return nil
+	}
+	return [][]telego.InlineKeyboardButton{tu.InlineKeyboardRow(row...)}
 }
 
 // renderPickerOnClient redraws the client card with a picker's rows appended, so
@@ -416,16 +355,13 @@ func (t *Tgbot) openOwnClientScreen(chatID, tgUserID int64, action string) {
 	t.renderScreen(chatID, t.newScreen("links", t.I18nBot("tgbot.commands.pleaseChoose"), rows...))
 }
 
-// openClientAction opens one per-client screen by name.
+// openClientAction opens one per-client screen by name. Only subscription links
+// and QR remain — individual configs are removed.
 func (t *Tgbot) openClientAction(chatID int64, action, email string) {
 	switch action {
 	case "client_sub_links":
 		t.screenClientLinks(chatID, email)
-	case "client_individual_links":
-		t.screenIndividualLinks(chatID, email)
 	case "client_qr_links":
 		t.screenClientQR(chatID, email)
-	case "client_one_link":
-		t.screenOneLinkPicker(chatID, email)
 	}
 }

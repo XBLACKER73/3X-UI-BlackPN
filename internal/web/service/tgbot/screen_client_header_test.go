@@ -64,10 +64,10 @@ func TestLinkPagesCarryTheHeader(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, data := range []string{"client_sub_links pages@x", "client_individual_links pages@x"} {
+	for _, data := range []string{"client_sub_links pages@x"} {
 		tapClientLinks(t, tb, 4242, data)
 		sc, ok := tb.screens().get(4242)
-		if !ok || !strings.Contains(sc.body, "10 GB") {
+		if !ok || !strings.Contains(sc.text, "10 GB") {
 			t.Errorf("%q drew no header with the quota left: %+v", data, sc)
 		}
 	}

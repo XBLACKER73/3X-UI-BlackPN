@@ -572,41 +572,11 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 					return
 				}
 				t.chooseInboundClient(callbackQuery, chatId, inboundIdInt, "client_sub_links")
-			case "get_clients_for_individual":
-				inboundIdInt, err := strconv.Atoi(dataArray[1])
-				if err != nil {
-					t.sendCallbackAnswerTgBot(callbackQuery.ID, err.Error())
-					return
-				}
-				t.chooseInboundClient(callbackQuery, chatId, inboundIdInt, "client_individual_links")
-			case "get_clients_for_qr":
-				inboundIdInt, err := strconv.Atoi(dataArray[1])
-				if err != nil {
-					t.sendCallbackAnswerTgBot(callbackQuery.ID, err.Error())
-					return
-				}
-				t.chooseInboundClient(callbackQuery, chatId, inboundIdInt, "client_qr_links")
 			case "client_sub_links":
 				t.screenClientLinks(chatId, email)
 				return
-			case "client_individual_links":
-				t.screenIndividualLinks(chatId, email)
-				return
 			case "client_qr_links":
 				t.screenClientQR(chatId, email)
-				return
-			case "client_one_link":
-				t.answerSilent(callbackQuery.ID)
-				t.screenOneLinkPicker(chatId, email)
-				return
-			case "link_one":
-				_, target, index, ok := splitClientLinkCallback(decodedQuery)
-				if !ok {
-					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.errorOperation"))
-					return
-				}
-				t.answerSilent(callbackQuery.ID)
-				t.screenOneLink(chatId, target, index)
 				return
 			case "client_get_usage":
 				t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.messages.email", "Email=="+email))
@@ -1196,7 +1166,7 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 				return
 			case "get_inbounds":
 				t.screenInbounds(chatId, callbackQuery.From.ID)
-			case "admin_client_sub_links", "admin_client_individual_links", "admin_client_qr_links":
+			case "admin_client_sub_links":
 				t.browseInboundsScreen(chatId, callbackQuery.From.ID)
 			}
 		}
@@ -1369,10 +1339,8 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 	case cbShopSetPlans:
 		t.answerSilent(callbackQuery.ID)
 		t.screenShopPlans(chatId)
-	case "pg:next":
-		t.turnPage(callbackQuery, 1)
-	case "pg:prev":
-		t.turnPage(callbackQuery, -1)
+	case "pg:next", "pg:prev":
+		t.answerSilent(callbackQuery.ID)
 	case "pg:none":
 		t.answerSilent(callbackQuery.ID)
 	case "srv":
@@ -1658,7 +1626,7 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 			t.screenGuide(chatId, messageKey)
 			return
 		}
-		action, email, index, ok := splitClientLinkCallback(callbackQuery.Data)
+		action, email, ok := splitClientLinkCallback(callbackQuery.Data)
 		if !ok {
 			// Nothing matched: an unknown button still has to be answered, or it
 			// keeps spinning until Telegram times the callback out.
@@ -1674,16 +1642,8 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 		switch action {
 		case "client_sub_links":
 			t.screenClientLinks(chatId, email)
-		case "client_individual_links":
-			t.screenIndividualLinks(chatId, email)
 		case "client_qr_links":
 			t.screenClientQR(chatId, email)
-		case "client_one_link":
-			t.answerSilent(callbackQuery.ID)
-			t.screenOneLinkPicker(chatId, email)
-		case "link_one":
-			t.answerSilent(callbackQuery.ID)
-			t.screenOneLink(chatId, email, index)
 		}
 	}
 }
@@ -1727,29 +1687,25 @@ func isClientSelfCallback(data string) bool {
 	if _, ok := parseGuideCallback(data); ok {
 		return true
 	}
-	_, _, _, ok := splitClientLinkCallback(data)
+	_, _, ok := splitClientLinkCallback(data)
 	return ok
 }
 
 // clientLinkActions are the callbacks that name one client, so each must pass
 // the ownership check before a customer is served.
-var clientLinkActions = []string{"client_sub_links", "client_individual_links", "client_qr_links", "client_one_link", "link_one"}
+var clientLinkActions = []string{"client_sub_links", "client_qr_links"}
 
 // splitClientLinkCallback splits "<action> <email>" for the per-client link
-// callbacks; link_one also carries the link's index, which is never the client.
-func splitClientLinkCallback(data string) (action, email string, index int, ok bool) {
+// callbacks.
+func splitClientLinkCallback(data string) (action, email string, ok bool) {
 	for _, candidate := range clientLinkActions {
 		rest, found := strings.CutPrefix(data, candidate+" ")
 		if !found || rest == "" {
 			continue
 		}
-		if candidate == "link_one" {
-			email, index, ok = splitEmailIndex(rest)
-			return candidate, email, index, ok
-		}
-		return candidate, rest, 0, true
+		return candidate, rest, true
 	}
-	return "", "", 0, false
+	return "", "", false
 }
 
 // refuseGroups keeps every update in a private chat: a group shares one screen and keyboard among its

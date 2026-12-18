@@ -66,7 +66,7 @@ func TestCustomerOpensTheSetupGuideFromHome(t *testing.T) {
 	seedClientForTgUser(t, 5353, "second@x")
 
 	tb.screenClientHome(4242, 4242)
-	if markup := screenMarkup(t, tb, 4242); !strings.Contains(markup, `"`+cbClientGuide+`"`) || !strings.Contains(markup, `"client_one_link"`) {
+	if markup := screenMarkup(t, tb, 4242); !strings.Contains(markup, `"`+cbClientGuide+`"`) {
 		t.Errorf("the one-config home lacks Get one or the guide: %s", markup)
 	}
 	tb.screenClientHome(5353, 5353)
@@ -76,7 +76,7 @@ func TestCustomerOpensTheSetupGuideFromHome(t *testing.T) {
 
 	tapClientLinks(t, tb, 4242, "guide_android")
 	sc, _ := tb.screens().get(4242)
-	if !strings.Contains(sc.body, "v2rayNG") {
-		t.Errorf("the Android steps are not on the screen: %q", sc.body)
+	if !strings.Contains(sc.text, "v2rayNG") {
+		t.Errorf("the Android steps are not on the screen: %q", sc.text)
 	}
 }

@@ -37,18 +37,6 @@ func (t *Tgbot) hideMessage(query *telego.CallbackQuery) {
 	t.answerSilent(query.ID)
 }
 
-// turnPage moves the stored screen one body-page back or forward.
-func (t *Tgbot) turnPage(query *telego.CallbackQuery, delta int) {
-	chatID := query.Message.GetChat().ID
-	sc, ok := t.screens().get(chatID)
-	if !ok {
-		t.answerSilent(query.ID)
-		return
-	}
-	t.showPage(chatID, sc.page+delta)
-	t.answerSilent(query.ID)
-}
-
 // resetAllConfirm is the confirmation screen for the panel-wide traffic reset.
 func (t *Tgbot) resetAllConfirm() *screen {
 	// The forward action and the way out must be different rows: sharing one
@@ -60,7 +48,7 @@ func (t *Tgbot) resetAllConfirm() *screen {
 }
 
 // screenInbounds summarises the inbounds; the browsable, searchable list is the
-// inline query, so the screen carries only the summary and the way back.
+// inline browser, so the screen carries only the summary and the way back.
 func (t *Tgbot) screenInbounds(chatID, userID int64) {
 	_ = userID
 	body := t.getInboundUsages()
@@ -122,8 +110,8 @@ func (t *Tgbot) searchClientScreen(chatID int64, email string, delivery ...scree
 	t.renderScreen(chatID, t.newScreen("client", body, t.clientRows(email)...), delivery...)
 }
 
-// clientRows is the client card's keyboard, in one place so every entry point
-// draws an identical card.
+// clientRows is the client card's keyboard: refresh, limits, expiry, links and QR
+// only — individual configs are removed.
 func (t *Tgbot) clientRows(email string) [][]telego.InlineKeyboardButton {
 	return [][]telego.InlineKeyboardButton{
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.refresh", t.encodeQuery("client_refresh "+email))),
@@ -140,8 +128,7 @@ func (t *Tgbot) clientRows(email string) [][]telego.InlineKeyboardButton {
 			t.btn("tgbot.buttons.setTGUser", t.encodeQuery("tg_user "+email)),
 			t.btn("tgbot.buttons.inviteLink", t.encodeQuery("client_invite_link "+email)),
 		),
-		// An invite link needs the client to reach Telegram; a subscription URL
-		// and a QR code do not, so they are the admin's way to hand one over.
+		// The subscription URL and its QR are the single delivery method.
 		tu.InlineKeyboardRow(
 			t.btn("tgbot.buttons.links", t.encodeQuery("client_sub_links "+email)),
 			t.btn("tgbot.buttons.qrCode", t.encodeQuery("client_qr_links "+email)),

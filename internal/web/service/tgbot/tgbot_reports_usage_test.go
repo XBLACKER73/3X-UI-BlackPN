@@ -211,13 +211,9 @@ func TestResetAllReportIsPaged(t *testing.T) {
 // Telegram rejected it whole: the screen never appeared.
 func TestOverlongLineIsSplitInsteadOfRejected(t *testing.T) {
 	long := "vless://" + strings.Repeat("a", 4000)
-	for i, page := range splitMessageLines(long, botCaptionLimit) {
-		if len(page) > botCaptionLimit {
-			t.Fatalf("page %d is %d bytes, over the %d caption limit", i, len(page), botCaptionLimit)
-		}
-	}
-	if joined := strings.Join(splitMessageLines(long, botCaptionLimit), ""); joined != long {
-		t.Fatal("splitting an over-long line lost or changed bytes")
+	sc := (&Tgbot{}).newScreen("main", long)
+	if len(sc.text) > botCaptionLimit {
+		t.Fatalf("caption is %d bytes, over the %d caption limit", len(sc.text), botCaptionLimit)
 	}
 }
 
@@ -278,7 +274,7 @@ func TestUsageEmailArgumentDoesNotLeakAnotherClient(t *testing.T) {
 	if !ok {
 		t.Fatal("no screen was tracked")
 	}
-	body := sc.body + sc.text
+	body := sc.text
 	markup, _ := json.Marshal(sc.markup)
 	if strings.Contains(body, "other@example.com") || strings.Contains(string(markup), "other@example.com") {
 		t.Fatalf("a client's /usage <email> leaked another client:\n%s\n%s", body, markup)

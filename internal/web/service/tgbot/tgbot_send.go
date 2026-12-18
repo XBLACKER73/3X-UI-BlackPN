@@ -15,59 +15,6 @@ import (
 
 const telegramPageLimit = 2000
 
-func pageMessage(message string, limit int) []string {
-	if len(message) <= limit {
-		return []string{message}
-	}
-
-	pages := make([]string, 0)
-	for block := range strings.SplitSeq(message, "\r\n\r\n") {
-		for _, page := range splitMessageLines(block, limit) {
-			last := len(pages) - 1
-			if last >= 0 && len(pages[last])+len("\r\n\r\n")+len(page) <= limit {
-				pages[last] += "\r\n\r\n" + page
-				continue
-			}
-			pages = append(pages, page)
-		}
-	}
-	if len(pages) > 0 && strings.TrimSpace(pages[len(pages)-1]) == "" {
-		pages = pages[:len(pages)-1]
-	}
-	return pages
-}
-
-func splitMessageLines(block string, limit int) []string {
-	if len(block) <= limit {
-		return []string{block}
-	}
-
-	lines := strings.Split(block, "\r\n")
-	pages := []string{}
-	for _, line := range lines {
-		// A single link can exceed a caption on its own; Telegram counts bytes,
-		// so such a line is split rather than kept whole and rejected.
-		for len(line) > limit {
-			pages = append(pages, line[:limit])
-			line = line[limit:]
-		}
-		if len(pages) == 0 {
-			pages = append(pages, line)
-			continue
-		}
-		last := len(pages) - 1
-		if len(pages[last])+len("\r\n")+len(line) > limit {
-			pages = append(pages, line)
-			continue
-		}
-		pages[last] += "\r\n" + line
-	}
-	if len(pages) == 0 {
-		pages = append(pages, "")
-	}
-	return pages
-}
-
 // SendMsgToTgbot sends a message with optional reply markup and returns the id
 // of the last one delivered, or 0; only the broadcast prompt needs it.
 func (t *Tgbot) SendMsgToTgbot(chatId int64, msg string, replyMarkup ...telego.ReplyMarkup) int {

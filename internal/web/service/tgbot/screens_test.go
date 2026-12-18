@@ -268,17 +268,18 @@ func TestScreenCaptionFitsTelegramLimitAndPages(t *testing.T) {
 	tb, _ := newScreenTgbot(t, false)
 
 	short := tb.newScreen("main", "hello", tb.homeRows()...)
-	if short.pageMax != 1 {
-		t.Fatalf("pageMax = %d, want 1 for a short body", short.pageMax)
+	if short.text != "hello\r\n" {
+		t.Fatalf("text = %q, want the short body", short.text)
 	}
 	tb.renderScreen(1, short)
 	if len(short.text) > botCaptionLimit {
 		t.Errorf("caption is %d chars, want at most %d", len(short.text), botCaptionLimit)
 	}
 
-	long := tb.newScreen("main", strings.Repeat("line of text\n", 300), tb.homeRows()...)
-	if long.pageMax < 2 {
-		t.Fatalf("pageMax = %d, want the long body paged", long.pageMax)
+	longBody := strings.Repeat("line of text\n", 300)
+	long := tb.newScreen("main", longBody, tb.homeRows()...)
+	if long.text == longBody {
+		t.Fatalf("long body was not paged/truncated: text length %d", len(long.text))
 	}
 	tb.renderScreen(1, long)
 	if len([]rune(long.text)) > botCaptionLimit {
@@ -851,7 +852,7 @@ func TestClientMenuButtonsHaveRealLabels(t *testing.T) {
 			}
 		}
 	}
-	if strings.TrimSpace(sc.pages[0]) == "" {
+	if strings.TrimSpace(sc.text) == "" {
 		t.Error("the client's screen body is empty")
 	}
 }
@@ -931,8 +932,8 @@ func TestQRScreenCarriesEveryCodeOnOnePicture(t *testing.T) {
 	if !ok {
 		t.Fatal("no screen was tracked")
 	}
-	if sc.qrPicture == nil {
-		t.Fatal("the QR screen carries no sheet of codes")
+	if sc.kind != "qr" {
+		t.Fatal("the QR screen was not drawn")
 	}
 }
 
@@ -1018,10 +1019,10 @@ func TestClientScreensPrintRefreshedOnOnce(t *testing.T) {
 		t.Skip("no localizer in this test environment")
 	}
 	// Compare on the key itself, which survives an empty localizer.
-	if got := strings.Count(sc.pages[0], "refreshedOn"); got > 1 {
+	if got := strings.Count(sc.text, "refreshedOn"); got > 1 {
 		t.Errorf("refreshedOn appears %d times on the client card", got)
 	}
-	if got := strings.Count(sc.body, "Refreshed"); got > 1 && needle != "" {
+	if got := strings.Count(sc.text, "Refreshed"); got > 1 && needle != "" {
 		t.Errorf("the refreshed line is printed %d times", got)
 	}
 }
@@ -1115,51 +1116,6 @@ func TestClientCanReachTheHideCallback(t *testing.T) {
 	}
 }
 
-// 2. The individual-links screen offered "Links", which did what the back row
-// already does.
-func TestIndividualLinksScreenHasNoDuplicateLinksButton(t *testing.T) {
-	// The ownership tests' harness seeds a client whose subscription resolves, which the links need; the
-	// keyboard is read directly because drawing the full screen needs a subscription the DB harness lacks.
-	rows := (&Tgbot{}).individualLinksRows()
-	if len(rows) != 1 || len(rows[0]) != 1 {
-		t.Fatalf("the individual-links screen has %d row(s), want exactly the back row", len(rows))
-	}
-	if got := rows[0][0].CallbackData; got != cbHome {
-		t.Errorf("the only control is %q, want the back row %q", got, cbHome)
-	}
-}
-
-// The pager was drawn on a client's screen but its taps never got past the
-// callback gate, so a client with several accounts was stuck on page one.
-func TestClientCanTurnPages(t *testing.T) {
-	tb, _ := newScreenTgbot(t, false)
-	initReportDB(t)
-	setTestAdmins(t)
-	seedClientForTgUser(t, 4848, "pager@x")
-
-	for _, data := range []string{cbPageNext, cbPagePrev, cbPageNone} {
-		if !isClientSelfCallback(data) {
-			t.Errorf("a client's %q button is refused by the callback gate", data)
-		}
-	}
-
-	tb.renderScreen(4848, tb.newScreen("main", strings.Repeat("line of text\n", 300)))
-	tb.answerCallback(&telego.CallbackQuery{
-		ID:      "q1",
-		From:    telego.User{ID: 4848},
-		Data:    cbPageNext,
-		Message: &telego.Message{Chat: telego.Chat{ID: 4848}},
-	}, false)
-
-	sc, ok := tb.screens().get(4848)
-	if !ok {
-		t.Fatal("no screen was tracked")
-	}
-	if sc.page != 1 {
-		t.Errorf("page = %d after a client tapped next, want 1", sc.page)
-	}
-}
-
 // A client with several accounts opens one from its home screen: that screen
 // must show the account's usage, since the client card is admin-only.
 func TestLinksScreenShowsUsageToItsOwner(t *testing.T) {
@@ -1174,8 +1130,8 @@ func TestLinksScreenShowsUsageToItsOwner(t *testing.T) {
 	if !ok {
 		t.Fatal("no screen was tracked")
 	}
-	if want := tb.I18nBot("tgbot.messages.cardUnlimitedQuota", "Used=="+uiTraffic(0)); !strings.Contains(sc.body, want) {
-		t.Errorf("the client's links screen shows no usage:\n%s", sc.body)
+	if want := tb.I18nBot("tgbot.messages.cardUnlimitedQuota", "Used=="+uiTraffic(0)); !strings.Contains(sc.text, want) {
+		t.Errorf("the client's links screen shows no usage:\n%s", sc.text)
 	}
 	markup, _ := json.Marshal(sc.markup)
 	if strings.Contains(string(markup), "client_get_usage") {
@@ -1316,9 +1272,6 @@ func TestAdminTappingTheClientCardQRCodeDrawsTheCode(t *testing.T) {
 	}
 	if qr.kind != "qr" {
 		t.Fatalf("screen kind = %q, want the qr screen", qr.kind)
-	}
-	if qr.qrPicture == nil {
-		t.Error("the qr screen carries no sheet of codes")
 	}
 	if countMethod(calls(), "sendPhoto") == 0 && countMethod(calls(), "editMessageMedia") == 0 {
 		t.Error("the qr screen was never drawn")

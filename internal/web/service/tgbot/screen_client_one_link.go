@@ -123,11 +123,5 @@ func (t *Tgbot) screenOneLink(chatID int64, email string, index int) {
 		),
 	}
 	sc := t.newScreen("qr", body, rows...)
-	sc.qrPicture = qrSheetPicture([]subscriptionQRCode{{content: link, kind: "link", app: index + 1}})
-	sc.qrSource = link
-	if sc.qrPicture == nil {
-		t.sendNotice(chatID, t.I18nBot("tgbot.answers.errorOperation"))
-		return
-	}
 	t.renderScreen(chatID, sc)
 }

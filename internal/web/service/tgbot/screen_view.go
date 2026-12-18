@@ -5,12 +5,8 @@ import (
 	tu "github.com/mymmrac/telego/telegoutil"
 )
 
-// Every screen's keyboard is built here, one builder per screen: keyboards built
-// inside the router's callback cases could be edited without their screen noticing.
-
 const (
 	cbHome           = "home"
-	cbActions        = "act"
 	cbHide           = "hide"
 	cbPageNext       = "pg:next"
 	cbPagePrev       = "pg:prev"
@@ -33,8 +29,8 @@ const (
 	cbRestartXry     = "xray_restart"
 )
 
-// homeRows is the admin's menu: four categories and a refresh, one row per
-// subject, so every subject is one tap deeper and nothing is more than two away.
+// homeRows is the admin's landing menu: two columns, four subjects, each one tap
+// from home. Labels carry emojis so the menu is scannable at a glance.
 func (t *Tgbot) homeRows() [][]telego.InlineKeyboardButton {
 	return [][]telego.InlineKeyboardButton{
 		tu.InlineKeyboardRow(
@@ -51,7 +47,7 @@ func (t *Tgbot) homeRows() [][]telego.InlineKeyboardButton {
 	}
 }
 
-// categoryRows is one menu subject's own rows.
+// categoryRows is one menu subject's own rows, each with its own emoji label.
 func (t *Tgbot) categoryRows(category string) [][]telego.InlineKeyboardButton {
 	home := t.backRow()
 	switch category {
@@ -67,7 +63,6 @@ func (t *Tgbot) categoryRows(category string) [][]telego.InlineKeyboardButton {
 			tu.InlineKeyboardRow(t.btn("tgbot.buttons.allClients", cbClients)),
 			tu.InlineKeyboardRow(t.btn("tgbot.buttons.addClient", cbAddClient)),
 			tu.InlineKeyboardRow(t.btn("tgbot.buttons.broadcast", cbBroadcast)),
-			tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopOrders", cbShopOrders)),
 			home,
 		}
 	case "traffic":
@@ -82,33 +77,16 @@ func (t *Tgbot) categoryRows(category string) [][]telego.InlineKeyboardButton {
 			tu.InlineKeyboardRow(t.btn("tgbot.buttons.getBanLogs", cbBanLogs)),
 			tu.InlineKeyboardRow(t.btn("tgbot.buttons.restartXray", cbRestartXry)),
 			tu.InlineKeyboardRow(t.btn("tgbot.buttons.ResetAllTraffics", cbResetAll)),
-			tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopSettings", cbShopSettings)),
 			home,
 		}
 	}
 	return [][]telego.InlineKeyboardButton{home}
 }
 
-// screenCategory draws one menu subject. The hint line names the subject, so a
-// user who arrived through a notification can see where they are.
+// screenCategory draws one menu subject.
 func (t *Tgbot) screenCategory(chatID int64, category string, delivery ...screenDelivery) {
 	body := t.I18nBot("tgbot.messages.category_" + category)
 	rows := [][]telego.InlineKeyboardButton{}
 	rows = append(rows, t.categoryRows(category)...)
 	t.renderScreen(chatID, t.newScreen("main", body, rows...), delivery...)
-}
-
-// btn is where a localized label becomes a callback button; btn2 is btn with a
-// caller-supplied label, since a client's email names its subscription best.
-func (t *Tgbot) btn2(label, data string) telego.InlineKeyboardButton {
-	return tu.InlineKeyboardButton(label).WithCallbackData(data)
-}
-
-func (t *Tgbot) btn(labelKey, data string) telego.InlineKeyboardButton {
-	return tu.InlineKeyboardButton(t.I18nBot(labelKey)).WithCallbackData(data)
-}
-
-// backRow is the single "up" control a non-root screen carries.
-func (t *Tgbot) backRow() []telego.InlineKeyboardButton {
-	return tu.InlineKeyboardRow(t.btn("tgbot.buttons.back", cbHome))
 }
