@@ -681,9 +681,7 @@
       "importKeepHostSettings": "Giữ cài đặt của máy này",
       "importKeepHostSettingsDesc": "Giữ nguyên địa chỉ lắng nghe, cổng, đường dẫn cơ sở, chứng chỉ và danh tính node của bảng điều khiển này thay vì lấy chúng từ tệp đã tải lên. Lựa chọn giao diện lưu lượng mạng cũng được giữ lại.",
       "logLines": "Số dòng",
-      "timeRange": "Khoảng thời gian",
-      "clients": "Clients",
-      "active": "Active"
+      "timeRange": "Khoảng thời gian"
     },
     "inbounds": {
       "move": {

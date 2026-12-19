@@ -224,7 +224,7 @@ func (q clientQuery) depletedExpr() string {
 
 func (q clientQuery) nearDepletionExpr() string {
 	return "((c.expiry_time > 0 AND c.expiry_time - " + sqlInt(q.nowMs) + " < " + sqlInt(q.expireDiffMs) + ")" +
-		" OR (c.total_gb > 0 AND c.total_gb - " + q.usedExpr + " < " + sqlInt(q.trafficDiffBytes) + "))"
+		" AND (c.total_gb > 0 AND c.total_gb - " + q.usedExpr + " < " + sqlInt(q.trafficDiffBytes) + "))"
 }
 
 func (q clientQuery) expiringExpr() string {

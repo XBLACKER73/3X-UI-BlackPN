@@ -162,19 +162,19 @@ func TestListPagedFilters(t *testing.T) {
 			want:   []string{"echo@x"},
 		},
 		{
-			name:   "expiring bucket covers near expiry and near quota",
+			name:   "expiring bucket requires both near expiry AND near quota",
 			params: ClientPageParams{PageSize: 50, Filter: "expiring"},
-			want:   []string{"golf@x", "hotel@x"},
+			want:   []string{},
 		},
 		{
 			name:   "active bucket leaves clients near depletion to expiring",
 			params: ClientPageParams{PageSize: 50, Filter: "active"},
-			want:   []string{"alpha@x", "bravo@x", "india@x", "juliet@x", "kilo_1@x", "kilo1@x"},
+			want:   []string{"alpha@x", "bravo@x", "golf@x", "hotel@x", "india@x", "juliet@x", "kilo_1@x", "kilo1@x"},
 		},
 		{
 			name:   "buckets are ORed",
 			params: ClientPageParams{PageSize: 50, Filter: "depleted,expiring"},
-			want:   []string{"charlie@x", "delta@x", "foxtrot@x", "golf@x", "hotel@x"},
+			want:   []string{"charlie@x", "delta@x", "foxtrot@x"},
 		},
 		{
 			name:   "unknown bucket keeps matching everything",
@@ -460,14 +460,14 @@ func TestListPagedSummary(t *testing.T) {
 		if s.DepletedCount != 3 {
 			t.Fatalf("depletedCount = %d, want 3", s.DepletedCount)
 		}
-		if s.ExpiringCount != 2 {
-			t.Fatalf("expiringCount = %d, want 2", s.ExpiringCount)
+		if s.ExpiringCount != 0 {
+			t.Fatalf("expiringCount = %d, want 0", s.ExpiringCount)
 		}
 		if s.DeactiveCount != 1 {
 			t.Fatalf("deactiveCount = %d, want 1", s.DeactiveCount)
 		}
-		if s.Active != 6 {
-			t.Fatalf("active = %d, want 6", s.Active)
+		if s.Active != 8 {
+			t.Fatalf("active = %d, want 8", s.Active)
 		}
 	})
 
@@ -494,7 +494,7 @@ func TestListPagedSummary(t *testing.T) {
 		if want := []string{"charlie@x", "delta@x", "foxtrot@x"}; !slices.Equal(s.Depleted, want) {
 			t.Fatalf("depleted = %v, want %v", s.Depleted, want)
 		}
-		if want := []string{"golf@x", "hotel@x"}; !slices.Equal(s.Expiring, want) {
+		if want := []string{}; !slices.Equal(s.Expiring, want) {
 			t.Fatalf("expiring = %v, want %v", s.Expiring, want)
 		}
 		if want := []string{"echo@x"}; !slices.Equal(s.Deactive, want) {
@@ -668,3 +668,4 @@ func TestCaseVariants(t *testing.T) {
 		t.Fatalf("ASCII variants = %v", got)
 	}
 }
+

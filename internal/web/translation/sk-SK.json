@@ -681,9 +681,7 @@
       "importKeepHostSettings": "Ponechať nastavenia tohto servera",
       "importKeepHostSettingsDesc": "Ponechajú sa adresy počúvania, porty, základná cesta, certifikáty a identita tohto servera namiesto nastavení z nahraného súboru. Zachová sa aj výber rozhrania sieťovej prevádzky.",
       "logLines": "Počet riadkov",
-      "timeRange": "Časový rozsah",
-      "clients": "Clients",
-      "active": "Active"
+      "timeRange": "Časový rozsah"
     },
     "inbounds": {
       "move": {

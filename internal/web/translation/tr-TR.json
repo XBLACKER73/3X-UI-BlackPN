@@ -681,9 +681,7 @@
       "importKeepHostSettings": "Bu makinenin ayarlarını koru",
       "importKeepHostSettingsDesc": "Yüklenen dosyadan almak yerine bu panelin dinleme adreslerini, portlarını, temel yolunu, sertifikalarını ve düğüm kimliğini korur. Ağ trafiği arayüzü seçimi de korunur.",
       "logLines": "Satır sayısı",
-      "timeRange": "Zaman aralığı",
-      "clients": "Clients",
-      "active": "Active"
+      "timeRange": "Zaman aralığı"
     },
     "inbounds": {
       "move": {

@@ -681,9 +681,7 @@
       "importKeepHostSettings": "Mantener la configuración de esta máquina",
       "importKeepHostSettingsDesc": "Conserva las direcciones de escucha, los puertos, la ruta base, los certificados y la identidad de nodo de este panel en lugar de tomarlos del archivo subido. También se conserva la selección de interfaz de tráfico de red.",
       "logLines": "Número de líneas",
-      "timeRange": "Rango de tiempo",
-      "clients": "Clients",
-      "active": "Active"
+      "timeRange": "Rango de tiempo"
     },
     "inbounds": {
       "move": {

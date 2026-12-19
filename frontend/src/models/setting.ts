@@ -27,8 +27,8 @@ export class AllSetting {
   networkTrafficMode: NetworkTrafficMode = 'legacy';
   networkTrafficInterface = '';
   pageSize = 25;
-  expireDiff = 7;
-  trafficDiff = 1;
+  expireDiff = 5;
+  trafficDiff = 5;
   remarkTemplate = '{{INBOUND}}-{{EMAIL}}|📊{{TRAFFIC_LEFT}}|⏳{{DAYS_LEFT}}D';
   subShowIdentityOnAllLinks = false;
   subInfoNodeEnable = false;
