@@ -47,16 +47,16 @@ const broadcastInboundsUpdateClientLimit = 5000
 
 // broadcastInboundsUpdate sends either a small snapshot or an invalidate.
 // Skip all snapshot work when no WebSocket clients are connected.
-func (a *InboundController) broadcastInboundsUpdate(userId int) {
+func (a *InboundController) broadcastInboundsUpdate(user *model.User) {
 	if !websocket.HasClients() {
 		return
 	}
-	overLimit, err := a.inboundService.InboundClientStatsOverLimit(userId, broadcastInboundsUpdateClientLimit)
+	overLimit, err := a.inboundService.InboundClientStatsOverLimit(user, broadcastInboundsUpdateClientLimit)
 	if err != nil || overLimit {
 		websocket.BroadcastInvalidate(websocket.MessageTypeInbounds)
 		return
 	}
-	inbounds, err := a.inboundService.GetInbounds(userId)
+	inbounds, err := a.inboundService.GetInbounds(user)
 	if err != nil {
 		return
 	}
@@ -181,7 +181,7 @@ func (a *InboundController) reconcileInboundRemark(c *gin.Context) {
 // getInbounds retrieves the list of inbounds for the logged-in user.
 func (a *InboundController) getInbounds(c *gin.Context) {
 	user := session.GetLoginUser(c)
-	inbounds, err := a.inboundService.GetInbounds(user.Id)
+	inbounds, err := a.inboundService.GetInbounds(user)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
 		return
@@ -193,7 +193,7 @@ func (a *InboundController) getInbounds(c *gin.Context) {
 // payloads from settings.clients[]. Detail-view flows still use /get/:id.
 func (a *InboundController) getInboundsSlim(c *gin.Context) {
 	user := session.GetLoginUser(c)
-	inbounds, err := a.inboundService.GetInboundsSlim(user.Id)
+	inbounds, err := a.inboundService.GetInboundsSlim(user)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
 		return
@@ -208,7 +208,7 @@ func (a *InboundController) getInboundSummaries(c *gin.Context) {
 		return
 	}
 	c.Header("Cache-Control", "no-store")
-	rows, err := a.inboundService.GetInboundSummaries(c.Request.Context(), user.Id)
+	rows, err := a.inboundService.GetInboundSummaries(c.Request.Context(), user)
 	jsonObj(c, rows, err)
 }
 
@@ -217,7 +217,7 @@ func (a *InboundController) getInboundSummaries(c *gin.Context) {
 // remark template (name-only display part) is applied consistently.
 func (a *InboundController) getAllInboundLinks(c *gin.Context) {
 	user := session.GetLoginUser(c)
-	links, err := a.inboundService.GetAllInboundLinks(resolveHost(c), user.Id)
+	links, err := a.inboundService.GetAllInboundLinks(resolveHost(c), user)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
 		return
@@ -230,7 +230,7 @@ func (a *InboundController) getAllInboundLinks(c *gin.Context) {
 // Avoids shipping per-client settings and traffic stats just to fill a dropdown.
 func (a *InboundController) getInboundOptions(c *gin.Context) {
 	user := session.GetLoginUser(c)
-	options, err := a.inboundService.GetInboundOptions(user.Id)
+	options, err := a.inboundService.GetInboundOptions(user)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
 		return
@@ -239,7 +239,8 @@ func (a *InboundController) getInboundOptions(c *gin.Context) {
 }
 
 func (a *InboundController) getInboundCatalog(c *gin.Context) {
-	options, err := a.inboundService.GetInboundCatalog(session.GetLoginUser(c).Id)
+	user := session.GetLoginUser(c)
+	options, err := a.inboundService.GetInboundCatalog(user)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
 		return
@@ -294,7 +295,7 @@ func (a *InboundController) addInbound(c *gin.Context) {
 	if needRestart {
 		a.xrayService.SetToNeedRestart()
 	}
-	a.broadcastInboundsUpdate(user.Id)
+	a.broadcastInboundsUpdate(user)
 	notifyClientsChanged()
 }
 
@@ -315,7 +316,7 @@ func (a *InboundController) delInbound(c *gin.Context) {
 		a.xrayService.SetToNeedRestart()
 	}
 	user := session.GetLoginUser(c)
-	a.broadcastInboundsUpdate(user.Id)
+	a.broadcastInboundsUpdate(user)
 	notifyClientsChanged()
 }
 
@@ -341,7 +342,7 @@ func (a *InboundController) bulkDelInbounds(c *gin.Context) {
 		a.xrayService.SetToNeedRestart()
 	}
 	user := session.GetLoginUser(c)
-	a.broadcastInboundsUpdate(user.Id)
+	a.broadcastInboundsUpdate(user)
 	notifyClientsChanged()
 }
 
@@ -381,7 +382,7 @@ func (a *InboundController) updateInbound(c *gin.Context) {
 		a.xrayService.SetToNeedRestart()
 	}
 	user := session.GetLoginUser(c)
-	a.broadcastInboundsUpdate(user.Id)
+	a.broadcastInboundsUpdate(user)
 	notifyClientsChanged()
 }
 
@@ -488,7 +489,7 @@ func (a *InboundController) delAllInboundClients(c *gin.Context) {
 		a.xrayService.SetToNeedRestart()
 	}
 	user := session.GetLoginUser(c)
-	a.broadcastInboundsUpdate(user.Id)
+	a.broadcastInboundsUpdate(user)
 	notifyClientsChanged()
 }
 
@@ -568,7 +569,7 @@ func (a *InboundController) importInbound(c *gin.Context) {
 	if needRestart {
 		a.xrayService.SetToNeedRestart()
 	}
-	a.broadcastInboundsUpdate(user.Id)
+	a.broadcastInboundsUpdate(user)
 	notifyClientsChanged()
 }
 

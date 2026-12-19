@@ -143,10 +143,10 @@ type Status struct {
 }
 
 type ClientStats struct {
-	Total     int `json:"total" example:"2000"`
-	Active    int `json:"active" example:"1850"`
-	Depleted  int `json:"depleted" example:"0"`
-	Expiring  int `json:"expiring" example:"0"`
+	Total    int `json:"total" example:"2000"`
+	Active   int `json:"active" example:"1850"`
+	Depleted int `json:"depleted" example:"0"`
+	Expiring int `json:"expiring" example:"0"`
 }
 
 // Release represents information about a software release from GitHub.

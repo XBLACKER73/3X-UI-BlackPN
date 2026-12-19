@@ -46,12 +46,12 @@ func (s *InboundService) GetSubLinks(host, subId string) ([]string, error) {
 	return provider.SubLinksForSubId(host, subId)
 }
 
-func (s *InboundService) GetAllInboundLinks(host string, userId int) ([]string, error) {
+func (s *InboundService) GetAllInboundLinks(host string, user *model.User) ([]string, error) {
 	provider := subLinkProvider()
 	if provider == nil {
 		return nil, common.NewError("sub link provider not registered")
 	}
-	inbounds, err := s.GetInbounds(userId)
+	inbounds, err := s.GetInbounds(user)
 	if err != nil {
 		return nil, err
 	}

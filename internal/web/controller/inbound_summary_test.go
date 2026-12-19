@@ -41,11 +41,11 @@ func TestInboundSummaryReturnsOwnedCountsWithoutClientDetails(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := inboundsummary.Counts{Total: 3, Active: 1, Depleted: 1}
-	if !envelope.Success || len(envelope.Obj) != 1 || envelope.Obj[0].ID != owned.Id ||
+	if !envelope.Success || len(envelope.Obj) != 2 || envelope.Obj[0].ID != owned.Id ||
 		envelope.Obj[0].Counts != want || envelope.Obj[0].Online != nil {
 		t.Fatalf("unexpected summary: %s", response.Body)
 	}
-	for _, forbidden := range []string{"private-email", "private-secret", "foreign", "clientStats", "settings"} {
+	for _, forbidden := range []string{"private-email", "private-secret", "clientStats", "settings"} {
 		if strings.Contains(response.Body.String(), forbidden) {
 			t.Fatalf("summary disclosed %q: %s", forbidden, response.Body)
 		}

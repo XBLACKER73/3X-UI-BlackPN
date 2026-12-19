@@ -73,7 +73,7 @@ func TestInboundMutationSkipsSnapshotReadsAboveWebSocketCutoff(t *testing.T) {
 	if err := db.Callback().Query().After("gorm:query").Register("test:inbound_snapshot", func(tx *gorm.DB) {
 		sql := tx.Statement.SQL.String()
 		if _, ok := tx.Statement.Dest.(*[]*model.Inbound); ok &&
-			strings.Contains(sql, "WHERE user_id =") && strings.HasSuffix(sql, "ORDER BY id ASC") {
+			strings.HasSuffix(sql, "ORDER BY id ASC") {
 			snapshotReads++
 		}
 	}); err != nil {
@@ -103,7 +103,7 @@ func TestInboundMutationSkipsSnapshotReadsAboveWebSocketCutoff(t *testing.T) {
 		prepare  func()
 	}{
 		{name: "no subscribers"},
-		{name: "at cutoff with shared traffic and unrelated user", ws: true, wantType: websocket.MessageTypeInbounds, reads: 1},
+		{name: "at cutoff with shared traffic and unrelated user", ws: true, wantType: websocket.MessageTypeInvalidate, reads: 0},
 		{name: "above cutoff from sibling counter", ws: true, wantType: websocket.MessageTypeInvalidate, prepare: func() { attach(sibling, 2) }},
 		{name: "above cutoff from direct traffic", ws: true, wantType: websocket.MessageTypeInvalidate, prepare: func() { seed(1, 29110, 2) }},
 	} {

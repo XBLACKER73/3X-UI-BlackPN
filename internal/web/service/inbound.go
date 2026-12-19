@@ -237,9 +237,10 @@ func normalizeInboundShareAddressColumns(tx *gorm.DB) error {
 	return nil
 }
 
-// GetInbounds retrieves all inbounds for a specific user with client stats.
-func (s *InboundService) GetInbounds(userId int) ([]*model.Inbound, error) {
-	inbounds, err := s.getInboundsFromDB(database.GetDB(), userId)
+// GetInbounds retrieves all inbounds visible to the user. Owner users see every
+// inbound; other users see only the inbounds they own.
+func (s *InboundService) GetInbounds(user *model.User) ([]*model.Inbound, error) {
+	inbounds, err := s.getInboundsFromDB(database.GetDB(), user.Id, user.IsOwner())
 	if err != nil {
 		return nil, err
 	}
@@ -248,35 +249,53 @@ func (s *InboundService) GetInbounds(userId int) ([]*model.Inbound, error) {
 }
 
 // InboundClientStatsOverLimit probes direct stats and eligible sibling counters
-// without fetching inbound settings or materializing stats.
-func (s *InboundService) InboundClientStatsOverLimit(userID, limit int) (bool, error) {
+// without fetching inbound settings or materializing stats. Owner users see all
+// inbounds, so the probe counts every inbound's stats for them.
+func (s *InboundService) InboundClientStatsOverLimit(user *model.User, limit int) (bool, error) {
 	var count int
+	allUsers := user.IsOwner()
 	// Exact email matches include every row eligible for backfill. Case folding
 	// can only reduce the number actually appended by backfillClientStats.
-	err := database.GetDB().Raw(`
+	query := `
 		SELECT COUNT(*) FROM (
 			SELECT 1
 			FROM inbounds AS ib
-			JOIN client_traffics AS stats ON stats.inbound_id = ib.id
-			WHERE ib.user_id = ?
+			JOIN client_traffics AS stats ON stats.inbound_id = ib.id`
+	if !allUsers {
+		query += ` WHERE ib.user_id = ?`
+	}
+	query += `
 			UNION ALL
 			SELECT 1
 			FROM inbounds AS ib
 			JOIN client_inbounds AS link ON link.inbound_id = ib.id
 			JOIN clients AS client ON client.id = link.client_id
-			JOIN client_traffics AS stats ON stats.email = client.email
-			WHERE ib.user_id = ? AND client.email <> ''
+			JOIN client_traffics AS stats ON stats.email = client.email`
+	if !allUsers {
+		query += ` WHERE ib.user_id = ? AND client.email <> ''`
+	} else {
+		query += ` WHERE client.email <> ''`
+	}
+	query += `
 				AND (stats.inbound_id <> ib.id OR stats.inbound_id IS NULL)
 			LIMIT ?
-		) AS candidate_stats
-	`, userID, userID, limit+1).Row().Scan(&count)
+		) AS candidate_stats`
+	args := []any{}
+	if !allUsers {
+		args = append(args, user.Id, user.Id)
+	}
+	args = append(args, limit+1)
+	err := database.GetDB().Raw(query, args...).Row().Scan(&count)
 	return count > limit, err
 }
 
-func (s *InboundService) getInboundsFromDB(db *gorm.DB, userId int) ([]*model.Inbound, error) {
+func (s *InboundService) getInboundsFromDB(db *gorm.DB, userId int, allUsers bool) ([]*model.Inbound, error) {
 	var inbounds []*model.Inbound
-	err := db.Model(model.Inbound{}).Where("user_id = ?", userId).
-		Order(inboundListOrderSQL(s.listOrder(), "")).Find(&inbounds).Error
+	tx := db.Model(model.Inbound{})
+	if !allUsers {
+		tx = tx.Where("user_id = ?", userId)
+	}
+	err := tx.Order(inboundListOrderSQL(s.listOrder(), "")).Find(&inbounds).Error
 	if err == nil {
 		err = attachClientStats(db, inbounds)
 	}
@@ -318,9 +337,9 @@ func (s *InboundService) annotateLocalOriginGuid(inbounds []*model.Inbound) {
 //
 // Full client data is still available through GET /panel/api/inbounds/get/:id
 // for the edit/info/qr/export/clone flows that need it.
-func (s *InboundService) GetInboundsSlim(userId int) ([]*model.Inbound, error) {
+func (s *InboundService) GetInboundsSlim(user *model.User) ([]*model.Inbound, error) {
 	db := database.GetDB()
-	inbounds, err := loadSlimInboundRows(context.Background(), db, userId, inboundListOrderSQL(s.listOrder(), ""))
+	inbounds, err := loadSlimInboundRows(context.Background(), db, user.Id, inboundListOrderSQL(s.listOrder(), ""), user.IsOwner())
 	if err == nil {
 		err = attachClientStats(db, inbounds)
 	}
@@ -452,13 +471,15 @@ type InboundOption struct {
 }
 
 // GetInboundCatalog selects the fields needed for remote inbound lookup and reconciliation.
-func (s *InboundService) GetInboundCatalog(userID int) ([]runtime.RemoteInboundOption, error) {
+func (s *InboundService) GetInboundCatalog(user *model.User) ([]runtime.RemoteInboundOption, error) {
 	catalog := make([]runtime.RemoteInboundOption, 0)
-	err := database.GetDB().Model(&model.Inbound{}).
+	tx := database.GetDB().Model(&model.Inbound{}).
 		Select("id", "tag", "remark", "listen", "protocol", "port").
-		Where("user_id = ?", userID).
-		Order("id ASC").
-		Find(&catalog).Error
+		Order("id ASC")
+	if !user.IsOwner() {
+		tx = tx.Where("user_id = ?", user.Id)
+	}
+	err := tx.Find(&catalog).Error
 	return catalog, err
 }
 
@@ -484,13 +505,17 @@ const inboundOptionColumns = "inbounds.id, inbounds.remark, inbounds.tag, inboun
 
 // GetInboundOptions reads the settings blobs only for inbounds whose structural
 // revision it has not derived hints for yet; row metadata is read on every call.
-func (s *InboundService) GetInboundOptions(userId int) ([]InboundOption, error) {
+func (s *InboundService) GetInboundOptions(user *model.User) ([]InboundOption, error) {
 	db := database.GetDB()
+	allUsers := user.IsOwner()
 	userRows := func(columns string) *gorm.DB {
-		return db.Table("inbounds").
+		tx := db.Table("inbounds").
 			Select(columns).
-			Joins("LEFT JOIN nodes ON nodes.id = inbounds.node_id").
-			Where("inbounds.user_id = ?", userId)
+			Joins("LEFT JOIN nodes ON nodes.id = inbounds.node_id")
+		if !allUsers {
+			tx = tx.Where("inbounds.user_id = ?", user.Id)
+		}
+		return tx
 	}
 	var rows []inboundOptionRow
 	err := userRows(inboundOptionColumns).

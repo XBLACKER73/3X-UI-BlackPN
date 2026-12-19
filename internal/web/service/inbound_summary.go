@@ -18,13 +18,13 @@ import (
 )
 
 // GetInboundSummaries returns one compact row per owned inbound.
-func (s *InboundService) GetInboundSummaries(ctx context.Context, userID int) ([]inboundsummary.Row, error) {
+func (s *InboundService) GetInboundSummaries(ctx context.Context, user *model.User) ([]inboundsummary.Row, error) {
 	db := database.GetDB()
 	settings, err := readInboundSummarySettings(db.WithContext(ctx))
 	if err != nil {
 		return nil, err
 	}
-	inbounds, err := loadSlimInboundRows(ctx, db, userID, inboundListOrderSQL(settings.order, ""))
+	inbounds, err := loadSlimInboundRows(ctx, db, user.Id, inboundListOrderSQL(settings.order, ""), user.IsOwner())
 	if err != nil {
 		return nil, err
 	}

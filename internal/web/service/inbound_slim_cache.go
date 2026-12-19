@@ -71,10 +71,13 @@ func rememberSlimSettings(key slimSettingsKey, settings string) {
 
 // Structural revision triggers invalidate settings projections even for direct SQL edits.
 // Counters and other row metadata are still read fresh on every request.
-func loadSlimInboundRows(ctx context.Context, db *gorm.DB, userID int, order string) ([]*model.Inbound, error) {
+func loadSlimInboundRows(ctx context.Context, db *gorm.DB, userID int, order string, allUsers bool) ([]*model.Inbound, error) {
 	var rows []*model.Inbound
-	userRows := db.WithContext(ctx).Model(&model.Inbound{}).Where("user_id = ?", userID)
-	if err := userRows.Session(&gorm.Session{}).Omit("Settings").Order(order).Find(&rows).Error; err != nil {
+	tx := db.WithContext(ctx).Model(&model.Inbound{})
+	if !allUsers {
+		tx = tx.Where("user_id = ?", userID)
+	}
+	if err := tx.Session(&gorm.Session{}).Omit("Settings").Order(order).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 
@@ -94,7 +97,11 @@ func loadSlimInboundRows(ctx context.Context, db *gorm.DB, userID int, order str
 	resolved := make(map[int]*model.Inbound, len(missing))
 	for _, ids := range chunkInts(missing, sqlInChunk) {
 		var full []*model.Inbound
-		if err := userRows.Session(&gorm.Session{}).Where("id IN ?", ids).Find(&full).Error; err != nil {
+		tx := db.WithContext(ctx).Model(&model.Inbound{})
+		if !allUsers {
+			tx = tx.Where("user_id = ?", userID)
+		}
+		if err := tx.Session(&gorm.Session{}).Where("id IN ?", ids).Find(&full).Error; err != nil {
 			return nil, err
 		}
 		for _, row := range full {
