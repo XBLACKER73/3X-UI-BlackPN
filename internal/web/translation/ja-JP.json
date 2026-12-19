@@ -681,7 +681,9 @@
       "importKeepHostSettings": "このマシンの設定を保持する",
       "importKeepHostSettingsDesc": "アップロードしたファイルの値ではなく、このパネルのリッスンアドレス、ポート、ベースパス、証明書、ノード ID を保持します。 ネットワークトラフィックのインターフェース選択も保持されます。",
       "logLines": "行数",
-      "timeRange": "期間"
+      "timeRange": "期間",
+      "clients": "Clients",
+      "active": "Active"
     },
     "inbounds": {
       "move": {

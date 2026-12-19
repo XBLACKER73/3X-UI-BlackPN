@@ -900,6 +900,12 @@ export const EXAMPLES: Record<string, unknown> = {
     "traffic": null,
     "updatedAt": 1735100000000
   },
+  "ClientStats": {
+    "active": 1850,
+    "depleted": 0,
+    "expiring": 0,
+    "total": 2000
+  },
   "ClientSubLinkIdentity": {
     "email": "alice@example.com",
     "id": 1,
@@ -1926,6 +1932,12 @@ export const EXAMPLES: Record<string, unknown> = {
   "Status": {
     "amneziawg": null,
     "appStats": null,
+    "clients": {
+      "active": 1850,
+      "depleted": 0,
+      "expiring": 0,
+      "total": 2000
+    },
     "cpu": 0,
     "cpuCores": 0,
     "cpuSpeedMhz": 0,

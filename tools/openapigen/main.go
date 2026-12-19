@@ -121,6 +121,7 @@ func run(root, outDir string) error {
 				"NetworkInterfacesResponse",
 				"NetworkTrafficSelection",
 				"Status",
+				"ClientStats",
 				"HappLinkResult",
 				"ClientSlim",
 				"ClientNodeApplyResponse",

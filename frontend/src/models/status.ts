@@ -55,6 +55,13 @@ export interface AppStats {
   uptime: number;
 }
 
+export interface ClientStats {
+  total?: number;
+  active?: number;
+  depleted?: number;
+  expiring?: number;
+}
+
 export interface XrayInfo {
   state: 'running' | 'stop' | 'error' | string;
   errorMsg: string;
@@ -85,6 +92,7 @@ interface StatusInput extends Pick<ParsedStatusInput, 'resourceScope' | 'unavail
   uptime?: number;
   appUptime?: number;
   appStats?: AppStats;
+  clients?: ClientStats;
   xray?: Partial<XrayInfo>;
   amneziawg?: Partial<AmneziaWGInfo>;
 }
@@ -114,6 +122,7 @@ export class Status {
   uptime = 0;
   appUptime = 0;
   appStats: AppStats = { threads: 0, mem: 0, uptime: 0 };
+  clients: ClientStats = { total: 0, active: 0, depleted: 0, expiring: 0 };
   xray: XrayInfo = { state: 'stop', errorMsg: '', version: '', color: '' };
   amneziawg: AmneziaWGInfo = { configured: false, running: false };
 
@@ -139,6 +148,7 @@ export class Status {
     this.uptime = data.uptime ?? 0;
     this.appUptime = data.appUptime ?? 0;
     this.appStats = data.appStats ?? this.appStats;
+    this.clients = { ...this.clients, ...(data.clients || {}) };
     this.xray = { ...this.xray, ...(data.xray || {}) };
     this.xray.color = XRAY_STATE_COLORS[this.xray.state] ?? 'gray';
     this.amneziawg = { ...this.amneziawg, ...(data.amneziawg || {}) };

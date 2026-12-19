@@ -198,6 +198,62 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+/* — client stats — */
+
+.ov-clients {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ov-gap);
+}
+
+@media (max-width: 1100px) {
+  .ov-clients {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .ov-clients {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ov-client-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--ov-pad);
+  background: var(--ant-color-bg-container);
+  border: 1px solid var(--ant-color-border);
+  border-radius: var(--ant-border-radius);
+}
+
+.ov-client-label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ant-color-text-secondary);
+}
+
+.ov-client-value {
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--ant-color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ov-client-active {
+  color: #1677ff;
+}
+
+.ov-client-depleted {
+  color: #ff4d4f;
+}
+
+.ov-client-expiring {
+  color: #faad14;
+}
+
 /* — vitals tiles — */
 
 .ov-vitals {

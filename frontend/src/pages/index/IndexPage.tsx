@@ -336,6 +336,31 @@ export default function IndexPage() {
                     />
                   </div>
 
+                  <div className="ov-clients">
+                    <div className="ov-client-stat">
+                      <span className="ov-client-label">{t('pages.index.clients')}</span>
+                      <span className="ov-client-value">{status.clients.total}</span>
+                    </div>
+                    <div className="ov-client-stat">
+                      <span className="ov-client-label">{t('pages.index.active')}</span>
+                      <span className="ov-client-value ov-client-active">
+                        {status.clients.active}
+                      </span>
+                    </div>
+                    <div className="ov-client-stat">
+                      <span className="ov-client-label">{t('depleted')}</span>
+                      <span className="ov-client-value ov-client-depleted">
+                        {status.clients.depleted}
+                      </span>
+                    </div>
+                    <div className="ov-client-stat">
+                      <span className="ov-client-label">{t('depletingSoon')}</span>
+                      <span className="ov-client-value ov-client-expiring">
+                        {status.clients.expiring}
+                      </span>
+                    </div>
+                  </div>
+
                   <div className="ov-mid">
                     <ThroughputCard
                       status={status}

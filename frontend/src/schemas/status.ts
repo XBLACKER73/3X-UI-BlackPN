@@ -27,6 +27,13 @@ export const AppStatsSchema = z.object({
   uptime: z.number(),
 });
 
+export const ClientStatsSchema = z.object({
+  total: z.number().optional(),
+  active: z.number().optional(),
+  depleted: z.number().optional(),
+  expiring: z.number().optional(),
+});
+
 export const XrayInfoSchema = z
   .object({
     state: z.string(),
@@ -56,6 +63,7 @@ export const StatusSchema = z.object({
   uptime: z.number().optional(),
   appUptime: z.number().optional(),
   appStats: AppStatsSchema.optional(),
+  clients: ClientStatsSchema.optional(),
   xray: XrayInfoSchema.optional(),
 });
 

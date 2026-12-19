@@ -681,7 +681,9 @@
       "importKeepHostSettings": "保留本机设置",
       "importKeepHostSettingsDesc": "保留本面板的监听地址、端口、基础路径、证书和节点身份，而不是使用上传文件中的值。 也会保留网络流量接口选择。",
       "logLines": "行数",
-      "timeRange": "时间范围"
+      "timeRange": "时间范围",
+      "clients": "Clients",
+      "active": "Active"
     },
     "inbounds": {
       "move": {

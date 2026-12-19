@@ -139,6 +139,14 @@ type Status struct {
 		Mem     uint64 `json:"mem"`
 		Uptime  uint64 `json:"uptime"`
 	} `json:"appStats"`
+	Clients ClientStats `json:"clients"`
+}
+
+type ClientStats struct {
+	Total     int `json:"total" example:"2000"`
+	Active    int `json:"active" example:"1850"`
+	Depleted  int `json:"depleted" example:"0"`
+	Expiring  int `json:"expiring" example:"0"`
 }
 
 // Release represents information about a software release from GitHub.
@@ -846,6 +854,36 @@ func (s *ServerService) GetStatus(lastStatus *Status) *Status {
 	} else {
 		status.AppStats.Uptime = 0
 	}
+
+	// Client counts: total, active, depleted, expiring — mirrors the
+	// clients-page buckets so the overview shows the same numbers.
+	var clientStats ClientStats
+	nowMs := time.Now().UnixMilli()
+	var expireDiffMs, trafficDiffBytes int64
+	if v, err := s.settingService.GetExpireDiff(); err == nil {
+		expireDiffMs = int64(v) * 86400000
+	}
+	if v, err := s.settingService.GetTrafficDiff(); err == nil {
+		trafficDiffBytes = int64(v) * 1073741824
+	}
+	usedExpr := "(COALESCE(ct.up, 0) + COALESCE(ct.down, 0))"
+	depletedExpr := "((c.total_gb > 0 AND " + usedExpr + " >= c.total_gb)" +
+		" OR (c.expiry_time > 0 AND c.expiry_time <= " + sqlInt(nowMs) + "))"
+	nearDepletion := "((c.expiry_time > 0 AND c.expiry_time - " + sqlInt(nowMs) + " < " + sqlInt(expireDiffMs) + ")" +
+		" OR (c.total_gb > 0 AND c.total_gb - " + usedExpr + " < " + sqlInt(trafficDiffBytes) + "))"
+	expiringExpr := "(" + sqlClientEnabled + " AND NOT " + depletedExpr + " AND " + nearDepletion + ")"
+	activeExpr := "(" + sqlClientEnabled + " AND NOT " + depletedExpr + " AND NOT " + nearDepletion + ")"
+	if err := database.GetDB().Table("clients AS c").
+		Joins("LEFT JOIN client_traffics ct ON ct.email = c.email").
+		Select(
+			"COUNT(*) AS total," +
+				" COALESCE(SUM(CASE WHEN " + activeExpr + " THEN 1 ELSE 0 END), 0) AS active," +
+				" COALESCE(SUM(CASE WHEN " + depletedExpr + " THEN 1 ELSE 0 END), 0) AS depleted," +
+				" COALESCE(SUM(CASE WHEN " + expiringExpr + " THEN 1 ELSE 0 END), 0) AS expiring",
+		).Scan(&clientStats).Error; err != nil {
+		logger.Warning("client stats failed:", err)
+	}
+	status.Clients = clientStats
 
 	return status
 }

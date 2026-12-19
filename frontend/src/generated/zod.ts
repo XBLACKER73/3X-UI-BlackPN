@@ -826,6 +826,14 @@ export const ClientSlimSchema = z.object({
 });
 export type ClientSlim = z.infer<typeof ClientSlimSchema>;
 
+export const ClientStatsSchema = z.object({
+  active: z.number().int(),
+  depleted: z.number().int(),
+  expiring: z.number().int(),
+  total: z.number().int(),
+});
+export type ClientStats = z.infer<typeof ClientStatsSchema>;
+
 export const ClientSubLinkIdentitySchema = z.object({
   email: z.string(),
   id: z.number().int(),
@@ -1768,6 +1776,7 @@ export type Setting = z.infer<typeof SettingSchema>;
 export const StatusSchema = z.object({
   amneziawg: z.unknown(),
   appStats: z.unknown(),
+  clients: z.lazy(() => ClientStatsSchema),
   cpu: z.number(),
   cpuCores: z.number().int(),
   cpuSpeedMhz: z.number(),

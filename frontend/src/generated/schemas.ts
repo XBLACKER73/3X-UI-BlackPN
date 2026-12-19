@@ -3242,6 +3242,33 @@ export const SCHEMAS: Record<string, unknown> = {
     ],
     "type": "object"
   },
+  "ClientStats": {
+    "properties": {
+      "active": {
+        "example": 1850,
+        "type": "integer"
+      },
+      "depleted": {
+        "example": 0,
+        "type": "integer"
+      },
+      "expiring": {
+        "example": 0,
+        "type": "integer"
+      },
+      "total": {
+        "example": 2000,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "active",
+      "depleted",
+      "expiring",
+      "total"
+    ],
+    "type": "object"
+  },
   "ClientSubLinkIdentity": {
     "properties": {
       "email": {
@@ -7087,6 +7114,9 @@ export const SCHEMAS: Record<string, unknown> = {
         "description": "AmneziaWG gates the overview's AmneziaWG log view: Configured stays true\nwhile an inbound exists but its embedded interface isn't up yet, which\nis exactly when that view's event lines are worth reading."
       },
       "appStats": {},
+      "clients": {
+        "$ref": "#/components/schemas/ClientStats"
+      },
       "cpu": {
         "type": "number"
       },
@@ -7157,6 +7187,7 @@ export const SCHEMAS: Record<string, unknown> = {
     "required": [
       "amneziawg",
       "appStats",
+      "clients",
       "cpu",
       "cpuCores",
       "cpuSpeedMhz",

@@ -768,6 +768,13 @@ export interface ClientSlim {
   updatedAt: number;
 }
 
+export interface ClientStats {
+  active: number;
+  depleted: number;
+  expiring: number;
+  total: number;
+}
+
 export interface ClientSubLinkIdentity {
   email: string;
   id: number;
@@ -1637,6 +1644,7 @@ export interface Setting {
 export interface Status {
   amneziawg: unknown;
   appStats: unknown;
+  clients: ClientStats;
   cpu: number;
   cpuCores: number;
   cpuSpeedMhz: number;

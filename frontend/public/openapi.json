@@ -3268,6 +3268,33 @@
         ],
         "type": "object"
       },
+      "ClientStats": {
+        "properties": {
+          "active": {
+            "example": 1850,
+            "type": "integer"
+          },
+          "depleted": {
+            "example": 0,
+            "type": "integer"
+          },
+          "expiring": {
+            "example": 0,
+            "type": "integer"
+          },
+          "total": {
+            "example": 2000,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "active",
+          "depleted",
+          "expiring",
+          "total"
+        ],
+        "type": "object"
+      },
       "ClientSubLinkIdentity": {
         "properties": {
           "email": {
@@ -7113,6 +7140,9 @@
             "description": "AmneziaWG gates the overview's AmneziaWG log view: Configured stays true\nwhile an inbound exists but its embedded interface isn't up yet, which\nis exactly when that view's event lines are worth reading."
           },
           "appStats": {},
+          "clients": {
+            "$ref": "#/components/schemas/ClientStats"
+          },
           "cpu": {
             "type": "number"
           },
@@ -7183,6 +7213,7 @@
         "required": [
           "amneziawg",
           "appStats",
+          "clients",
           "cpu",
           "cpuCores",
           "cpuSpeedMhz",
@@ -10167,6 +10198,12 @@
                   "obj": {
                     "amneziawg": null,
                     "appStats": null,
+                    "clients": {
+                      "active": 1850,
+                      "depleted": 0,
+                      "expiring": 0,
+                      "total": 2000
+                    },
                     "cpu": 0,
                     "cpuCores": 0,
                     "cpuSpeedMhz": 0,

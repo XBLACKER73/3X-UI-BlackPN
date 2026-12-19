@@ -681,7 +681,9 @@
       "importKeepHostSettings": "Pertahankan pengaturan mesin ini",
       "importKeepHostSettingsDesc": "Mempertahankan alamat dengar, port, path dasar, sertifikat, dan identitas node panel ini alih-alih mengambilnya dari berkas yang diunggah. Pilihan antarmuka lalu lintas jaringan juga dipertahankan.",
       "logLines": "Jumlah baris",
-      "timeRange": "Rentang waktu"
+      "timeRange": "Rentang waktu",
+      "clients": "Clients",
+      "active": "Active"
     },
     "inbounds": {
       "move": {
