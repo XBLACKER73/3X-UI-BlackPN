@@ -21,12 +21,17 @@ const (
 )
 
 type screen struct {
-	msgID int
-	kind  string
-	root  bool
-	text  string
-	rows  [][]telego.InlineKeyboardButton
+	msgID  int
+	kind   string
+	root   bool
+	text   string
+	rows   [][]telego.InlineKeyboardButton
 	markup *telego.InlineKeyboardMarkup
+	// reply is the persistent bottom keyboard a root screen installs. A message
+	// carries only one reply markup, so a screen with reply never uses inline
+	// buttons and is always sent as a new message (a keyboard cannot be edited
+	// into an existing message).
+	reply *telego.ReplyKeyboardMarkup
 }
 
 type screenStore struct {
@@ -73,6 +78,11 @@ func (t *Tgbot) renderScreen(chatID int64, sc *screen, delivery ...screenDeliver
 	if sc == nil || liveBot() == nil {
 		return
 	}
+	if sc.reply != nil {
+		sc.markup = nil
+		t.replaceScreen(chatID, sc)
+		return
+	}
 	rows := sc.rows
 	if row := t.backRowIfNeeded(sc); row != nil {
 		rows = append(rows, row)
@@ -117,12 +127,18 @@ func (t *Tgbot) editScreen(chatID int64, prev *screen, next *screen) bool {
 func (t *Tgbot) replaceScreen(chatID int64, sc *screen) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	var markup telego.ReplyMarkup
+	if sc.reply != nil {
+		markup = sc.reply
+	} else if sc.markup != nil {
+		markup = sc.markup
+	}
 	sent, err := liveBot().SendMessage(ctx, &telego.SendMessageParams{
 		ChatID:          tu.ID(chatID),
 		MessageThreadID: adminTopic(chatID),
 		Text:            sc.text,
 		ParseMode:       "HTML",
-		ReplyMarkup:     sc.markup,
+		ReplyMarkup:     markup,
 	})
 	if err != nil {
 		logger.Warning("Failed to send a screen:", err)
@@ -226,6 +242,15 @@ func (t *Tgbot) deleteOwnMessage(chatID int64, msgID int) bool {
 func (t *Tgbot) rootScreen(kind, body string, rows ...[]telego.InlineKeyboardButton) *screen {
 	sc := t.newScreen(kind, body, rows...)
 	sc.root = true
+	return sc
+}
+
+// rootMenuScreen builds a top-level screen that installs the persistent bottom
+// menu instead of inline navigation.
+func (t *Tgbot) rootMenuScreen(kind, body string, kb *telego.ReplyKeyboardMarkup) *screen {
+	sc := t.newScreen(kind, body)
+	sc.root = true
+	sc.reply = kb
 	return sc
 }
 

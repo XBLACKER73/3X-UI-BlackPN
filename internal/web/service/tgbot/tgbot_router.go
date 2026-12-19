@@ -220,6 +220,15 @@ func (t *Tgbot) OnReceive() {
 				defer recoverBotPanic()
 				userStateMgr.clear(messageActor(message))
 				t.clearScreen(message)
+				// Closing the Telegram user picker must not leave the chat without
+				// its main menu: redraw the home screen with the bottom keyboard.
+				if message.From != nil {
+					if t.levelOf(message.From.ID) == levelAdmin {
+						t.screenHome(message.Chat.ID, message.From.ID, screenSendNew)
+					} else {
+						t.screenClientRoot(message.Chat.ID, message.From, screenSendNew)
+					}
+				}
 				return nil
 			}, th.TextEqual(t.I18nBot("tgbot.buttons.closeKeyboard")))
 
@@ -285,6 +294,11 @@ func (t *Tgbot) OnReceive() {
 					return nil
 				}
 				if len(message.Photo) > 0 && t.handleShopReceipt(&message, actor) {
+					return nil
+				}
+				// A tap on the persistent bottom menu always navigates, even in the
+				// middle of a wizard: it cancels the open flow first.
+				if message.Text != "" && t.handleReplyMenu(&message, actor, t.levelOf(actor.userID)) {
 					return nil
 				}
 				if userState, exists := userStateMgr.get(actor); exists {
@@ -367,10 +381,10 @@ func (t *Tgbot) OnReceive() {
 								if err != nil {
 									output = t.I18nBot("tgbot.messages.selectUserFailed")
 								}
-								t.sendNoticeNoKeyboard(message.Chat.ID, output)
+								t.sendNoticeWithMainMenu(message.Chat.ID, message.From.ID, output)
 							}
 						} else {
-							t.sendNoticeNoKeyboard(message.Chat.ID, t.I18nBot("tgbot.noResult"))
+							t.sendNoticeWithMainMenu(message.Chat.ID, message.From.ID, t.I18nBot("tgbot.noResult"))
 						}
 					}
 				}
@@ -440,6 +454,10 @@ func (t *Tgbot) answerCommand(message *telego.Message, chatId int64, isAdmin boo
 			return
 		}
 		t.clearBroadcastPrompt(messageActor(*message))
+		if !isAdmin {
+			t.screenClientRoot(chatId, message.From, screenSendNew)
+			return
+		}
 		t.screenHome(chatId, message.From.ID, screenSendNew)
 		return
 	case "status":

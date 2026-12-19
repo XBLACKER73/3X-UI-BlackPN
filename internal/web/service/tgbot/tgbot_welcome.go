@@ -126,12 +126,18 @@ func (t *Tgbot) welcomeRows() [][]telego.InlineKeyboardButton {
 // screenWelcome draws the landing screen for an account without a client.
 func (t *Tgbot) screenWelcome(chatID int64, user *telego.User, delivery ...screenDelivery) {
 	configs := 0
+	userID := int64(0)
 	if user != nil {
+		userID = user.ID
 		if traffics, err := t.inboundService.GetClientTrafficTgBot(user.ID); err == nil {
 			configs = len(traffics)
 		}
 	}
-	t.renderScreen(chatID, t.rootScreen("main", t.welcomeBody(user, configs), t.welcomeRows()...), delivery...)
+	level := t.levelOf(userID)
+	if level == levelAdmin {
+		level = levelStranger
+	}
+	t.renderScreen(chatID, t.rootMenuScreen("main", t.welcomeBody(user, configs), t.mainMenuKeyboard(level)), delivery...)
 }
 
 // screenProfile repeats who the bot thinks the visitor is, so an admin can bind
@@ -170,23 +176,9 @@ func (t *Tgbot) screenProfile(chatID int64, user *telego.User) {
 		}
 		body += t.adText(cfg)
 	}
-	rows := [][]telego.InlineKeyboardButton{
-		tu.InlineKeyboardRow(t.btn("tgbot.buttons.mySubs", cbMySubs)),
-	}
-	if t.shopEnabled() {
-		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
-	}
-	if row := t.addExistingRowFor(cfg); row != nil {
-		rows = append(rows, row)
-	}
-	if row := t.paygUsageRow(cfg); row != nil {
-		rows = append(rows, row)
-	}
-	if row := t.adButtonRow(cfg); row != nil {
-		rows = append(rows, row)
-	}
-	rows = append(rows, t.supportBotRow())
-	t.renderScreen(chatID, t.newScreen("main", body, rows...))
+	// Identity only: every action lives in the persistent bottom menu, so the
+	// profile carries just the automatic Back row and no duplicate buttons.
+	t.renderScreen(chatID, t.newScreen("main", body))
 }
 
 // screenMySubscriptions is the "view my subscription" button. A buyer with a

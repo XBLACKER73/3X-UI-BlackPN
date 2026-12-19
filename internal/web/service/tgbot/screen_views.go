@@ -23,12 +23,17 @@ import (
 // screenHome is the admin's landing screen: the numbers you open the bot for,
 // then the menu, with the bot's avatar until the panel can host its own artwork.
 func (t *Tgbot) screenHome(chatID, userID int64, delivery ...screenDelivery) {
-	if level := t.levelOf(userID); level != levelAdmin {
-		t.screenClientHome(chatID, userID, delivery...)
+	level := t.levelOf(userID)
+	if level != levelAdmin {
+		if level == levelStranger {
+			t.screenWelcome(chatID, &telego.User{ID: userID}, delivery...)
+			return
+		}
+		t.screenClientRoot(chatID, &telego.User{ID: userID}, delivery...)
 		return
 	}
 	body := t.homeSummary()
-	t.renderScreen(chatID, t.newScreen("main", body, t.homeRows()...), delivery...)
+	t.renderScreen(chatID, t.rootMenuScreen("main", body, t.mainMenuKeyboard(levelAdmin)), delivery...)
 }
 
 // screenClientHome is a client's own entry point: its usage, then links and QR.

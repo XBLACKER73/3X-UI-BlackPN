@@ -3991,6 +3991,24 @@
     "noValue": "—",
     "notices": {
       "repeat": "\r\n\r\n🔁 opakované {{ .Count }}× · naposledy {{ .Time }}"
+    },
+    "menu": {
+      "dashboard": "📊 Dashboard",
+      "server": "🖥 Server",
+      "clients": "👥 Clients",
+      "traffic": "🚦 Traffic",
+      "maintenance": "⚙️ Maintenance",
+      "shop": "🛒 Shop",
+      "mySubs": "📦 My Subscriptions",
+      "wallet": "💰 Wallet",
+      "support": "🎫 Support",
+      "profile": "👤 Profile",
+      "guide": "📖 Setup Guide",
+      "referral": "🎁 Invite Friends",
+      "addExisting": "➕ Add Existing Account",
+      "usagePayg": "🎛 Pay-as-you-go",
+      "broadcast": "📢 Broadcast",
+      "placeholder": "✍️ Type a message or command…"
     }
   },
   "discord": {

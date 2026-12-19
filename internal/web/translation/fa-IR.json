@@ -3991,6 +3991,24 @@
     "noValue": "—",
     "notices": {
       "repeat": "\r\n\r\n🔁 تکرار {{ .Count }} بار · آخرین {{ .Time }}"
+    },
+    "menu": {
+      "dashboard": "📊 داشبورد",
+      "server": "🖥 سرور",
+      "clients": "👥 کاربران",
+      "traffic": "🚦 ترافیک",
+      "maintenance": "⚙️ نگهداری",
+      "shop": "🛒 فروشگاه",
+      "mySubs": "📦 اشتراک‌های من",
+      "wallet": "💰 کیف پول",
+      "support": "🎫 پشتیبانی",
+      "profile": "👤 پروفایل",
+      "guide": "📖 راهنمای نصب",
+      "referral": "🎁 دعوت دوستان",
+      "addExisting": "➕ افزودن حساب موجود",
+      "usagePayg": "🎛 پرداخت به‌ازای مصرف",
+      "broadcast": "📢 همگانی",
+      "placeholder": "✍️ پیام یا دستور خود را بنویسید…"
     }
   },
   "discord": {

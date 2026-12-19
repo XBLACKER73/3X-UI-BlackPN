@@ -1410,6 +1410,8 @@ func (t *Tgbot) screenShopOrders(chatID int64) {
 		logger.Warning("tgbot: cannot read the shop orders:", err)
 	}
 	var body strings.Builder
+	body.WriteString(t.I18nBot("tgbot.buttons.shopOrders"))
+	body.WriteString("\r\n\r\n")
 	if len(orders) == 0 {
 		body.WriteString(t.I18nBot("tgbot.messages.shopNoPending"))
 	} else {

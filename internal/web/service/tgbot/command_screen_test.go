@@ -74,8 +74,13 @@ func TestTypedCommandsSendFreshScreensEvenWhenOldEditsSucceed(t *testing.T) {
 					Message: &telego.Message{MessageID: current.msgID, Chat: message.Chat},
 				}, tc.admin)
 				got = calls()[before:]
-				if countMethod(got, "sendPhoto")+countMethod(got, "sendMessage") != 0 || countMethod(got, "editMessageText") != 1 {
-					t.Fatalf("callback must still edit the visible menu: %v", methods(got))
+				// Home now installs the persistent bottom menu. A reply keyboard cannot be
+				// attached by an edit, so Home replaces the visible message with a fresh one.
+				if countMethod(got, "sendPhoto") != 0 || countMethod(got, "sendMessage") != 1 || countMethod(got, "editMessageText") != 0 {
+					t.Fatalf("home callback must send a fresh menu message carrying the bottom keyboard: %v", methods(got))
+				}
+				if current, ok = tb.screens().get(chatID); !ok || current.msgID == 0 {
+					t.Fatalf("home callback did not track the new menu message: %+v", current)
 				}
 			}
 		})

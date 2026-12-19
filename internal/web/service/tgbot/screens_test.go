@@ -349,6 +349,11 @@ func TestHomeScreenCarriesTheMenu(t *testing.T) {
 
 // hasHomeRow reports whether a screen carries the way back to the menu.
 func hasHomeRow(sc *screen) bool {
+	// A root screen with the persistent bottom menu always offers the way home:
+	// the menu buttons stay under the input box.
+	if sc.reply != nil && len(sc.reply.Keyboard) > 0 {
+		return true
+	}
 	for _, row := range sc.rows {
 		for _, btn := range row {
 			if btn.CallbackData == cbHome {
