@@ -374,10 +374,10 @@ func supportStatusLabel(t *Tgbot, status string) string {
 // screenSupport draws the customer's support entry: open a new ticket or see
 // the ones they already have.
 func (t *Tgbot) screenSupport(chatID, userID int64) {
-	body := t.botText("tgbot.messages.supportIntro",
-		"🎫 پشتیبانی\r\n\r\nتیکت جدید ثبت کنید یا گفتگوهای قبلی خود را ببینید. پاسخ پشتیبانی در همین چت برای شما ارسال می\u200cشود.")
+	body := t.botText("tgbot.messages.supportContactIntro",
+		"📞 چطور می\u200cخواهید با پشتیبانی در ارتباط باشید؟")
 	rows := [][]telego.InlineKeyboardButton{
-		tu.InlineKeyboardRow(t.btnLabel("tgbot.buttons.supportNew", "📝 تیکت جدید", cbSupportNew)),
+		tu.InlineKeyboardRow(t.btnLabel("tgbot.buttons.supportNew", "🎫 ثبت تیکت جدید", cbSupportNew)),
 		tu.InlineKeyboardRow(t.btnLabel("tgbot.buttons.supportMy", "📂 تیکت\u200cهای من", cbSupportMy)),
 	}
 	if cfg, err := t.shopService.GetConfig(); err == nil {

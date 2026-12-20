@@ -2,6 +2,7 @@ package tgbot
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,25 +14,17 @@ import (
 )
 
 // The main navigation lives in a persistent reply keyboard under the message
-// input: every button a user needs for the next step is always one tap away,
-// and screens keep inline buttons only for actions tied to that screen.
+// input, laid out like the ShopVPN bot: buy, free trial, my account, tutorial,
+// referral, contact support and (for admins) the admin panel.
 const (
-	menuShop        = "shop"
-	menuMySubs      = "my_subs"
-	menuWallet      = "wallet"
-	menuSupport     = "support"
-	menuProfile     = "profile"
-	menuGuide       = "guide"
-	menuReferral    = "referral"
-	menuAddExisting = "add_existing"
-	menuUsagePayg   = "usage_payg"
+	menuShop     = "shop"
+	menuTrial    = "trial"
+	menuAccount  = "account"
+	menuGuide    = "guide"
+	menuReferral = "referral"
+	menuSupport  = "support"
 
-	menuDashboard   = "dashboard"
-	menuServer      = "server"
-	menuClients     = "clients"
-	menuTraffic     = "traffic"
-	menuMaintenance = "maintenance"
-	menuBroadcast   = "broadcast"
+	menuAdminPanel = "admin_panel"
 )
 
 type menuItem struct {
@@ -40,52 +33,34 @@ type menuItem struct {
 	label  string
 }
 
-// clientMenuItems is the customer's (and visitor's) bottom menu, in the order
-// people use it: buy, see what they own, check money, get help, account, help
-// with setup, then optional extras.
+// clientMenuItems is the bottom menu for customers and visitors, in the order
+// people use it: buy, try for free, check their account, learn, invite friends,
+// then reach support.
 func (t *Tgbot) clientMenuItems() []menuItem {
 	var items []menuItem
-	// A disabled shop has nothing to show, so the button only appears when there
-	// is something to buy; the customer menu still starts with their own subs.
 	if t.shopEnabled() {
-		items = append(items, menuItem{menuShop, "tgbot.menu.shop", "🛒 فروشگاه"})
-	}
-	items = append(items, menuItem{menuMySubs, "tgbot.menu.mySubs", "📦 اشتراک‌های من"})
-	if t.walletMenuOpen() {
-		items = append(items, menuItem{menuWallet, "tgbot.menu.wallet", "💰 کیف پول"})
+		items = append(items, menuItem{menuShop, "tgbot.menu.buy", "🛒 خرید کانفیگ"})
+		if t.trialOfferAvailable() {
+			items = append(items, menuItem{menuTrial, "tgbot.menu.trial", "🧪 کانفیگ تست رایگان"})
+		}
 	}
 	items = append(items,
-		menuItem{menuSupport, "tgbot.menu.support", "🎫 پشتیبانی"},
-		menuItem{menuProfile, "tgbot.menu.profile", "👤 پروفایل"},
-		menuItem{menuGuide, "tgbot.menu.guide", "📖 راهنمای نصب"},
+		menuItem{menuAccount, "tgbot.menu.account", "🧾 حساب کاربری من"},
+		menuItem{menuGuide, "tgbot.menu.guide", "📚 آموزش"},
 	)
 	cfg, _ := t.shopConfigOrNil()
 	if cfg != nil && cfg.ReferralEnable {
-		items = append(items, menuItem{menuReferral, "tgbot.menu.referral", "🎁 دعوت دوستان"})
+		items = append(items, menuItem{menuReferral, "tgbot.menu.referral", "🤝 زیرمجموعه‌گیری من"})
 	}
-	if cfg != nil && cfg.AddExistingEnable {
-		items = append(items, menuItem{menuAddExisting, "tgbot.menu.addExisting", "➕ افزودن حساب موجود"})
-	}
-	if cfg != nil && cfg.WalletEnable && service.UsagePaygActive() {
-		items = append(items, menuItem{menuUsagePayg, "tgbot.menu.usagePayg", "🎛 پرداخت به‌ازای مصرف"})
-	}
+	items = append(items, menuItem{menuSupport, "tgbot.menu.support", "📞 ارتباط با پشتیبانی"})
 	return items
 }
 
-// adminMenuItems is the operator's bottom menu: the four sections the old home
-// screen hid one tap deep, plus shop, support, broadcast and profile.
+// adminMenuItems is the operator's bottom menu: the customer menu every admin
+// also needs, plus one way into the admin panel.
 func (t *Tgbot) adminMenuItems() []menuItem {
-	return []menuItem{
-		{menuDashboard, "tgbot.menu.dashboard", "📊 داشبورد"},
-		{menuServer, "tgbot.menu.server", "🖥 سرور"},
-		{menuClients, "tgbot.menu.clients", "👥 کاربران"},
-		{menuTraffic, "tgbot.menu.traffic", "🚦 ترافیک"},
-		{menuShop, "tgbot.menu.shop", "🛒 فروشگاه"},
-		{menuSupport, "tgbot.menu.support", "🎫 پشتیبانی"},
-		{menuMaintenance, "tgbot.menu.maintenance", "⚙️ نگهداری"},
-		{menuBroadcast, "tgbot.menu.broadcast", "📢 همگانی"},
-		{menuProfile, "tgbot.menu.profile", "👤 پروفایل"},
-	}
+	items := t.clientMenuItems()
+	return append(items, menuItem{menuAdminPanel, "tgbot.menu.adminPanel", "⚙️ پنل مدیریت"})
 }
 
 func (t *Tgbot) menuItems(level userLevel) []menuItem {
@@ -93,6 +68,16 @@ func (t *Tgbot) menuItems(level userLevel) []menuItem {
 		return t.adminMenuItems()
 	}
 	return t.clientMenuItems()
+}
+
+// trialOfferAvailable reports whether the shop currently offers a free trial.
+func (t *Tgbot) trialOfferAvailable() bool {
+	cfg, err := t.shopService.GetConfig()
+	if err != nil || !shopReady(cfg) {
+		return false
+	}
+	_, ok := t.shopService.TrialPlan(cfg)
+	return ok
 }
 
 // menuLabel reads a menu label with a Persian fallback, so a missing key never
@@ -104,20 +89,18 @@ func (t *Tgbot) menuLabel(key, fallback string) string {
 	return fallback
 }
 
-// mainMenuKeyboard builds the persistent reply keyboard for this role. Two
-// buttons per row keeps labels readable on a phone; the input placeholder says
-// what the text field is for while the menu is shown.
+// mainMenuKeyboard builds the persistent reply keyboard for this role. Like
+// ShopVPN, each button takes its own row so long Persian labels stay readable.
 func (t *Tgbot) mainMenuKeyboard(level userLevel) *telego.ReplyKeyboardMarkup {
 	items := t.menuItems(level)
-	buttons := make([]telego.KeyboardButton, 0, len(items))
+	var rows [][]telego.KeyboardButton
 	for _, item := range items {
 		label := t.menuLabel(item.key, item.label)
 		if strings.TrimSpace(label) == "" {
 			continue
 		}
-		buttons = append(buttons, tu.KeyboardButton(label))
+		rows = append(rows, tu.KeyboardRow(tu.KeyboardButton(label)))
 	}
-	rows := tu.KeyboardCols(2, buttons...)
 	kb := tu.Keyboard(rows...).WithResizeKeyboard().WithIsPersistent()
 	if placeholder := t.menuLabel("tgbot.menu.placeholder", "✍️ پیام یا دستور خود را بنویسید…"); placeholder != "" {
 		kb = kb.WithInputFieldPlaceholder(placeholder)
@@ -172,54 +155,108 @@ func (t *Tgbot) handleReplyMenu(message *telego.Message, actor chatUser, level u
 }
 
 func (t *Tgbot) dispatchReplyMenu(chatID int64, actor chatUser, from *telego.User, level userLevel, action string) {
-	if level == levelAdmin {
-		switch action {
-		case menuDashboard:
-			t.screenHome(chatID, actor.userID)
-		case menuServer:
-			t.screenCategory(chatID, "server")
-		case menuClients:
-			t.screenCategory(chatID, "clients")
-		case menuTraffic:
-			t.screenCategory(chatID, "traffic")
-		case menuMaintenance:
-			t.screenCategory(chatID, "maintenance")
-		case menuShop:
-			t.screenShopSettings(chatID)
-		case menuSupport:
-			t.screenSupportAdmin(chatID)
-		case menuBroadcast:
-			t.startBroadcast(actor)
-		case menuProfile:
-			t.screenProfile(chatID, from)
-		}
-		return
-	}
+	isAdmin := level == levelAdmin
 	switch action {
 	case menuShop:
 		t.screenShop(chatID)
-	case menuMySubs:
-		t.screenMySubscriptions(chatID, from)
-	case menuWallet:
-		t.screenWallet(chatID, actor.userID)
-	case menuSupport:
-		t.screenSupport(chatID, actor.userID)
-	case menuProfile:
-		t.screenProfile(chatID, from)
+	case menuTrial:
+		t.startShopTrial(chatID, actor.userID, "")
+	case menuAccount:
+		t.screenAccountHub(chatID, from)
 	case menuGuide:
 		t.screenGuide(chatID, "")
 	case menuReferral:
 		t.screenShopReferral(chatID, actor.userID)
-	case menuAddExisting:
-		t.screenAddExisting(chatID, actor)
-	case menuUsagePayg:
-		t.screenUsagePayg(chatID, actor.userID, false)
+	case menuSupport:
+		if isAdmin {
+			t.screenSupportAdmin(chatID)
+		} else {
+			t.screenSupport(chatID, actor.userID)
+		}
+	case menuAdminPanel:
+		if isAdmin {
+			t.screenAdminPanel(chatID, actor.userID)
+		}
 	}
+}
+
+// screenAccountHub is the "🧾 حساب کاربری من" screen, modelled on ShopVPN: a
+// short identity and wallet summary on top, then every personal area as one
+// inline button. The bottom menu stays under the input.
+func (t *Tgbot) screenAccountHub(chatID int64, user *telego.User) {
+	userID := int64(0)
+	username := t.botText("tgbot.noValue", "—")
+	if user != nil {
+		userID = user.ID
+		if strings.TrimSpace(user.Username) != "" {
+			username = "@" + user.Username
+		}
+	}
+	currency := t.I18nBot("tgbot.messages.shopCurrency")
+	balance, _ := t.shopService.WalletBalance(userID)
+	orders, _ := t.shopService.OrdersOfUser(userID, 1000)
+	body := t.botTextParams("tgbot.messages.accountBody",
+		"🧾 حساب کاربری من\n\n🆔 شناسه کاربری: <code>"+strconv.FormatInt(userID, 10)+"</code>"+
+			"\n👤 نام کاربری: "+username+
+			"\n👛 موجودی کیف پول: "+formatShopPrice(balance)+" "+currency+
+			"\n📦 تعداد سفارش‌ها: "+strconv.Itoa(len(orders)),
+		"TgUserID=="+strconv.FormatInt(userID, 10),
+		"Username=="+username,
+		"Balance=="+formatShopPrice(balance),
+		"Currency=="+currency,
+		"Count=="+strconv.Itoa(len(orders)))
+	rows := [][]telego.InlineKeyboardButton{
+		tu.InlineKeyboardRow(t.btnLabel("tgbot.buttons.accountOrders", "📦 سرویس‌ها و سفارش‌های من", cbMySubs)),
+		tu.InlineKeyboardRow(t.btnLabel("tgbot.menu.guide", "📚 آموزش", cbClientGuide)),
+	}
+	cfg, _ := t.shopConfigOrNil()
+	if cfg != nil && cfg.ReferralEnable {
+		rows = append(rows, tu.InlineKeyboardRow(
+			t.btnLabel("tgbot.menu.referral", "🤝 زیرمجموعه‌گیری من", cbShopReferral)))
+	}
+	if t.walletMenuOpen() {
+		rows = append(rows, tu.InlineKeyboardRow(
+			t.btnLabel("tgbot.buttons.accountWallet", "👛 کیف پول من", cbShopWallet)))
+	}
+	if cfg != nil && cfg.WalletEnable && service.UsagePaygActive() {
+		rows = append(rows, tu.InlineKeyboardRow(
+			t.btnLabel("tgbot.menu.usagePayg", "🎛 پرداخت به‌ازای مصرف", cbUsagePayg)))
+	}
+	if row := t.addExistingRowFor(cfg); row != nil {
+		rows = append(rows, row)
+	}
+	t.renderScreen(chatID, t.newScreen("main", body, rows...))
+}
+
+// screenAdminPanel is the ⚙️ پنل مدیریت hub: the sections an operator opens the
+// bot for, each one tap away, while the bottom menu keeps its place.
+func (t *Tgbot) screenAdminPanel(chatID, userID int64) {
+	title := t.menuLabel("tgbot.menu.adminPanel", "⚙️ پنل مدیریت")
+	body := "<b>" + title + "</b>\n\n" + t.homeSummary()
+	rows := [][]telego.InlineKeyboardButton{
+		tu.InlineKeyboardRow(
+			t.btn("tgbot.buttons.catServer", cbCatServer),
+			t.btn("tgbot.buttons.catClients", cbCatClients),
+		),
+		tu.InlineKeyboardRow(
+			t.btn("tgbot.buttons.catTraffic", cbCatTraffic),
+			t.btn("tgbot.buttons.catMaintenance", cbCatMaintenance),
+		),
+		tu.InlineKeyboardRow(
+			t.btn("tgbot.buttons.shopSettings", cbShopSettings),
+			t.btn("tgbot.buttons.shopOrders", cbShopOrders),
+		),
+		tu.InlineKeyboardRow(
+			t.btn("tgbot.buttons.support", cbSupport),
+			t.btn("tgbot.buttons.broadcast", cbBroadcast),
+		),
+	}
+	t.renderScreen(chatID, t.newScreen("main", body, rows...))
 }
 
 // screenClientRoot is a client's home: the greeting, the state of every
 // subscription, and the persistent bottom menu. Detailed actions (links, QR,
-// guide) stay one tap away behind "اشتراک‌های من".
+// guide) stay one tap away behind "حساب کاربری من".
 func (t *Tgbot) screenClientRoot(chatID int64, user *telego.User, delivery ...screenDelivery) {
 	userID := int64(0)
 	if user != nil {

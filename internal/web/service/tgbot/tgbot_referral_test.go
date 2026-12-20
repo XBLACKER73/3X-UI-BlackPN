@@ -53,9 +53,9 @@ func TestShopReferralScreenShowsThePersonalLink(t *testing.T) {
 	}
 
 	tb, calls := newScreenTgbot(t, false)
-	tb.screenShop(777)
+	tb.screenAccountHub(777, &telego.User{ID: 4242})
 	if all := joinedCalls(calls()); !strings.Contains(all, cbShopReferral) {
-		t.Fatalf("the store does not offer the invitation:\n%s", all)
+		t.Fatalf("the account hub does not offer the invitation:\n%s", all)
 	}
 
 	tb, calls = newScreenTgbot(t, false)
@@ -82,7 +82,7 @@ func TestShopReferralScreenShowsThePersonalLink(t *testing.T) {
 		t.Fatalf("turn the programme off: %v", err)
 	}
 	tb, calls = newScreenTgbot(t, false)
-	tb.screenShop(777)
+	tb.screenAccountHub(777, &telego.User{ID: 4242})
 	if all := joinedCalls(calls()); strings.Contains(all, cbShopReferral) {
 		t.Fatalf("a closed programme still shows its button:\n%s", all)
 	}

@@ -235,9 +235,9 @@ func (t *Tgbot) shopTrialRows(cfg *service.ShopConfig) [][]telego.InlineKeyboard
 	}
 }
 
-// screenShop is the client's plan list: the categories first, then every
-// on-sale plan that has no category. A shop with no categories keeps the flat
-// list they are used to.
+// screenShop is the store's category list, like ShopVPN: pay-as-you-go when
+// it is on, then each category, then every on-sale plan that has no category.
+// The rest of the choices live in the bottom menu and the account hub.
 func (t *Tgbot) screenShop(chatID int64) {
 	cfg, err := t.shopService.GetConfig()
 	if err != nil || !shopReady(cfg) {
@@ -246,44 +246,7 @@ func (t *Tgbot) screenShop(chatID int64) {
 	}
 	counts := t.shopPlanCounts()
 	plans := shopSellablePlans(activeShopPlans(cfg), counts)
-	if len(plans) == 0 {
-		// A sold-out store still has something to give: pay-as-you-go, the free
-		// trial when the admin offers one, or the buyer's own order history.
-		var rows [][]telego.InlineKeyboardButton
-		if service.PaygActive(cfg) {
-			rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.payg", cbPayg)))
-		}
-		rows = append(rows, t.shopTrialRows(cfg)...)
-		if cfg.ReferralEnable {
-			rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopReferral", cbShopReferral)))
-		}
-		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders)))
-		if row := t.shopSupportRow(cfg.SupportLink); row != nil {
-			rows = append(rows, row)
-		}
-		if row := t.addExistingRowFor(cfg); row != nil {
-			rows = append(rows, row)
-		}
-		if row := t.paygUsageRow(cfg); row != nil {
-			rows = append(rows, row)
-		}
-		if row := t.adButtonRow(cfg); row != nil {
-			rows = append(rows, row)
-		}
-		rows = append(rows, t.supportBotRow())
-		// A shop that only sells pay-as-you-go has nothing sold out; it opens
-		// straight on its offer. A sold-out shop still says so.
-		body := t.I18nBot("tgbot.messages.shopSoldOut")
-		if len(activeShopPlans(cfg)) == 0 {
-			body = t.I18nBot("tgbot.messages.shopChoosePlan")
-		}
-		body += t.adText(cfg)
-		t.renderScreen(chatID, t.newScreen("shop", body, rows...))
-		return
-	}
-	rows := make([][]telego.InlineKeyboardButton, 0, len(plans)+4)
-	// Pay-as-you-go sits above the fixed plans so a buyer looking for it finds
-	// it without scrolling a long list.
+	rows := make([][]telego.InlineKeyboardButton, 0, len(plans)+2)
 	if service.PaygActive(cfg) {
 		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.payg", cbPayg)))
 	}
@@ -296,25 +259,10 @@ func (t *Tgbot) screenShop(chatID int64) {
 			tu.InlineKeyboardButton("📦 "+t.shopPlanButtonLabel(plan, counts.RemainingOf(plan))).
 				WithCallbackData(t.encodeQuery("shop_plan "+plan.Id))))
 	}
-	rows = append(rows, t.shopTrialRows(cfg)...)
-	if cfg.ReferralEnable {
-		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopReferral", cbShopReferral)))
-	}
-	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders)))
-	if row := t.shopSupportRow(cfg.SupportLink); row != nil {
-		rows = append(rows, row)
-	}
-	if row := t.addExistingRowFor(cfg); row != nil {
-		rows = append(rows, row)
-	}
-	if row := t.paygUsageRow(cfg); row != nil {
-		rows = append(rows, row)
-	}
 	if row := t.adButtonRow(cfg); row != nil {
 		rows = append(rows, row)
 	}
-	rows = append(rows, t.supportBotRow())
-	body := t.I18nBot("tgbot.messages.shopChoosePlan")
+	body := t.botText("tgbot.messages.shopChooseCategory", "یک گزینه را انتخاب کنید:")
 	if percent := service.SalePercentAt(&cfg.ShopSettings, time.Now()); percent > 0 {
 		body = t.I18nBot("tgbot.messages.shopSaleBanner", "Percent=="+strconv.Itoa(percent)) + body
 	}

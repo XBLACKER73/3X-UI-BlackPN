@@ -3764,7 +3764,10 @@
       "ticketOpen": "Open",
       "ticketStatus": "Status",
       "ticketSupport": "Support",
-      "ticketTitle": "Ticket"
+      "ticketTitle": "Ticket",
+      "accountBody": "🧾 My Account\r\n\r\n🆔 User ID: <code>{{ .TgUserID }}</code>\r\n👤 Username: {{ .Username }}\r\n👛 Wallet balance: {{ .Balance }} {{ .Currency }}\r\n📦 Orders: {{ .Count }}",
+      "supportContactIntro": "📞 How would you like to contact support?",
+      "shopChooseCategory": "🛒 Choose an option:"
     },
     "buttons": {
       "shopSetPlans": "📦 Plans & prices",
@@ -3926,7 +3929,9 @@
       "supportReply": "✍️ Reply",
       "termsAccept": "✅ I accept",
       "usagePayg": "📈 Pay as you go",
-      "usagePaygSettings": "📈 Usage PayG settings"
+      "usagePaygSettings": "📈 Usage PayG settings",
+      "accountOrders": "📦 My Services & Orders",
+      "accountWallet": "👛 My Wallet"
     },
     "answers": {
       "shopApproved": "✅ Order #{{ .Order }} approved.",
@@ -4001,14 +4006,18 @@
       "shop": "🛒 Shop",
       "mySubs": "📦 My Subscriptions",
       "wallet": "💰 Wallet",
-      "support": "🎫 Support",
+      "support": "📞 Contact Support",
       "profile": "👤 Profile",
-      "guide": "📖 Setup Guide",
-      "referral": "🎁 Invite Friends",
+      "guide": "📚 Tutorial",
+      "referral": "🤝 My Referral",
       "addExisting": "➕ Add Existing Account",
       "usagePayg": "🎛 Pay-as-you-go",
       "broadcast": "📢 Broadcast",
-      "placeholder": "✍️ Type a message or command…"
+      "placeholder": "✍️ Type a message or command…",
+      "buy": "🛒 Buy Config",
+      "trial": "🧪 Free Test Config",
+      "account": "🧾 My Account",
+      "adminPanel": "⚙️ Admin Panel"
     }
   },
   "discord": {

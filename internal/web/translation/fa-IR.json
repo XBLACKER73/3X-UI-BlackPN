@@ -3764,7 +3764,10 @@
       "ticketOpen": "باز",
       "ticketStatus": "وضعیت",
       "ticketSupport": "پشتیبانی",
-      "ticketTitle": "تیکت"
+      "ticketTitle": "تیکت",
+      "accountBody": "🧾 حساب کاربری من\r\n\r\n🆔 شناسه کاربری: <code>{{ .TgUserID }}</code>\r\n👤 نام کاربری: {{ .Username }}\r\n👛 موجودی کیف پول: {{ .Balance }} {{ .Currency }}\r\n📦 تعداد سفارش‌ها: {{ .Count }}",
+      "supportContactIntro": "📞 چطور می‌خواهید با پشتیبانی در ارتباط باشید؟",
+      "shopChooseCategory": "🛒 یک گزینه را انتخاب کنید:"
     },
     "buttons": {
       "shopSetPlans": "📦 پلن‌ها و قیمت‌ها",
@@ -3904,7 +3907,7 @@
       "shopFeedbackDown": "👎 خوب نبود",
       "shopBuyAgain": "🔁 خرید دوباره",
       "adButton": "📣 مشاهده",
-      "addExisting": "➕ افزودن حساب موجود",
+      "addExisting": "➕ افزودن حساب (اتصال کانفیگ قبلی)",
       "paygUsageActivate": "➕ فعال‌سازی سرویس PayG",
       "paygUsageAdminCycle": "⏱ دوره صورتحساب",
       "paygUsageAdminLow": "🔔 آستانه کم‌موجودی",
@@ -3920,13 +3923,15 @@
       "supportDeptSales": "🛒 فروش",
       "supportDeptTechnical": "🛠 فنی",
       "supportMy": "📂 تیکت‌های من",
-      "supportNew": "📝 تیکت جدید",
+      "supportNew": "🎫 ثبت تیکت جدید",
       "supportOpen": "📂 مشاهده و پاسخ",
       "supportReopen": "🔓 بازگشایی تیکت",
       "supportReply": "✍️ پاسخ",
       "termsAccept": "✅ می‌پذیرم",
       "usagePayg": "📈 پرداخت به‌ازای مصرف",
-      "usagePaygSettings": "📈 تنظیمات PayG مصرفی"
+      "usagePaygSettings": "📈 تنظیمات PayG مصرفی",
+      "accountOrders": "📦 سرویس‌ها و سفارش‌های من",
+      "accountWallet": "👛 کیف پول من"
     },
     "answers": {
       "shopApproved": "✅ سفارش #{{ .Order }} تأیید شد.",
@@ -4001,14 +4006,18 @@
       "shop": "🛒 فروشگاه",
       "mySubs": "📦 اشتراک‌های من",
       "wallet": "💰 کیف پول",
-      "support": "🎫 پشتیبانی",
+      "support": "📞 ارتباط با پشتیبانی",
       "profile": "👤 پروفایل",
-      "guide": "📖 راهنمای نصب",
-      "referral": "🎁 دعوت دوستان",
+      "guide": "📚 آموزش",
+      "referral": "🤝 زیرمجموعه‌گیری من",
       "addExisting": "➕ افزودن حساب موجود",
       "usagePayg": "🎛 پرداخت به‌ازای مصرف",
       "broadcast": "📢 همگانی",
-      "placeholder": "✍️ پیام یا دستور خود را بنویسید…"
+      "placeholder": "✍️ پیام یا دستور خود را بنویسید…",
+      "buy": "🛒 خرید کانفیگ",
+      "trial": "🧪 کانفیگ تست رایگان",
+      "account": "🧾 حساب کاربری من",
+      "adminPanel": "⚙️ پنل مدیریت"
     }
   },
   "discord": {

@@ -113,7 +113,7 @@ func TestShopScreensOfferTheSupportLink(t *testing.T) {
 		name string
 		show func(*Tgbot)
 	}{
-		{"shop", func(tb *Tgbot) { tb.screenShop(777) }},
+		{"support", func(tb *Tgbot) { tb.screenSupport(777, 8615) }},
 		{"wallet", func(tb *Tgbot) { tb.screenWallet(777, 8615) }},
 		{"confirm", func(tb *Tgbot) { tb.screenShopConfirm(777, 8615, plan.Id) }},
 	}

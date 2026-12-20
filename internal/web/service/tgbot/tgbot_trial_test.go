@@ -29,27 +29,28 @@ func seedTrialShop(t *testing.T) service.ShopPlan {
 	return plan
 }
 
-// The trial button appears only when the admin offers one, and its label says
-// what the buyer gets.
+// The trial button appears in the bottom menu only when the admin offers one.
 func TestShopShowsTheTrialButtonOnlyWhenOffered(t *testing.T) {
 	localizeWithRealBundle(t)
 	seedWalletShop(t)
 
-	off, offCalls := newScreenTgbot(t, false)
-	off.screenShop(777)
-	if all := joinedCalls(offCalls()); strings.Contains(all, cbShopTrial) {
-		t.Fatalf("a shop with no trial still shows its button:\n%s", all)
+	off, _ := newScreenTgbot(t, false)
+	for _, item := range off.menuItems(levelClient) {
+		if item.action == menuTrial {
+			t.Fatal("a shop with no trial still shows its menu button")
+		}
 	}
 
 	seedTrialShop(t)
-	on, onCalls := newScreenTgbot(t, false)
-	on.screenShop(777)
-	all := joinedCalls(onCalls())
-	if !strings.Contains(all, cbShopTrial) {
-		t.Fatalf("the trial button is missing:\n%s", all)
+	on, _ := newScreenTgbot(t, false)
+	found := false
+	for _, item := range on.menuItems(levelClient) {
+		if item.action == menuTrial {
+			found = true
+		}
 	}
-	if !strings.Contains(all, "2 GB") || !strings.Contains(all, "3d") {
-		t.Fatalf("the trial button does not name its size:\n%s", all)
+	if !found {
+		t.Fatal("the trial button is missing from the bottom menu")
 	}
 }
 
