@@ -612,6 +612,10 @@ func (t *Tgbot) shopBuy(chatID, userID int64, planID, callbackID string) {
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopOrderExists"))
 		return
 	}
+	if errors.Is(err, service.ErrShopTopupOpen) {
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.walletTopupExists"))
+		return
+	}
 	if errors.Is(err, service.ErrShopBuyerBlocked) {
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopBuyerBlocked"))
 		return
@@ -1278,6 +1282,8 @@ func (t *Tgbot) shopRenewErrorKey(err error) string {
 		return t.I18nBot("tgbot.messages.shopBuyerBlocked")
 	case errors.Is(err, service.ErrShopOrderPending):
 		return t.I18nBot("tgbot.messages.shopOrderExists")
+	case errors.Is(err, service.ErrShopTopupOpen):
+		return t.I18nBot("tgbot.messages.walletTopupExists")
 	case errors.Is(err, service.ErrShopOutOfStock):
 		return t.I18nBot("tgbot.messages.shopSoldOut")
 	case errors.Is(err, service.ErrShopPerBuyerLimit):

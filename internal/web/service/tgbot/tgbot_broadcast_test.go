@@ -934,15 +934,21 @@ func TestBroadcastCallbacksDeniedToNonAdmin(t *testing.T) {
 	const chatID = int64(9108)
 	resetBroadcastState(t)
 
-	for _, data := range []string{"broadcast_confirm sometoken", "broadcast_cancel"} {
+	for i, data := range []string{"broadcast_confirm sometoken", "broadcast_cancel"} {
 		tb.answerCallback(&telego.CallbackQuery{
 			ID:      "q1",
 			From:    telego.User{ID: 999999},
 			Data:    data,
 			Message: &telego.Message{Chat: telego.Chat{ID: chatID}, MessageID: 5},
 		}, false)
-		if calls("answerCallbackQuery") != 0 {
-			t.Fatalf("%s answered a non-admin callback", data)
+		if got := calls("answerCallbackQuery"); got != i+1 {
+			t.Fatalf("%s answerCallbackQuery calls = %d, want %d", data, got, i+1)
+		}
+		if got := calls("copyMessage"); got != 0 {
+			t.Fatalf("%s copyMessage calls = %d, want 0", data, got)
+		}
+		if got := calls("deleteMessage"); got != 0 {
+			t.Fatalf("%s deleteMessage calls = %d, want 0", data, got)
 		}
 		if broadcastCurrentRunner() != nil {
 			t.Fatalf("%s started a broadcast for a non-admin", data)

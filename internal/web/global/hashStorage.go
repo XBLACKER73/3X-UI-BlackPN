@@ -49,14 +49,21 @@ func (h *HashStorage) SaveHash(query string) string {
 	return md5HashString
 }
 
-// GetValue retrieves the original value for the given hash, returning true if found.
+// GetValue retrieves the original value for the given hash, removing entries past their expiration.
 func (h *HashStorage) GetValue(hash string) (string, bool) {
-	h.RLock()
-	defer h.RUnlock()
+	h.Lock()
+	defer h.Unlock()
 
 	entry, exists := h.Data[hash]
+	if !exists {
+		return "", false
+	}
+	if time.Since(entry.Timestamp) > h.Expiration {
+		delete(h.Data, hash)
+		return "", false
+	}
 
-	return entry.Value, exists
+	return entry.Value, true
 }
 
 // IsMD5 checks if the given string is a valid 32-character MD5 hash.

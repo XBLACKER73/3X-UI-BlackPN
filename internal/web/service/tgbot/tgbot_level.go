@@ -78,7 +78,7 @@ func (t *Tgbot) gateCommand(message *telego.Message) (isAdmin bool, ok bool) {
 func (t *Tgbot) gateCallback(query *telego.CallbackQuery) (isAdmin bool, ok bool) {
 	level := t.levelOf(query.From.ID)
 	if level == levelStranger && !strangerCallbackAllowed(query.Data) {
-		t.sendCallbackAnswerTgBot(query.ID, "")
+		t.sendCallbackAnswerTgBot(query.ID, t.I18nBot("tgbot.answers.errorOperation"))
 		return false, false
 	}
 	return level == levelAdmin, true

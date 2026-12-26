@@ -135,12 +135,16 @@ func (t *Tgbot) SendPhotoToTgbotAdmins(photo, caption string, replyMarkup ...tel
 
 // sendCallbackAnswerTgBot answers a callback query with a message.
 func (t *Tgbot) sendCallbackAnswerTgBot(id string, message string) {
+	b := liveBot()
+	if b == nil {
+		return
+	}
 	// Callback answers are plain text, so the HTML entities I18nBot adds are undone.
 	params := telego.AnswerCallbackQueryParams{
 		CallbackQueryID: id,
 		Text:            html.UnescapeString(message),
 	}
-	if err := liveBot().AnswerCallbackQuery(context.Background(), &params); err != nil {
+	if err := b.AnswerCallbackQuery(context.Background(), &params); err != nil {
 		logger.Warning(err)
 	}
 }

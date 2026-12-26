@@ -1193,14 +1193,18 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 	if !isAdmin {
 		// encodeQuery hashes any payload past 64 chars, so a long email's button
 		// must be decoded before the gate can see which client it names.
-		if decoded, err := t.decodeQuery(callbackQuery.Data); err == nil {
-			callbackQuery.Data = decoded
+		decoded, err := t.decodeQuery(callbackQuery.Data)
+		if err != nil {
+			t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.noQuery"))
+			return
 		}
+		callbackQuery.Data = decoded
 		if callbackQuery.Data != cbAcceptTerms && t.blockOnTerms(chatId, actor.userID) {
 			t.answerSilent(callbackQuery.ID)
 			return
 		}
 		if !isClientSelfCallback(callbackQuery.Data) {
+			t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.errorOperation"))
 			return
 		}
 	}
