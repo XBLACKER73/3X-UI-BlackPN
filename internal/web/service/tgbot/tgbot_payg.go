@@ -465,6 +465,9 @@ func (t *Tgbot) paygBuy(chatID, userID int64, callbackID string) {
 		}
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopOrderExists"))
 		return
+	case errors.Is(err, service.ErrShopTopupOpen):
+		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.walletTopupExists"))
+		return
 	case errors.Is(err, service.ErrShopBuyerBlocked):
 		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.messages.shopBuyerBlocked"))
 		return

@@ -21,18 +21,11 @@ func tapCallback(t *testing.T, tb *Tgbot, isAdmin bool, data string) {
 
 // decliningServer answers both methods a declined callback can reach, and
 // leaves isRunning set so a notice would go out if the code decided to send one.
-func decliningServer(t *testing.T) func(string) int {
+func decliningServer(t *testing.T) func() []apiCall {
 	t.Helper()
-	mock, calls := staleButtonServer(t, map[string]any{
-		"answerCallbackQuery": map[string]any{"ok": true, "result": true},
-		"sendMessage": map[string]any{"ok": true, "result": map[string]any{
-			"message_id": 1,
-			"date":       0,
-			"chat":       map[string]any{"id": 1, "type": "private"},
-		}},
-	})
-	swapTestBot(t, mock.URL)
-	t.Cleanup(mock.Close)
+	srv, calls := recordingServer(t, false)
+	swapTestBot(t, srv.URL)
+	t.Cleanup(srv.Close)
 
 	origRunning := isRunning
 	t.Cleanup(func() { isRunning = origRunning })
@@ -44,16 +37,21 @@ func decliningServer(t *testing.T) func(string) int {
 // Regression test: a payload the bot could not route was dropped without an
 // answer, so Telegram kept the button spinning until the callback timed out.
 func TestUnroutableCallbackIsAnswered(t *testing.T) {
+	localizeWithRealBundle(t)
 	for _, data := range []string{"no_such_callback", "get_backup_legacy", "add_client_legacy_step 5"} {
 		t.Run(data, func(t *testing.T) {
 			calls := decliningServer(t)
 
 			tapCallback(t, &Tgbot{}, true, data)
 
-			if n := calls("answerCallbackQuery"); n != 1 {
+			got := calls()
+			if n := countMethod(got, "answerCallbackQuery"); n != 1 {
 				t.Errorf("answerCallbackQuery calls = %d, want 1: an unroutable tap must be answered", n)
 			}
-			if n := calls("sendMessage"); n != 0 {
+			if answer := callbackAnswerText(got); answer != errorOperationAnswer {
+				t.Errorf("answer text = %q, want %q", answer, errorOperationAnswer)
+			}
+			if n := countMethod(got, "sendMessage"); n != 0 {
 				t.Errorf("sendMessage calls = %d, want 0: an answer is not a posted message", n)
 			}
 		})
@@ -63,6 +61,7 @@ func TestUnroutableCallbackIsAnswered(t *testing.T) {
 // Regression test: a button whose hash aged out was answered with nothing at all;
 // the answer clears it and the chat notice survives a failed send.
 func TestExpiredCallbackHashIsAnsweredAndReported(t *testing.T) {
+	localizeWithRealBundle(t)
 	calls := decliningServer(t)
 
 	origHash := hashStorage
@@ -72,10 +71,14 @@ func TestExpiredCallbackHashIsAnsweredAndReported(t *testing.T) {
 	// 32 hex characters — the shape decodeQuery looks up, and never stored.
 	tapCallback(t, &Tgbot{}, true, "0123456789abcdef0123456789abcdef")
 
-	if n := calls("answerCallbackQuery"); n != 1 {
+	got := calls()
+	if n := countMethod(got, "answerCallbackQuery"); n != 1 {
 		t.Errorf("answerCallbackQuery calls = %d, want 1: an expired button must be answered", n)
 	}
-	if n := calls("sendMessage"); n != 1 {
+	if answer := callbackAnswerText(got); answer != noQueryAnswer {
+		t.Errorf("answer text = %q, want %q", answer, noQueryAnswer)
+	}
+	if n := countMethod(got, "sendMessage"); n != 1 {
 		t.Errorf("sendMessage calls = %d, want 1: the notice is the durable half of the reply", n)
 	}
 }

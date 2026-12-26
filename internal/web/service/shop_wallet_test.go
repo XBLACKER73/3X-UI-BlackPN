@@ -3,8 +3,10 @@ package service
 import (
 	"errors"
 	"path/filepath"
+	"sync"
 	"testing"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/dbtest"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 )
@@ -206,5 +208,263 @@ func TestWalletAndOrderCannotBothWaitForAPhoto(t *testing.T) {
 	}
 	if _, err := svc.CreateTopup(9005, 50_000); !errors.Is(err, ErrShopOrderPending) {
 		t.Fatalf("top-up beside an unpaid order err = %v, want ErrShopOrderPending", err)
+	}
+}
+
+// Every receipt-based order path must refuse while a top-up still waits for its
+// photo, or the next photo could settle the wrong request.
+func TestAwaitingTopupBlocksReceiptBasedOrders(t *testing.T) {
+	t.Run("standard order", func(t *testing.T) {
+		dbtest.InitDB(t, filepath.Join(t.TempDir(), "x-ui.db"))
+		seedWalletShop(t, 0, 0)
+		svc := &ShopService{}
+		topup, err := svc.CreateTopup(9101, 50_000)
+		if err != nil {
+			t.Fatalf("create top-up: %v", err)
+		}
+		if _, err := svc.CreateOrder(9101, DefaultShopPlans()[0], []int{1}); !errors.Is(err, ErrShopTopupOpen) {
+			t.Fatalf("order beside an awaiting top-up err = %v, want ErrShopTopupOpen", err)
+		}
+		orders, err := svc.OrdersOfUser(9101, 10)
+		if err != nil {
+			t.Fatalf("orders: %v", err)
+		}
+		if len(orders) != 0 {
+			t.Fatalf("orders = %#v, want none", orders)
+		}
+		if open, err := svc.OpenTopup(9101); err != nil || open.Id != topup.Id || open.Status != model.ShopOrderAwaitingReceipt {
+			t.Fatalf("top-up after the refused order = %#v, %v; want still awaiting receipt %d", open, err, topup.Id)
+		}
+	})
+
+	t.Run("payg order", func(t *testing.T) {
+		svc := openPaygShop(t)
+		if _, err := svc.CreateTopup(9102, 50_000); err != nil {
+			t.Fatalf("create top-up: %v", err)
+		}
+		if _, err := svc.CreatePaygOrderWithDiscount(9102, 10, 30, ""); !errors.Is(err, ErrShopTopupOpen) {
+			t.Fatalf("payg order beside an awaiting top-up err = %v, want ErrShopTopupOpen", err)
+		}
+		orders, err := svc.OrdersOfUser(9102, 10)
+		if err != nil {
+			t.Fatalf("orders: %v", err)
+		}
+		if len(orders) != 0 {
+			t.Fatalf("orders = %#v, want none", orders)
+		}
+	})
+
+	t.Run("renewal order", func(t *testing.T) {
+		dbtest.InitDB(t, filepath.Join(t.TempDir(), "x-ui.db"))
+		plan := seedRenewShop(t)
+		seedWalletShop(t, 0, 0)
+		svc := &ShopService{}
+		base := &model.ShopOrder{
+			TgUserID: 9103, PlanId: plan.Id, PlanTitle: plan.Title(),
+			TrafficGB: plan.TrafficGB, Days: plan.Days, Price: plan.Price,
+			Status: model.ShopOrderApproved, Email: "tg9103-old",
+		}
+		if err := database.GetDB().Create(base).Error; err != nil {
+			t.Fatalf("seed delivered order: %v", err)
+		}
+		if _, err := svc.CreateTopup(9103, 50_000); err != nil {
+			t.Fatalf("create top-up: %v", err)
+		}
+		if _, err := svc.CreateRenewalOrder(9103, base.Id); !errors.Is(err, ErrShopTopupOpen) {
+			t.Fatalf("renewal beside an awaiting top-up err = %v, want ErrShopTopupOpen", err)
+		}
+		orders, err := svc.OrdersOfUser(9103, 10)
+		if err != nil {
+			t.Fatalf("orders: %v", err)
+		}
+		if len(orders) != 1 || orders[0].Id != base.Id {
+			t.Fatalf("orders = %#v, want only the delivered order %d", orders, base.Id)
+		}
+		if open, err := svc.OpenTopup(9103); err != nil || open.Status != model.ShopOrderAwaitingReceipt {
+			t.Fatalf("top-up after the refused renewal = %#v, %v; want awaiting receipt", open, err)
+		}
+	})
+}
+
+// A top-up that already has its receipt no longer competes for the next photo,
+// so a receipt-based order may start while the top-up waits for an admin.
+func TestPendingTopupDoesNotBlockReceiptOrder(t *testing.T) {
+	dbtest.InitDB(t, filepath.Join(t.TempDir(), "x-ui.db"))
+	seedWalletShop(t, 0, 0)
+	svc := &ShopService{}
+	topup, err := svc.CreateTopup(9110, 50_000)
+	if err != nil {
+		t.Fatalf("create top-up: %v", err)
+	}
+	if _, err := svc.AttachTopupReceipt(topup.Id, "topup-photo"); err != nil {
+		t.Fatalf("attach top-up receipt: %v", err)
+	}
+	order, err := svc.CreateOrder(9110, DefaultShopPlans()[0], []int{1})
+	if err != nil {
+		t.Fatalf("order beside a pending top-up: %v", err)
+	}
+	if order.Status != model.ShopOrderAwaitingReceipt {
+		t.Fatalf("order status = %q, want %q", order.Status, model.ShopOrderAwaitingReceipt)
+	}
+	if open, err := svc.OpenTopup(9110); err != nil || open.Id != topup.Id || open.Status != model.ShopOrderPending {
+		t.Fatalf("top-up after opening the order = %#v, %v; want still pending %d", open, err, topup.Id)
+	}
+}
+
+// Once a top-up leaves awaiting_receipt by cancellation, admin rejection or
+// approval, the buyer may open a receipt-based order again.
+func TestResolvedTopupAllowsANewOrder(t *testing.T) {
+	cases := []struct {
+		name    string
+		resolve func(*ShopService, *model.ShopTopup) error
+	}{
+		{"canceled", func(svc *ShopService, topup *model.ShopTopup) error {
+			canceled, err := svc.CancelTopup(topup.Id)
+			if err == nil && !canceled {
+				return errors.New("top-up was not canceled")
+			}
+			return err
+		}},
+		{"rejected", func(svc *ShopService, topup *model.ShopTopup) error {
+			if _, err := svc.AttachTopupReceipt(topup.Id, "topup-photo"); err != nil {
+				return err
+			}
+			rejected, err := svc.RejectTopup(topup.Id)
+			if err == nil && !rejected {
+				return errors.New("top-up was not rejected")
+			}
+			return err
+		}},
+		{"approved", func(svc *ShopService, topup *model.ShopTopup) error {
+			if _, err := svc.AttachTopupReceipt(topup.Id, "topup-photo"); err != nil {
+				return err
+			}
+			_, _, err := svc.ApproveTopup(topup.Id)
+			return err
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dbtest.InitDB(t, filepath.Join(t.TempDir(), "x-ui.db"))
+			seedWalletShop(t, 0, 0)
+			svc := &ShopService{}
+			topup, err := svc.CreateTopup(9111, 50_000)
+			if err != nil {
+				t.Fatalf("create top-up: %v", err)
+			}
+			if err := tc.resolve(svc, topup); err != nil {
+				t.Fatalf("resolve top-up: %v", err)
+			}
+			order, err := svc.CreateOrder(9111, DefaultShopPlans()[0], []int{1})
+			if err != nil {
+				t.Fatalf("order after resolved top-up: %v", err)
+			}
+			if order.Status != model.ShopOrderAwaitingReceipt {
+				t.Fatalf("order status = %q, want %q", order.Status, model.ShopOrderAwaitingReceipt)
+			}
+		})
+	}
+}
+
+// Canceling an order still waiting for its photo releases the buyer to charge
+// the wallet, mirroring the order-side guard.
+func TestCanceledAwaitingOrderAllowsATopup(t *testing.T) {
+	dbtest.InitDB(t, filepath.Join(t.TempDir(), "x-ui.db"))
+	seedWalletShop(t, 0, 0)
+	svc := &ShopService{}
+	order, err := svc.CreateOrder(9112, DefaultShopPlans()[0], []int{1})
+	if err != nil {
+		t.Fatalf("create order: %v", err)
+	}
+	if _, err := svc.CreateTopup(9112, 50_000); !errors.Is(err, ErrShopOrderPending) {
+		t.Fatalf("top-up beside an awaiting order err = %v, want ErrShopOrderPending", err)
+	}
+	canceled, err := svc.CancelAwaitingOrder(order.Id)
+	if err != nil || !canceled {
+		t.Fatalf("cancel order = %v, %v; want true", canceled, err)
+	}
+	topup, err := svc.CreateTopup(9112, 50_000)
+	if err != nil {
+		t.Fatalf("top-up after canceling the order: %v", err)
+	}
+	if topup.Status != model.ShopOrderAwaitingReceipt {
+		t.Fatalf("top-up status = %q, want %q", topup.Status, model.ShopOrderAwaitingReceipt)
+	}
+}
+
+// The two creation paths share one lock and each checks the other, so racing
+// them can never leave both an order and a top-up awaiting the same photo.
+func TestConcurrentOrderAndTopupLeaveOneAwaitingRequest(t *testing.T) {
+	dbtest.InitDB(t, filepath.Join(t.TempDir(), "x-ui.db"))
+	seedWalletShop(t, 0, 0)
+	svc := &ShopService{}
+	plan := DefaultShopPlans()[0]
+
+	for i := range 8 {
+		userID := int64(9120 + i)
+		start := make(chan struct{})
+		results := make(chan string, 2)
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, err := svc.CreateOrder(userID, plan, []int{1})
+			switch {
+			case err == nil:
+				results <- "order:ok"
+			case errors.Is(err, ErrShopTopupOpen):
+				results <- "order:topup_open"
+			default:
+				results <- "order:" + err.Error()
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			_, err := svc.CreateTopup(userID, 50_000)
+			switch {
+			case err == nil:
+				results <- "topup:ok"
+			case errors.Is(err, ErrShopOrderPending):
+				results <- "topup:order_pending"
+			default:
+				results <- "topup:" + err.Error()
+			}
+		}()
+		close(start)
+		wg.Wait()
+		close(results)
+
+		successes, refused := 0, 0
+		for result := range results {
+			switch result {
+			case "order:ok", "topup:ok":
+				successes++
+			case "order:topup_open", "topup:order_pending":
+				refused++
+			default:
+				t.Fatalf("user %d: unexpected creation result %q", userID, result)
+			}
+		}
+		if successes != 1 || refused != 1 {
+			t.Fatalf("user %d: successes = %d, refused = %d; want one each", userID, successes, refused)
+		}
+
+		db := database.GetDB()
+		var awaitingOrders, awaitingTopups int64
+		if err := db.Model(&model.ShopOrder{}).
+			Where("tg_user_id = ? AND status = ?", userID, model.ShopOrderAwaitingReceipt).
+			Count(&awaitingOrders).Error; err != nil {
+			t.Fatalf("user %d: count orders: %v", userID, err)
+		}
+		if err := db.Model(&model.ShopTopup{}).
+			Where("tg_user_id = ? AND status = ?", userID, model.ShopOrderAwaitingReceipt).
+			Count(&awaitingTopups).Error; err != nil {
+			t.Fatalf("user %d: count top-ups: %v", userID, err)
+		}
+		if awaitingOrders+awaitingTopups != 1 {
+			t.Fatalf("user %d: awaiting orders = %d, top-ups = %d; want exactly one total", userID, awaitingOrders, awaitingTopups)
+		}
 	}
 }

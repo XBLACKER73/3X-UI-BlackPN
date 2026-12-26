@@ -89,18 +89,31 @@ func (t *Tgbot) menuLabel(key, fallback string) string {
 	return fallback
 }
 
-// mainMenuKeyboard builds the persistent reply keyboard for this role. Like
-// ShopVPN, each button takes its own row so long Persian labels stay readable.
+// mainMenuKeyboard builds the persistent two-column reply keyboard for this role.
+// The admin panel stays on its own final row and only admins receive it.
 func (t *Tgbot) mainMenuKeyboard(level userLevel) *telego.ReplyKeyboardMarkup {
-	items := t.menuItems(level)
-	var rows [][]telego.KeyboardButton
-	for _, item := range items {
-		label := t.menuLabel(item.key, item.label)
-		if strings.TrimSpace(label) == "" {
-			continue
+	labels := make(map[string]string)
+	for _, item := range t.menuItems(level) {
+		if label := strings.TrimSpace(t.menuLabel(item.key, item.label)); label != "" {
+			labels[item.action] = label
 		}
-		rows = append(rows, tu.KeyboardRow(tu.KeyboardButton(label)))
 	}
+	rows := make([][]telego.KeyboardButton, 0, 4)
+	appendRow := func(actions ...string) {
+		row := make([]telego.KeyboardButton, 0, len(actions))
+		for _, action := range actions {
+			if label, ok := labels[action]; ok {
+				row = append(row, tu.KeyboardButton(label))
+			}
+		}
+		if len(row) > 0 {
+			rows = append(rows, row)
+		}
+	}
+	appendRow(menuShop, menuTrial)
+	appendRow(menuAccount, menuGuide)
+	appendRow(menuReferral, menuSupport)
+	appendRow(menuAdminPanel)
 	kb := tu.Keyboard(rows...).WithResizeKeyboard().WithIsPersistent()
 	if placeholder := t.menuLabel("tgbot.menu.placeholder", "✍️ پیام یا دستور خود را بنویسید…"); placeholder != "" {
 		kb = kb.WithInputFieldPlaceholder(placeholder)

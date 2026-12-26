@@ -97,17 +97,25 @@ func TestGateCommandIgnoresPlaceholderSender(t *testing.T) {
 	}
 }
 
-// Regression test: a stranger's forged callback must be answered, so the button
-// stops spinning, and must never reach answerCallback.
+// Regression test: a stranger's forged callback must be answered with visible
+// feedback, so the button stops spinning, and must never reach answerCallback.
 func TestGateCallbackStopsStrangers(t *testing.T) {
-	tb, calls := newLevelTgbot(t)
+	tb, _ := newLevelTgbot(t)
+	srv, calls := recordingServer(t, false)
+	swapTestBot(t, srv.URL)
+	t.Cleanup(srv.Close)
+	localizeWithRealBundle(t)
 
 	query := &telego.CallbackQuery{ID: "q1", From: telego.User{ID: 777}, Data: "client_sub_links " + ownerMail}
 	if _, ok := tb.gateCallback(query); ok {
 		t.Fatal("gateCallback admitted a stranger")
 	}
-	if n := calls("answerCallbackQuery"); n != 1 {
+	got := calls()
+	if n := countMethod(got, "answerCallbackQuery"); n != 1 {
 		t.Errorf("answerCallbackQuery calls = %d, want 1", n)
+	}
+	if answer := callbackAnswerText(got); answer != errorOperationAnswer {
+		t.Errorf("answer text = %q, want %q", answer, errorOperationAnswer)
 	}
 
 	query.From.ID = ownerTgID

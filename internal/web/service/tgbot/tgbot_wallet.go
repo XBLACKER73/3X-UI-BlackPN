@@ -110,6 +110,13 @@ func (t *Tgbot) askWalletAmount(actor chatUser) {
 		t.sendNotice(actor.chatID, t.I18nBot("tgbot.messages.walletDisabled"))
 		return
 	}
+	// A receipt photo completes an awaiting order before the wallet wizard would
+	// read the next text, so the wizard waits until that order is settled.
+	if order, err := t.shopService.OpenOrder(actor.userID); err == nil && order != nil && order.Status == model.ShopOrderAwaitingReceipt {
+		userStateMgr.clear(actor)
+		t.sendNotice(actor.chatID, t.I18nBot("tgbot.messages.shopOrderExists"))
+		return
+	}
 	userStateMgr.set(actor, shopStateWalletAmount)
 	currency := t.I18nBot("tgbot.messages.shopCurrency")
 	prompt := t.I18nBot("tgbot.messages.walletAskAmount",

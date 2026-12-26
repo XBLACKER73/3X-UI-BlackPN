@@ -7,20 +7,35 @@ import (
 )
 
 func TestAnswerCallbackDeniesPrivilegedActionToNonAdmin(t *testing.T) {
-	defer func() {
-		if r := recover(); r != nil {
-			t.Fatalf("a non-admin callback reached a privileged handler: %v", r)
-		}
-	}()
-
-	tg := &Tgbot{}
 	for _, data := range []string{"get_backup", "reset_all_traffics_c", "add_client", "onlines", "inbounds"} {
-		q := &telego.CallbackQuery{
-			Data:    data,
-			From:    telego.User{ID: 999999},
-			Message: &telego.Message{Chat: telego.Chat{ID: 1}},
-		}
-		tg.answerCallback(q, false)
+		t.Run(data, func(t *testing.T) {
+			defer func() {
+				if r := recover(); r != nil {
+					t.Fatalf("a non-admin callback reached a privileged handler: %v", r)
+				}
+			}()
+
+			tg, calls := newCallbackFeedbackTgbot(t)
+			q := &telego.CallbackQuery{
+				ID:      "q1",
+				Data:    data,
+				From:    telego.User{ID: 999999},
+				Message: &telego.Message{Chat: telego.Chat{ID: 1}},
+			}
+			tg.answerCallback(q, false)
+
+			got := calls()
+			answers := callbackAnswerTexts(got)
+			if len(answers) != 1 {
+				t.Fatalf("answerCallbackQuery calls = %d, want exactly 1", len(answers))
+			}
+			if answers[0] != errorOperationAnswer {
+				t.Errorf("answer text = %q, want %q", answers[0], errorOperationAnswer)
+			}
+			if len(got) != 1 {
+				t.Errorf("API calls = %v, want only answerCallbackQuery", methods(got))
+			}
+		})
 	}
 }
 

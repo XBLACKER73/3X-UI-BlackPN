@@ -1139,6 +1139,17 @@ func (s *ShopService) createOrder(tgUserID int64, plan ShopPlan, inboundIds []in
 	if open > 0 {
 		return nil, ErrShopOrderPending
 	}
+	// Only a top-up still awaiting its photo competes for the buyer's receipt;
+	// one already pending has its photo and does not block an order.
+	var openTopups int64
+	if err := db.Model(&model.ShopTopup{}).
+		Where("tg_user_id = ? AND status = ?", tgUserID, model.ShopOrderAwaitingReceipt).
+		Count(&openTopups).Error; err != nil {
+		return nil, err
+	}
+	if openTopups > 0 {
+		return nil, ErrShopTopupOpen
+	}
 	if err := s.checkStock(plan); err != nil {
 		return nil, err
 	}
