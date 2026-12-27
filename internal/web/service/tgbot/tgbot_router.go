@@ -275,13 +275,6 @@ func (t *Tgbot) OnReceive() {
 				defer recoverBotPanic()
 				userStateMgr.maybePrune(time.Hour)
 				actor := messageActor(message)
-				// The terms gate runs before every non-admin text or media flow.
-				if message.From != nil && !checkAdmin(message.From.ID) && !sentForChat(&message) {
-					if t.blockOnTerms(message.Chat.ID, message.From.ID) {
-						t.deleteIncoming(&message)
-						return nil
-					}
-				}
 				// A buyer's payment photo completes their open wallet top-up or
 				// waiting order before any text wizard step looks at the message.
 				// A tap on the persistent bottom menu always navigates, even in the
@@ -417,9 +410,6 @@ func (t *Tgbot) answerCommand(message *telego.Message, chatId int64, isAdmin boo
 		// dead end: the store and the profile work before an admin binds it.
 		if !isAdmin && sentForChat(message) {
 			t.sendNotice(chatId, t.I18nBot("tgbot.answers.askToAddUserId", "TgUserID=="+strconv.FormatInt(message.From.ID, 10)))
-			return
-		}
-		if !isAdmin && t.blockOnTerms(chatId, message.From.ID) {
 			return
 		}
 		if !isAdmin && t.levelOf(message.From.ID) == levelStranger {
@@ -1108,10 +1098,6 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 			return
 		}
 		callbackQuery.Data = decoded
-		if callbackQuery.Data != cbAcceptTerms && t.blockOnTerms(chatId, actor.userID) {
-			t.answerSilent(callbackQuery.ID)
-			return
-		}
 		if !isClientSelfCallback(callbackQuery.Data) {
 			t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.errorOperation"))
 			return

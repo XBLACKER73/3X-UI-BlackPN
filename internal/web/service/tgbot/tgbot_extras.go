@@ -6,13 +6,11 @@ import (
 	"html"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/mymmrac/telego"
 	tu "github.com/mymmrac/telego/telegoutil"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 )
 
@@ -491,5 +489,5 @@ func (t *Tgbot) handleExtrasCallback(chatID int64, actor chatUser, callbackQuery
 		t.screenSupportTicket(chatID, actor, ticketID, isAdmin, "")
 		return true
 	}
-	return t.handleUsagePaygCallback(chatID, actor, callbackQuery, isAdmin)
+	return false
 }
