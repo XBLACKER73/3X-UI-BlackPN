@@ -29,7 +29,7 @@ func (t *Tgbot) screenHome(chatID, userID int64, delivery ...screenDelivery) {
 			t.screenWelcome(chatID, &telego.User{ID: userID}, delivery...)
 			return
 		}
-		t.screenClientRoot(chatID, &telego.User{ID: userID}, delivery...)
+		t.screenClientHome(chatID, &telego.User{ID: userID}, delivery...)
 		return
 	}
 	body := t.homeSummary()

@@ -163,7 +163,6 @@ func (t *Tgbot) OnReceive() {
 	// work. The panel is the only polling client, so take the token back.
 	t.reclaimLongPolling(ctx, pollBot)
 	go t.watchWebhook(ctx, pollBot)
-	go t.watchExpiredCleanup(ctx)
 	// The menu marks these as returning to a root screen, so a screen that
 	// carries one already offers a way out. The list is global, so it is
 	// registered once instead of on every reopen of the poll.
@@ -220,7 +219,7 @@ func (t *Tgbot) OnReceive() {
 					if t.levelOf(message.From.ID) == levelAdmin {
 						t.screenHome(message.Chat.ID, message.From.ID, screenSendNew)
 					} else {
-						t.screenClientRoot(message.Chat.ID, message.From, screenSendNew)
+						t.screenClientHome(message.Chat.ID, message.From.ID, screenSendNew)
 					}
 				}
 				return nil
@@ -418,7 +417,7 @@ func (t *Tgbot) answerCommand(message *telego.Message, chatId int64, isAdmin boo
 		}
 		t.clearBroadcastPrompt(messageActor(*message))
 		if !isAdmin {
-			t.screenClientRoot(chatId, message.From, screenSendNew)
+			t.screenClientHome(chatId, message.From.ID, screenSendNew)
 			return
 		}
 		t.screenHome(chatId, message.From.ID, screenSendNew)
@@ -445,12 +444,6 @@ func (t *Tgbot) answerCommand(message *telego.Message, chatId int64, isAdmin boo
 		} else {
 			t.getClientUsage(chatId, message.From.ID, screenSendNew)
 		}
-		return
-	case "payg":
-		t.screenUsagePayg(chatId, message.From.ID, isAdmin)
-		return
-	case "payg_history":
-		t.screenUsagePaygHistory(chatId, message.From.ID, isAdmin)
 		return
 	case "inbound":
 		if isAdmin && len(commandArgs) > 0 {
@@ -1389,6 +1382,7 @@ func isClientSelfCallback(data string) bool {
 		_, _, ok := splitClientLinkCallback(data)
 		return ok
 	}
+	return false
 }
 
 // clientLinkActions are the callbacks that name one client, so each must pass

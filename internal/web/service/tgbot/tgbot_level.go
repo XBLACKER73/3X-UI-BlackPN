@@ -1,8 +1,6 @@
 package tgbot
 
 import (
-	"strings"
-
 	"github.com/mymmrac/telego"
 	tu "github.com/mymmrac/telego/telegoutil"
 )
