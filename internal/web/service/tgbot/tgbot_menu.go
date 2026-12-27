@@ -14,9 +14,9 @@ import (
 // The main navigation lives in a persistent reply keyboard under the message
 // input: account, guide, support and (for admins) the admin panel.
 const (
-	menuAccount  = "account"
-	menuGuide    = "guide"
-	menuSupport  = "support"
+	menuAccount = "account"
+	menuGuide   = "guide"
+	menuSupport = "support"
 
 	menuAdminPanel = "admin_panel"
 )

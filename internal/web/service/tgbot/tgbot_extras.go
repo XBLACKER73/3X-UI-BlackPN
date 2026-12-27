@@ -49,7 +49,6 @@ func (t *Tgbot) supportBotRow() []telego.InlineKeyboardButton {
 		t.btnLabel("tgbot.buttons.support", "🎫 پشتیبانی", cbSupport))
 }
 
-
 // isExtrasClientCallback reports whether an extra callback is meant for a
 // signed-in or public user rather than only an admin.
 func isExtrasClientCallback(data string) bool {
@@ -494,8 +493,3 @@ func (t *Tgbot) handleExtrasCallback(chatID int64, actor chatUser, callbackQuery
 	}
 	return t.handleUsagePaygCallback(chatID, actor, callbackQuery, isAdmin)
 }
-
-
-
-
-

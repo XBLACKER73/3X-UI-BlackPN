@@ -294,10 +294,10 @@ func (t *Tgbot) OnReceive() {
 						t.handleBroadcastInput(&message, actor)
 						return nil
 					}
-				if t.handleExtrasInput(&message, actor, userState) {
-					return nil
-				}
-				// Only a wizard step touches the draft, so only it takes the lock.
+					if t.handleExtrasInput(&message, actor, userState) {
+						return nil
+					}
+					// Only a wizard step touches the draft, so only it takes the lock.
 					draft := addClientDrafts.forActor(actor)
 					draft.Lock()
 					defer draft.Unlock()
@@ -1124,6 +1124,7 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 		return
 	}
 
+	switch callbackQuery.Data {
 	case "pg:next", "pg:prev":
 		t.answerSilent(callbackQuery.ID)
 	case "pg:none":
@@ -1395,12 +1396,13 @@ func isClientSelfCallback(data string) bool {
 	// "hide" is how any recipient puts a message away: it carries no target of its
 	// own (it is the message it sits on), so it is safe for anyone to reach.
 	case "home", "hide", "client_traffic", "client_commands", "client_sub_links",
-		"client_individual_links", "client_qr_links", "client_one_link", cbClientGuide,
-	if _, ok := parseGuideCallback(data); ok {
-		return true
+		"client_individual_links", "client_qr_links", "client_one_link", cbClientGuide:
+		if _, ok := parseGuideCallback(data); ok {
+			return true
+		}
+		_, _, ok := splitClientLinkCallback(data)
+		return ok
 	}
-	_, _, ok := splitClientLinkCallback(data)
-	return ok
 }
 
 // clientLinkActions are the callbacks that name one client, so each must pass
@@ -1466,11 +1468,3 @@ func (t *Tgbot) refuseNonPrivateChat(update telego.Update) {
 		t.sendNoticeNoKeyboard(chatID, t.I18nBot("tgbot.messages.privateOnly"))
 	}
 }
-
-
-
-
-
-
-
-

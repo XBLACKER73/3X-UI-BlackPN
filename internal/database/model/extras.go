@@ -52,4 +52,3 @@ type SupportTicketMessage struct {
 }
 
 func (SupportTicketMessage) TableName() string { return "support_ticket_messages" }
-
