@@ -1,7 +1,7 @@
 # BPN
 
-Fork of [the upstream project](https://github.com/MHSanaei/3x-ui) with a config shop in the Telegram bot.
-The panel version is the same as upstream: **3.12.0**.
+Fork of [the upstream project](https://github.com/MHSanaei/3x-ui).
+The panel version is the same as upstream: **3.13.1**.
 
 ## Features
 
@@ -17,7 +17,6 @@ The panel version is the same as upstream: **3.12.0**.
 - **Outbound and routing** — WARP, NordVPN, PIA, custom rules, load balancers, proxy chaining, and browsable geosite/geoip categories.
 - **Subscription server** — raw, JSON, and Clash output, selected by User-Agent, with custom page templates.
 - **Telegram and Discord bots** — remote monitoring and management.
-- **Telegram config shop** (BPN) — a client buys a plan in the bot and an admin only approves the payment; the bot creates the config and sends the links.
 - **RESTful API** — scoped tokens with optional expiry, and an in-panel API reference.
 - **Installable panel (PWA)** — pin the panel to a desktop or phone home screen.
 - **Flexible storage** — SQLite (default) or PostgreSQL.

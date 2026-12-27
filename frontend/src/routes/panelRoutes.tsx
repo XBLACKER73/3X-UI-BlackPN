@@ -11,7 +11,6 @@ import {
   ImportOutlined,
   LinkOutlined,
   SettingOutlined,
-  ShoppingCartOutlined,
   SwapOutlined,
   TagsOutlined,
   TeamOutlined,
@@ -25,7 +24,6 @@ const ClientsPage = lazy(() => import('@/pages/clients/ClientsPage'));
 const GroupsPage = lazy(() => import('@/pages/groups/GroupsPage'));
 const NodesPage = lazy(() => import('@/pages/nodes/NodesPage'));
 const HostsPage = lazy(() => import('@/pages/hosts/HostsPage'));
-const ShopPage = lazy(() => import('@/pages/shop/ShopPage'));
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'));
 const XrayPage = lazy(() => import('@/pages/xray/XrayPage'));
 const ApiDocsPage = lazy(() => import('@/pages/api-docs/ApiDocsPage'));
@@ -80,13 +78,6 @@ export const PANEL_ROUTES: PanelRoute[] = [
     icon: TagsOutlined,
     component: GroupsPage,
     permission: 'clients',
-  },
-  {
-    path: '/shop',
-    titleKey: 'menu.shop',
-    icon: ShoppingCartOutlined,
-    component: ShopPage,
-    permission: 'shop',
   },
   {
     path: '/nodes',
@@ -178,7 +169,7 @@ export const PANEL_MENU_GROUPS: PanelMenuGroup[] = [
   {
     key: 'group:sales',
     titleKey: 'menu.sections.sales',
-    paths: ['/clients', '/groups', '/shop'],
+    paths: ['/clients', '/groups'],
   },
   {
     key: 'group:xray',

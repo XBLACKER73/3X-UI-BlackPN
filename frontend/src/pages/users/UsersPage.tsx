@@ -31,7 +31,6 @@ const ALL_PERMISSIONS = [
   'dashboard',
   'inbounds',
   'clients',
-  'shop',
   'nodes',
   'hosts',
   'xray',

@@ -78,7 +78,6 @@ export const PALETTE_KEYWORDS: Record<string, string[]> = {
   ],
   '/clients': ['clients', 'users', 'sub', 'traffic', 'quota'],
   '/groups': ['groups', 'tags', 'batch'],
-  '/shop': ['shop', 'store', 'plans', 'orders', 'telegram shop'],
   '/nodes': ['nodes', 'servers', 'cluster', 'remote nodes'],
   '/hosts': ['hosts', 'sni', 'domains'],
   '/tunnel': ['tunnel', 'overal-tun', 'reverse tunnel', 'iran', 'kharej', 'ssh'],
