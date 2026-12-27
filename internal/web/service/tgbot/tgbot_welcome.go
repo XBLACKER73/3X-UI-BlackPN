@@ -36,19 +36,6 @@ func (t *Tgbot) botTextParams(key, fallback string, params ...string) string {
 	return fallback
 }
 
-// shopCategoryIndex reads "shop_cat <n>" into the plan category's position.
-func shopCategoryIndex(data string) (int, bool) {
-	rest, found := strings.CutPrefix(data, "shop_cat ")
-	if !found {
-		return 0, false
-	}
-	index, err := strconv.Atoi(strings.TrimSpace(rest))
-	if err != nil || index < 0 {
-		return 0, false
-	}
-	return index, true
-}
-
 // userDisplayName is the buyer's first and last name, or the Telegram handle
 // when the account has no name set.
 func userDisplayName(user *telego.User) string {
@@ -70,8 +57,7 @@ func (t *Tgbot) welcomeBody(user *telego.User, configs int) string {
 	}
 	body := t.I18nBot("tgbot.messages.welcomeClient", "Name=="+name)
 	if strings.TrimSpace(body) == "" {
-		body = "👋 <b>Welcome, " + html.EscapeString(name) + "!</b>\r\n" +
-			"🛍 BPN store\r\n\r\n" +
+		body = "👋 <b>Welcome, " + html.EscapeString(name) + "!</b>\r\n\r\n" +
 			"Choose an option below."
 	}
 	if user != nil {
@@ -84,39 +70,16 @@ func (t *Tgbot) welcomeBody(user *telego.User, configs int) string {
 			"📦 Active configs: "+strconv.Itoa(configs),
 			"Count=="+strconv.Itoa(configs))
 	}
-	if cfg, _ := t.shopService.GetConfig(); cfg != nil {
-		if brand := strings.TrimSpace(cfg.BrandName); brand != "" {
-			body += "\r\n🏷 <b>" + html.EscapeString(brand) + "</b>"
-		}
-		if tagline := strings.TrimSpace(cfg.BrandTagline); tagline != "" {
-			body += "\r\n" + html.EscapeString(tagline)
-		}
-		body += t.adText(cfg)
-	}
 	return body
 }
 
-// welcomeRows is the visitor's menu: profile, store, own subscriptions, guide.
+// welcomeRows is the visitor's menu: profile, own subscriptions, guide.
 func (t *Tgbot) welcomeRows() [][]telego.InlineKeyboardButton {
 	rows := [][]telego.InlineKeyboardButton{
 		tu.InlineKeyboardRow(
 			t.btn("tgbot.buttons.profile", cbProfile),
 			t.btn("tgbot.buttons.mySubs", cbMySubs),
 		),
-	}
-	if t.shopEnabled() {
-		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
-	}
-	rows = append(rows, t.walletButtonRow()...)
-	cfg, _ := t.shopService.GetConfig()
-	if row := t.addExistingRowFor(cfg); row != nil {
-		rows = append(rows, row)
-	}
-	if row := t.paygUsageRow(cfg); row != nil {
-		rows = append(rows, row)
-	}
-	if row := t.adButtonRow(cfg); row != nil {
-		rows = append(rows, row)
 	}
 	rows = append(rows, t.supportBotRow())
 	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.setupGuide", cbClientGuide)))
@@ -159,7 +122,6 @@ func (t *Tgbot) screenProfile(chatID int64, user *telego.User) {
 	if traffics, err := t.inboundService.GetClientTrafficTgBot(userID); err == nil {
 		configs = len(traffics)
 	}
-	cfg, _ := t.shopService.GetConfig()
 	body := t.botTextParams("tgbot.messages.profileBody",
 		"👤 <b>Profile</b>\r\n\r\nName: "+html.EscapeString(name)+
 			"\r\nUsername: "+html.EscapeString(username)+
@@ -167,15 +129,6 @@ func (t *Tgbot) screenProfile(chatID int64, user *telego.User) {
 			"\r\nConfigs: "+strconv.Itoa(configs),
 		"Name=="+name, "Username=="+username,
 		"TgUserID=="+strconv.FormatInt(userID, 10), "Count=="+strconv.Itoa(configs))
-	if cfg != nil {
-		if brand := strings.TrimSpace(cfg.BrandName); brand != "" {
-			body += "\r\n🏷 <b>" + html.EscapeString(brand) + "</b>"
-		}
-		if tagline := strings.TrimSpace(cfg.BrandTagline); tagline != "" {
-			body += "\r\n" + html.EscapeString(tagline)
-		}
-		body += t.adText(cfg)
-	}
 	// Identity only: every action lives in the persistent bottom menu, so the
 	// profile carries just the automatic Back row and no duplicate buttons.
 	t.renderScreen(chatID, t.newScreen("main", body))
@@ -194,12 +147,8 @@ func (t *Tgbot) screenMySubscriptions(chatID int64, user *telego.User, delivery 
 		return
 	}
 	rows := [][]telego.InlineKeyboardButton{}
-	if t.shopEnabled() {
-		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
-	}
-	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shopMyOrders", cbShopOrders)))
 	t.renderScreen(chatID, t.rootScreen("main",
 		t.botText("tgbot.messages.mySubsEmpty",
-			"📦 You have no config yet.\r\nBuy one from the store; the links arrive here after the payment is confirmed."),
+			"📦 You have no config yet."),
 		rows...), delivery...)
 }

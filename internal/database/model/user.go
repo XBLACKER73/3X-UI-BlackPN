@@ -18,7 +18,6 @@ const (
 	PermDashboard = "dashboard"
 	PermInbounds  = "inbounds"
 	PermClients   = "clients"
-	PermShop      = "shop"
 	PermNodes     = "nodes"
 	PermHosts     = "hosts"
 	PermXray      = "xray"
@@ -30,17 +29,17 @@ const (
 
 // AllPermissions is the canonical order shown in the panel's access editor.
 var AllPermissions = []string{
-	PermDashboard, PermInbounds, PermClients, PermShop, PermNodes, PermHosts,
+	PermDashboard, PermInbounds, PermClients, PermNodes, PermHosts,
 	PermXray, PermSettings, PermUsers, PermAudit, PermTickets,
 }
 
 var roleDefaults = map[string][]string{
 	RoleOwner: AllPermissions,
 	RoleAdmin: {
-		PermDashboard, PermInbounds, PermClients, PermShop, PermNodes, PermHosts,
+		PermDashboard, PermInbounds, PermClients, PermNodes, PermHosts,
 		PermXray, PermSettings, PermAudit, PermTickets,
 	},
-	RoleSupport: {PermDashboard, PermInbounds, PermClients, PermShop, PermTickets},
+	RoleSupport: {PermDashboard, PermInbounds, PermClients, PermTickets},
 }
 
 // IsOwner reports whether the user holds the owner role. Legacy rows without a

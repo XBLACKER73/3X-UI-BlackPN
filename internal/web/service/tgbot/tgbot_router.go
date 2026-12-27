@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 
@@ -164,11 +163,6 @@ func (t *Tgbot) OnReceive() {
 	// work. The panel is the only polling client, so take the token back.
 	t.reclaimLongPolling(ctx, pollBot)
 	go t.watchWebhook(ctx, pollBot)
-	go t.watchShopReminders(ctx)
-	go t.watchUnpaidOrders(ctx)
-	go t.watchDailyReport(ctx)
-	go t.watchShopFeedback(ctx)
-	go t.watchUsagePayg(ctx)
 	go t.watchExpiredCleanup(ctx)
 	// The menu marks these as returning to a root screen, so a screen that
 	// carries one already offers a way out. The list is global, so it is
@@ -290,12 +284,6 @@ func (t *Tgbot) OnReceive() {
 				}
 				// A buyer's payment photo completes their open wallet top-up or
 				// waiting order before any text wizard step looks at the message.
-				if len(message.Photo) > 0 && t.handleWalletReceipt(&message, actor) {
-					return nil
-				}
-				if len(message.Photo) > 0 && t.handleShopReceipt(&message, actor) {
-					return nil
-				}
 				// A tap on the persistent bottom menu always navigates, even in the
 				// middle of a wizard: it cancels the open flow first.
 				if message.Text != "" && t.handleReplyMenu(&message, actor, t.levelOf(actor.userID)) {
@@ -306,17 +294,10 @@ func (t *Tgbot) OnReceive() {
 						t.handleBroadcastInput(&message, actor)
 						return nil
 					}
-					if t.handleExtrasInput(&message, actor, userState) {
-						return nil
-					}
-					if t.handleShopInput(&message, actor, userState) {
-						return nil
-					}
-					if userState == shopStateWalletAmount {
-						t.saveWalletAmount(&message, actor)
-						return nil
-					}
-					// Only a wizard step touches the draft, so only it takes the lock.
+				if t.handleExtrasInput(&message, actor, userState) {
+					return nil
+				}
+				// Only a wizard step touches the draft, so only it takes the lock.
 					draft := addClientDrafts.forActor(actor)
 					draft.Lock()
 					defer draft.Unlock()
@@ -420,25 +401,17 @@ func (t *Tgbot) answerCommand(message *telego.Message, chatId int64, isAdmin boo
 		msg += t.I18nBot("tgbot.commands.pleaseChoose")
 	case "start":
 		if len(commandArgs) > 0 {
-			// A buyer's invite link is a start payload of its own. It is bound
-			// here so it never races the subscription-token claim below.
-			if referrer, ok := referralTargetFromPayload(commandArgs[0]); ok {
-				if !sentForChat(message) {
-					t.recordShopReferral(chatId, message.From.ID, referrer)
-				}
-			} else {
-				// A placeholder user can be neither throttled nor bound, so its claim is
-				// refused before it counts: the link works from the account's own chat.
-				if sentForChat(message) {
-					t.sendNotice(chatId, t.I18nBot("tgbot.messages.inviteInvalid"))
-					return
-				}
-				if !isAdmin && !t.allowInviteAttempt(message.From) {
-					t.sendNotice(chatId, t.I18nBot("tgbot.messages.inviteRateLimited"))
-					return
-				}
-				t.claimInvite(chatId, message.From.ID, commandArgs[0])
+			// A placeholder user can be neither throttled nor bound, so its claim is
+			// refused before it counts: the link works from the account's own chat.
+			if sentForChat(message) {
+				t.sendNotice(chatId, t.I18nBot("tgbot.messages.inviteInvalid"))
+				return
 			}
+			if !isAdmin && !t.allowInviteAttempt(message.From) {
+				t.sendNotice(chatId, t.I18nBot("tgbot.messages.inviteRateLimited"))
+				return
+			}
+			t.claimInvite(chatId, message.From.ID, commandArgs[0])
 		}
 		// A stranger gets the welcome screen, not a "configuration not found"
 		// dead end: the store and the profile work before an admin binds it.
@@ -1071,70 +1044,6 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 				}
 				t.answerSilent(callbackQuery.ID)
 				t.screenInboundClients(chatId, inboundIdInt)
-			case shopCallbackApprove:
-				orderID, err := strconv.Atoi(dataArray[1])
-				if err != nil {
-					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.errorOperation"))
-					return
-				}
-				t.approveShopOrder(chatId, orderID, callbackQuery.ID)
-			case shopCallbackReject:
-				orderID, err := strconv.Atoi(dataArray[1])
-				if err != nil {
-					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.errorOperation"))
-					return
-				}
-				t.screenShopRejectReasons(chatId, orderID, callbackQuery.ID)
-			case shopCallbackRejectReason:
-				if len(dataArray) < 3 {
-					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.errorOperation"))
-					return
-				}
-				orderID, err := strconv.Atoi(dataArray[1])
-				if err != nil {
-					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.errorOperation"))
-					return
-				}
-				index, err := strconv.Atoi(dataArray[2])
-				if err != nil {
-					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.errorOperation"))
-					return
-				}
-				t.rejectShopOrderByPreset(chatId, orderID, index, callbackQuery.ID)
-			case shopCallbackDeliverNote:
-				if len(dataArray) < 3 {
-					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.errorOperation"))
-					return
-				}
-				orderID, err := strconv.Atoi(dataArray[1])
-				if err != nil {
-					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.errorOperation"))
-					return
-				}
-				index, err := strconv.Atoi(dataArray[2])
-				if err != nil {
-					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.errorOperation"))
-					return
-				}
-				t.approveShopOrderByPreset(chatId, orderID, index, callbackQuery.ID)
-			case cbShopFeedbackUp, cbShopFeedbackDown:
-				orderID, err := strconv.Atoi(dataArray[1])
-				if err != nil {
-					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.errorOperation"))
-					return
-				}
-				rating := model.ShopFeedbackUp
-				if dataArray[0] == cbShopFeedbackDown {
-					rating = model.ShopFeedbackDown
-				}
-				t.rateShopOrder(chatId, callbackQuery.From.ID, orderID, rating, callbackQuery.ID)
-			case shopCallbackBuyAgain:
-				orderID, err := strconv.Atoi(dataArray[1])
-				if err != nil {
-					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.messages.shopOrderNotFound"))
-					return
-				}
-				t.shopBuyAgain(chatId, callbackQuery.From.ID, orderID, callbackQuery.ID)
 			case "add_client_to":
 				inboundIdInt, err := strconv.Atoi(dataArray[1])
 				if err != nil {
@@ -1215,148 +1124,6 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 		return
 	}
 
-	// Category buttons carry an index, so the switch cannot name them.
-	if index, found := shopCategoryIndex(callbackQuery.Data); found {
-		t.answerSilent(callbackQuery.ID)
-		t.screenShopCategory(chatId, index)
-		return
-	}
-
-	// Pay-as-you-go quick packages carry the preset index the same way.
-	if index, found := paygPresetIndex(callbackQuery.Data); found {
-		t.answerSilent(callbackQuery.ID)
-		t.paygPreset(chatId, callbackQuery.From.ID, index)
-		return
-	}
-
-	// Admin plan and inbound buttons carry an id; the helper owns them all.
-	if isAdmin && t.handleShopAdminCallback(chatId, actor, callbackQuery) {
-		return
-	}
-
-	// Coupon and blocklist buttons also carry an id and stay admin-only.
-	if isAdmin && t.handleShopPromoCallback(chatId, actor, callbackQuery) {
-		return
-	}
-
-	// Pay-as-you-go settings carry field names and stay admin-only too.
-	if isAdmin && t.handleShopPaygAdminCallback(chatId, actor, callbackQuery) {
-		return
-	}
-
-	// Wallet top-up approvals name a request; only an admin reaches this point.
-	if action, topupID, ok := splitTopupCallback(callbackQuery.Data); ok {
-		if !isAdmin {
-			t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.answers.errorOperation"))
-			return
-		}
-		if action == shopCallbackTopupApprove {
-			t.approveTopup(chatId, topupID, callbackQuery.ID)
-		} else {
-			t.rejectTopup(chatId, topupID, callbackQuery.ID)
-		}
-		return
-	}
-
-	switch callbackQuery.Data {
-	case "home":
-		t.screenHome(chatId, callbackQuery.From.ID)
-	case cbCatServer, cbCatClients, cbCatTraffic, cbCatMaintenance:
-		t.screenCategory(chatId, strings.TrimPrefix(callbackQuery.Data, "cat:"))
-	case "act":
-		// The old "Actions" screen folded into the Maintenance category.
-		t.screenCategory(chatId, "maintenance")
-	case "hide":
-		t.hideMessage(callbackQuery)
-	case cbShop:
-		t.screenShop(chatId)
-	case cbPayg:
-		t.screenPayg(chatId, callbackQuery.From.ID)
-	case cbPaygBuilder:
-		t.answerSilent(callbackQuery.ID)
-		t.screenPaygBuilder(chatId, callbackQuery.From.ID)
-	case cbPaygGbMinus:
-		t.paygStep(chatId, callbackQuery.From.ID, true, -1, callbackQuery.ID)
-	case cbPaygGbPlus:
-		t.paygStep(chatId, callbackQuery.From.ID, true, 1, callbackQuery.ID)
-	case cbPaygDaysMinus:
-		t.paygStep(chatId, callbackQuery.From.ID, false, -1, callbackQuery.ID)
-	case cbPaygDaysPlus:
-		t.paygStep(chatId, callbackQuery.From.ID, false, 1, callbackQuery.ID)
-	case cbPaygTypeGb:
-		t.answerSilent(callbackQuery.ID)
-		t.askPaygInput(actor, true)
-	case cbPaygTypeDays:
-		t.answerSilent(callbackQuery.ID)
-		t.askPaygInput(actor, false)
-	case cbPaygBuy:
-		t.paygBuy(chatId, callbackQuery.From.ID, callbackQuery.ID)
-	case cbPaygWallet:
-		t.paygWalletPay(chatId, callbackQuery.From.ID, callbackQuery.ID)
-	case cbPaygDiscount:
-		t.answerSilent(callbackQuery.ID)
-		t.paygAskDiscount(actor)
-	case cbPaygDiscountClear:
-		t.paygClearDiscount(chatId, callbackQuery.From.ID, callbackQuery.ID)
-	case cbShopReferral:
-		t.screenShopReferral(chatId, callbackQuery.From.ID)
-	case cbShopTrial:
-		t.startShopTrial(chatId, callbackQuery.From.ID, callbackQuery.ID)
-	case shopCallbackCancel:
-		t.cancelShopOrder(chatId, callbackQuery.From.ID, callbackQuery.ID)
-	case cbProfile:
-		if isAdmin {
-			t.screenHome(chatId, callbackQuery.From.ID)
-		} else {
-			from := callbackQuery.From
-			t.screenProfile(chatId, &from)
-		}
-	case cbMySubs:
-		from := callbackQuery.From
-		t.screenMySubscriptions(chatId, &from)
-	case cbShopOrders:
-		if isAdmin {
-			t.screenShopOrders(chatId)
-		} else {
-			t.screenMyOrders(chatId, callbackQuery.From.ID)
-		}
-	case cbShopWallet:
-		t.screenWallet(chatId, callbackQuery.From.ID)
-	case cbShopWalletCharge:
-		t.answerSilent(callbackQuery.ID)
-		t.askWalletAmount(actor)
-	case cbShopWalletTopups:
-		if isAdmin {
-			t.answerSilent(callbackQuery.ID)
-			t.screenShopTopups(chatId)
-		}
-	case shopCallbackWalletCancel:
-		t.cancelWalletTopup(chatId, callbackQuery.From.ID, callbackQuery.ID)
-	case cbShopDiscounts:
-		if isAdmin {
-			t.answerSilent(callbackQuery.ID)
-			t.screenShopDiscounts(chatId)
-		}
-	case cbShopBlocked:
-		if isAdmin {
-			t.answerSilent(callbackQuery.ID)
-			t.screenShopBlocked(chatId)
-		}
-	case cbShopSettings:
-		t.screenShopSettings(chatId)
-	case cbShopInbound:
-		t.screenShopInboundPicker(chatId)
-	case cbShopToggle:
-		t.toggleShop(chatId, callbackQuery.ID)
-	case cbShopSetCard:
-		t.askShopValue(actor, shopStateCard, "tgbot.messages.shopAskCard")
-		t.answerSilent(callbackQuery.ID)
-	case cbShopSetHolder:
-		t.askShopValue(actor, shopStateHolder, "tgbot.messages.shopAskHolder")
-		t.answerSilent(callbackQuery.ID)
-	case cbShopSetPlans:
-		t.answerSilent(callbackQuery.ID)
-		t.screenShopPlans(chatId)
 	case "pg:next", "pg:prev":
 		t.answerSilent(callbackQuery.ID)
 	case "pg:none":
@@ -1586,59 +1353,6 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 		// The confirmation has served its purpose: leaving it on screen left the
 		// only button being the one just pressed.
 		t.screenHome(chatId, callbackQuery.From.ID)
-	default:
-		if action, planID, ok := splitShopCallback(callbackQuery.Data); ok {
-			switch action {
-			case "shop_plan":
-				t.answerSilent(callbackQuery.ID)
-				t.screenShopConfirm(chatId, callbackQuery.From.ID, planID)
-			case "shop_pay":
-				t.shopBuy(chatId, callbackQuery.From.ID, planID, callbackQuery.ID)
-			case cbShopDiscount:
-				t.answerSilent(callbackQuery.ID)
-				t.askShopDiscount(actor, planID)
-			case shopCallbackDiscountClear:
-				t.clearShopDiscount(chatId, callbackQuery.From.ID, planID, callbackQuery.ID)
-			case shopCallbackWalletPay:
-				t.shopWalletPay(chatId, callbackQuery.From.ID, planID, callbackQuery.ID)
-			case cbShopWalletPreset:
-				amount, err := strconv.ParseInt(planID, 10, 64)
-				if err != nil {
-					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.messages.walletInvalidAmount"))
-					return
-				}
-				t.shopWalletPreset(chatId, callbackQuery.From.ID, amount, callbackQuery.ID)
-			case shopCallbackResend:
-				orderID, err := strconv.Atoi(planID)
-				if err != nil {
-					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.messages.shopOrderNotFound"))
-					return
-				}
-				t.resendShopOrder(callbackQuery.From.ID, orderID, callbackQuery.ID)
-			case shopCallbackOrderCancel:
-				orderID, err := strconv.Atoi(planID)
-				if err != nil {
-					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.messages.shopOrderNotFound"))
-					return
-				}
-				t.cancelShopOrderByID(chatId, callbackQuery.From.ID, orderID, callbackQuery.ID)
-			case shopCallbackRenew, shopCallbackRenewPay, shopCallbackRenewWallet:
-				orderID, err := strconv.Atoi(planID)
-				if err != nil {
-					t.sendCallbackAnswerTgBot(callbackQuery.ID, t.I18nBot("tgbot.messages.shopOrderNotFound"))
-					return
-				}
-				switch action {
-				case shopCallbackRenew:
-					t.screenShopRenewConfirm(chatId, callbackQuery.From.ID, orderID, callbackQuery.ID)
-				case shopCallbackRenewPay:
-					t.shopRenewByReceipt(chatId, callbackQuery.From.ID, orderID, callbackQuery.ID)
-				default:
-					t.shopRenewFromWallet(chatId, callbackQuery.From.ID, orderID, callbackQuery.ID)
-				}
-			}
-			return
-		}
 		if messageKey, ok := parseGuideCallback(callbackQuery.Data); ok {
 			t.answerSilent(callbackQuery.ID)
 			t.screenGuide(chatId, messageKey)
@@ -1682,26 +1396,6 @@ func isClientSelfCallback(data string) bool {
 	// own (it is the message it sits on), so it is safe for anyone to reach.
 	case "home", "hide", "client_traffic", "client_commands", "client_sub_links",
 		"client_individual_links", "client_qr_links", "client_one_link", cbClientGuide,
-		cbShop, cbShopOrders, cbProfile, cbMySubs, shopCallbackCancel, cbShopTrial,
-		cbShopReferral, cbShopWallet, cbShopWalletCharge, shopCallbackWalletCancel,
-		cbPayg, cbPaygBuilder, cbPaygGbMinus, cbPaygGbPlus, cbPaygDaysMinus,
-		cbPaygDaysPlus, cbPaygTypeGb, cbPaygTypeDays, cbPaygBuy, cbPaygWallet,
-		cbPaygDiscount, cbPaygDiscountClear:
-		return true
-	// Paging only turns the screen already tracked for the caller's own chat.
-	case cbPageNext, cbPagePrev, cbPageNone:
-		return true
-	}
-	if _, _, ok := splitShopCallback(data); ok {
-		return true
-	}
-	if _, ok := paygPresetIndex(data); ok {
-		return true
-	}
-	// "shop_cat <n>" opens one plan category of the public store.
-	if strings.HasPrefix(data, "shop_cat ") {
-		return true
-	}
 	if _, ok := parseGuideCallback(data); ok {
 		return true
 	}
@@ -1772,3 +1466,11 @@ func (t *Tgbot) refuseNonPrivateChat(update telego.Update) {
 		t.sendNoticeNoKeyboard(chatID, t.I18nBot("tgbot.messages.privateOnly"))
 	}
 }
+
+
+
+
+
+
+
+

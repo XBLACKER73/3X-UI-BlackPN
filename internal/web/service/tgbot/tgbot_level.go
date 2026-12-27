@@ -1,7 +1,6 @@
 package tgbot
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/mymmrac/telego"
@@ -90,22 +89,8 @@ func strangerCallbackAllowed(data string) bool {
 		return true
 	}
 	switch data {
-	case cbProfile, cbMySubs, cbShop, cbShopOrders, cbShopWallet, cbShopWalletCharge,
-		cbShopTrial, cbShopReferral, shopCallbackWalletCancel, cbClientGuide, "home", "hide",
-		cbPageNext, cbPagePrev, cbPageNone,
-		cbPayg, cbPaygBuilder, cbPaygGbMinus, cbPaygGbPlus, cbPaygDaysMinus,
-		cbPaygDaysPlus, cbPaygTypeGb, cbPaygTypeDays, cbPaygBuy, cbPaygWallet,
-		cbPaygDiscount, cbPaygDiscountClear:
-		return true
-	}
-	if rest, found := strings.CutPrefix(data, "shop_cat "); found {
-		_, err := strconv.Atoi(strings.TrimSpace(rest))
-		return err == nil
-	}
-	if _, _, ok := splitShopCallback(data); ok {
-		return true
-	}
-	if _, ok := paygPresetIndex(data); ok {
+	case cbProfile, cbMySubs, cbClientGuide, "home", "hide",
+		cbPageNext, cbPagePrev, cbPageNone:
 		return true
 	}
 	return false

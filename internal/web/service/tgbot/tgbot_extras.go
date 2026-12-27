@@ -6,7 +6,6 @@ import (
 	"html"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/mymmrac/telego"
@@ -20,11 +19,9 @@ import (
 // Callback data for the extra bot flows: terms, add-existing, tickets.
 const (
 	cbAcceptTerms  = "terms_accept"
-	cbAddExisting  = "add_existing"
 	cbSupport      = "support"
 	cbSupportNew   = "support_new"
 	cbSupportMy    = "support_my"
-	stateAddExist  = "add_existing_account"
 	supportDeptPfx = "support_dept:"
 	supportOpenPfx = "support_open:"
 	supportRpPfx   = "support_reply:"
@@ -46,292 +43,18 @@ func (t *Tgbot) btnLabel(labelKey, fallback, data string, params ...string) tele
 	return tu.InlineKeyboardButton(label).WithCallbackData(data)
 }
 
-// adText returns the promotional line appended to shop and welcome screens, or
-// an empty string when no banner is switched on.
-func (t *Tgbot) adText(cfg *service.ShopConfig) string {
-	if cfg == nil || !cfg.AdEnable || strings.TrimSpace(cfg.AdText) == "" {
-		return ""
-	}
-	return "\r\n\r\n📣 " + html.EscapeString(strings.TrimSpace(cfg.AdText))
-}
-
-// adButtonRow draws the banner's link button when both the switch and the URL
-// are set.
-func (t *Tgbot) adButtonRow(cfg *service.ShopConfig) []telego.InlineKeyboardButton {
-	if cfg == nil || !cfg.AdEnable {
-		return nil
-	}
-	url := strings.TrimSpace(cfg.AdButtonURL)
-	if url == "" {
-		return nil
-	}
-	label := strings.TrimSpace(cfg.AdButtonText)
-	if label == "" {
-		label = t.botText("tgbot.buttons.adButton", "📣 مشاهده")
-	}
-	return tu.InlineKeyboardRow(tu.InlineKeyboardButton(label).WithURL(url))
-}
-
-// paygUsageRow opens usage-based PayG when it is active and the wallet that
-// bills it is enabled.
-func (t *Tgbot) paygUsageRow(cfg *service.ShopConfig) []telego.InlineKeyboardButton {
-	if cfg == nil || !cfg.WalletEnable || !service.UsagePaygActive() {
-		return nil
-	}
-	return tu.InlineKeyboardRow(
-		t.btnLabel("tgbot.buttons.usagePayg", "📈 پرداخت به\u200cازای مصرف", cbUsagePayg))
-}
-
 // supportBotRow opens the in-bot support ticket menu.
 func (t *Tgbot) supportBotRow() []telego.InlineKeyboardButton {
 	return tu.InlineKeyboardRow(
 		t.btnLabel("tgbot.buttons.support", "🎫 پشتیبانی", cbSupport))
 }
 
-// blockOnTerms shows the current terms with an accept button when the admin
-// requires acceptance and this Telegram account has not accepted them yet. It
-// reports whether it drew the terms screen and the caller must stop.
-func (t *Tgbot) blockOnTerms(chatID, userID int64) bool {
-	if userID <= 0 || checkAdmin(userID) {
-		return false
-	}
-	enabled, text, accepted, err := t.shopService.TermsStatus(userID)
-	if err != nil || !enabled || accepted {
-		return false
-	}
-	title := t.botText("tgbot.messages.termsGate", "📜 شرایط و قوانین استفاده از ربات:")
-	body := title + "\r\n\r\n" + html.EscapeString(text)
-	row := tu.InlineKeyboardRow(t.btnLabel("tgbot.buttons.termsAccept", "✅ می\u200cپذیرم", cbAcceptTerms))
-	t.renderScreen(chatID, t.rootScreen("main", body, row))
-	return true
-}
-
-// handleTermsAccept records the acceptance and lands the user where they would
-// have gone after /start.
-func (t *Tgbot) handleTermsAccept(chatID, userID int64, callbackID string) {
-	if err := t.shopService.AcceptCurrentTerms(userID); err != nil {
-		logger.Warning("tgbot: cannot record terms acceptance:", err)
-		t.sendCallbackAnswerTgBot(callbackID, t.I18nBot("tgbot.answers.errorOperation"))
-		return
-	}
-	t.answerSilent(callbackID)
-	if t.levelOf(userID) == levelStranger {
-		t.screenWelcome(chatID, &telego.User{ID: userID})
-		return
-	}
-	t.screenHome(chatID, userID)
-}
-
-// addExistingRowFor draws the Add Existing Account button when the admin has
-// switched it on.
-func (t *Tgbot) addExistingRowFor(cfg *service.ShopConfig) []telego.InlineKeyboardButton {
-	if cfg == nil || !cfg.AddExistingEnable {
-		return nil
-	}
-	return tu.InlineKeyboardRow(
-		t.btnLabel("tgbot.buttons.addExisting", "➕ افزودن حساب موجود", cbAddExisting))
-}
-
-// screenAddExisting asks the visitor for a subscription link or, when the admin
-// allows it, a config username. The next text message is handled by
-// handleAddExistingInput.
-func (t *Tgbot) screenAddExisting(chatID int64, actor chatUser) {
-	cfg, err := t.shopService.GetConfig()
-	if err != nil || !cfg.AddExistingEnable {
-		t.sendNotice(chatID, t.botText("tgbot.messages.addExistingDisabled", "افزودن حساب موجود در حال حاضر غیرفعال است."))
-		return
-	}
-	prompt := t.botText("tgbot.messages.addExistingPrompt",
-		"🔗 لینک سابسکریپشن یا کانفیگ خود را ارسال کنید تا به حسابتان متصل شود.")
-	if cfg.AddExistingUsernameEnable {
-		prompt += "\r\n" + t.botText("tgbot.messages.addExistingUsernameHint",
-			"همچنین می\u200cتوانید نام کاربری (ایمیل) کانفیگ را وارد کنید.")
-	}
-	userStateMgr.set(actor, stateAddExist)
-	t.renderScreen(chatID, t.newScreen("main", prompt,
-		tu.InlineKeyboardRow(t.btnLabel("tgbot.buttons.back", "↩️ بازگشت", cbHome))))
-}
-
-// Add-existing failure throttling: after repeated misses the account is blocked
-// for a while so guessing subscription tokens stays slow.
-const (
-	addExistingMaxFailures = 5
-	addExistingBlockFor    = 15 * time.Minute
-)
-
-type addExistingAttempt struct {
-	count        int
-	blockedUntil time.Time
-}
-
-var (
-	addExistingMu       sync.Mutex
-	addExistingAttempts = map[int64]*addExistingAttempt{}
-)
-
-func addExistingBlocked(userID int64) bool {
-	now := time.Now()
-	addExistingMu.Lock()
-	defer addExistingMu.Unlock()
-	a, ok := addExistingAttempts[userID]
-	if !ok {
-		return false
-	}
-	if !a.blockedUntil.IsZero() {
-		if now.Before(a.blockedUntil) {
-			return true
-		}
-		delete(addExistingAttempts, userID)
-	}
-	return false
-}
-
-func recordAddExistingFailure(userID int64) (blocked bool, remaining int) {
-	now := time.Now()
-	addExistingMu.Lock()
-	defer addExistingMu.Unlock()
-	a, ok := addExistingAttempts[userID]
-	if !ok {
-		a = &addExistingAttempt{}
-		addExistingAttempts[userID] = a
-	}
-	if !a.blockedUntil.IsZero() {
-		if now.Before(a.blockedUntil) {
-			return true, 0
-		}
-		a.blockedUntil = time.Time{}
-		a.count = 0
-	}
-	a.count++
-	if a.count >= addExistingMaxFailures {
-		a.count = 0
-		a.blockedUntil = now.Add(addExistingBlockFor)
-		return true, 0
-	}
-	return false, addExistingMaxFailures - a.count
-}
-
-func clearAddExistingFailures(userID int64) {
-	addExistingMu.Lock()
-	delete(addExistingAttempts, userID)
-	addExistingMu.Unlock()
-}
-
-// handleAddExistingInput matches the pasted link/token/username against the
-// panel's client records, refuses a config already bound to somebody else and
-// binds unbound configs to this Telegram account.
-func (t *Tgbot) handleAddExistingInput(message *telego.Message, actor chatUser) {
-	cfg, err := t.shopService.GetConfig()
-	if err != nil || !cfg.AddExistingEnable {
-		userStateMgr.clear(actor)
-		t.sendNotice(actor.chatID, t.botText("tgbot.messages.addExistingDisabled", "افزودن حساب موجود در حال حاضر غیرفعال است."))
-		return
-	}
-	input := strings.TrimSpace(message.Text)
-	if input == "" {
-		t.sendNotice(actor.chatID, t.botText("tgbot.messages.addExistingEmpty", "لطفاً لینک یا نام کاربری معتبر ارسال کنید."))
-		return
-	}
-	if addExistingBlocked(actor.userID) {
-		t.deleteIncoming(message)
-		t.sendNotice(actor.chatID, t.botText("tgbot.messages.addExistingBlocked",
-			"⛔️ به دلیل تلاش\u200cهای ناموفق متعدد، امکان افزودن حساب به طور موقت مسدود شده است. لطفاً بعداً دوباره تلاش کنید."))
-		return
-	}
-	token := service.ExtractSubIDFromSubscriptionLink(input)
-	var records []*model.ClientRecord
-	if token != "" {
-		if found, fErr := t.clientService.GetRecordsBySubID(token); fErr == nil {
-			records = found
-		}
-	}
-	// A username is only consulted when the admin allowed it and the input does
-	// not look like a URL (a URL whose token missed should not fall through).
-	if len(records) == 0 && cfg.AddExistingUsernameEnable && !strings.Contains(input, "://") {
-		if record, rErr := t.clientService.GetRecordByEmail(nil, input); rErr == nil && record != nil {
-			records = []*model.ClientRecord{record}
-		}
-	}
-	if len(records) == 0 {
-		blocked, remaining := recordAddExistingFailure(actor.userID)
-		t.deleteIncoming(message)
-		if blocked {
-			t.sendNotice(actor.chatID, t.botText("tgbot.messages.addExistingBlocked",
-				"⛔️ به دلیل تلاش\u200cهای ناموفق متعدد، امکان افزودن حساب به طور موقت مسدود شده است. لطفاً بعداً دوباره تلاش کنید."))
-			return
-		}
-		t.sendNotice(actor.chatID, t.botTextParams("tgbot.messages.addExistingNotFound",
-			fmt.Sprintf("❌ کانفیگی با این مشخصات پیدا نشد. %d تلاش دیگر باقی مانده است.", remaining),
-			"Remaining=="+strconv.Itoa(remaining)))
-		return
-	}
-
-	// Re-check and bind under the same lock the invite claim uses so two
-	// Telegram accounts cannot bind the same unbound config at once.
-	inviteClaimMu.Lock()
-	fresh := make([]*model.ClientRecord, 0, len(records))
-	for _, record := range records {
-		if current, rErr := t.clientService.GetRecordByEmail(nil, record.Email); rErr == nil && current != nil {
-			fresh = append(fresh, current)
-		}
-	}
-	outcome := classifyInvite(fresh, actor.userID)
-	var bindErr error
-	if outcome == inviteBindable {
-		bindErr = t.bindRecordsToUser(fresh, actor.userID)
-	}
-	inviteClaimMu.Unlock()
-
-	t.deleteIncoming(message)
-	switch outcome {
-	case inviteTaken:
-		blocked, remaining := recordAddExistingFailure(actor.userID)
-		if blocked {
-			t.sendNotice(actor.chatID, t.botText("tgbot.messages.addExistingBlocked",
-				"⛔️ به دلیل تلاش\u200cهای ناموفق متعدد، امکان افزودن حساب به طور موقت مسدود شده است. لطفاً بعداً دوباره تلاش کنید."))
-			return
-		}
-		t.sendNotice(actor.chatID, t.botTextParams("tgbot.messages.addExistingTaken",
-			fmt.Sprintf("⛔️ این کانفیگ قبلاً به حساب دیگری متصل شده است. %d تلاش دیگر باقی مانده است.", remaining),
-			"Remaining=="+strconv.Itoa(remaining)))
-	case inviteAlreadyOwned:
-		clearAddExistingFailures(actor.userID)
-		userStateMgr.clear(actor)
-		t.sendNotice(actor.chatID, t.botTextParams("tgbot.messages.addExistingAlreadyOwned",
-			"✅ این کانفیگ از قبل به حساب شما متصل است: Email",
-			"Email=="+recordEmails(fresh)))
-		t.screenHome(actor.chatID, actor.userID)
-	case inviteBindable:
-		if bindErr != nil {
-			logger.Warning("tgbot: add-existing bind failed:", bindErr)
-			t.sendNotice(actor.chatID, t.I18nBot("tgbot.answers.errorOperation"))
-			return
-		}
-		clearAddExistingFailures(actor.userID)
-		userStateMgr.clear(actor)
-		t.sendNotice(actor.chatID, t.botTextParams("tgbot.messages.addExistingBound",
-			"✅ کانفیگ با موفقیت به حساب شما متصل شد: Email",
-			"Email=="+recordEmails(fresh)))
-		t.screenHome(actor.chatID, actor.userID)
-	default:
-		blocked, remaining := recordAddExistingFailure(actor.userID)
-		if blocked {
-			t.sendNotice(actor.chatID, t.botText("tgbot.messages.addExistingBlocked",
-				"⛔️ به دلیل تلاش\u200cهای ناموفق متعدد، امکان افزودن حساب به طور موقت مسدود شده است. لطفاً بعداً دوباره تلاش کنید."))
-			return
-		}
-		t.sendNotice(actor.chatID, t.botTextParams("tgbot.messages.addExistingNotFound",
-			fmt.Sprintf("❌ کانفیگی با این مشخصات پیدا نشد. %d تلاش دیگر باقی مانده است.", remaining),
-			"Remaining=="+strconv.Itoa(remaining)))
-	}
-}
 
 // isExtrasClientCallback reports whether an extra callback is meant for a
 // signed-in or public user rather than only an admin.
 func isExtrasClientCallback(data string) bool {
 	switch data {
-	case cbAcceptTerms, cbAddExisting, cbSupport, cbSupportNew, cbSupportMy,
-		cbUsagePayg, cbUsagePaygActivate, cbUsagePaygHistory:
+	case cbSupport, cbSupportNew, cbSupportMy:
 		return true
 	}
 	for _, prefix := range []string{supportDeptPfx, supportOpenPfx, supportRpPfx} {
@@ -356,8 +79,6 @@ func supportDeptLabel(t *Tgbot, dept string) string {
 		return t.botText("tgbot.buttons.supportDeptTechnical", "🛠 فنی")
 	case model.TicketDeptBilling:
 		return t.botText("tgbot.buttons.supportDeptBilling", "💳 مالی")
-	case model.TicketDeptSales:
-		return t.botText("tgbot.buttons.supportDeptSales", "🛒 فروش")
 	case model.TicketDeptOutage:
 		return t.botText("tgbot.buttons.supportDeptOutage", "🚨 گزارش قطعی")
 	}
@@ -379,11 +100,6 @@ func (t *Tgbot) screenSupport(chatID, userID int64) {
 	rows := [][]telego.InlineKeyboardButton{
 		tu.InlineKeyboardRow(t.btnLabel("tgbot.buttons.supportNew", "🎫 ثبت تیکت جدید", cbSupportNew)),
 		tu.InlineKeyboardRow(t.btnLabel("tgbot.buttons.supportMy", "📂 تیکت\u200cهای من", cbSupportMy)),
-	}
-	if cfg, err := t.shopService.GetConfig(); err == nil {
-		if row := t.shopSupportRow(cfg.SupportLink); row != nil {
-			rows = append(rows, row)
-		}
 	}
 	t.renderScreen(chatID, t.newScreen("main", body, rows...))
 }
@@ -471,9 +187,6 @@ func (t *Tgbot) screenSupportAdmin(chatID int64) {
 				html.EscapeString(ticket.TgUsername), html.EscapeString(truncateRunes(ticket.Subject, 80)))
 		}
 		body = strings.TrimRight(b.String(), "\r\n")
-	}
-	if row := t.shopSupportRow(""); row != nil {
-		rows = append(rows, row)
 	}
 	t.renderScreen(chatID, t.newScreen("main", body, rows...))
 }
@@ -598,9 +311,6 @@ func (t *Tgbot) notifyAdminsSupportTicket(ticket *model.SupportTicket, body stri
 // returns true when the message was handled.
 func (t *Tgbot) handleExtrasInput(message *telego.Message, actor chatUser, state string) bool {
 	switch {
-	case state == stateAddExist:
-		t.handleAddExistingInput(message, actor)
-		return true
 	case strings.HasPrefix(state, supportNewStatePfx):
 		t.saveNewSupportTicket(message, actor, strings.TrimPrefix(state, supportNewStatePfx))
 		return true
@@ -613,13 +323,6 @@ func (t *Tgbot) handleExtrasInput(message *telego.Message, actor chatUser, state
 			return true
 		}
 		t.saveSupportReply(message, actor, strings.TrimPrefix(state, supportAdmRpState), true)
-		return true
-	case strings.HasPrefix(state, usagePaygStateEdit):
-		if !checkAdmin(actor.userID) {
-			userStateMgr.clear(actor)
-			return true
-		}
-		t.saveUsagePaygAdminInput(message, actor, strings.TrimPrefix(state, usagePaygStateEdit))
 		return true
 	}
 	return false
@@ -716,13 +419,6 @@ func (t *Tgbot) saveSupportReply(message *telego.Message, actor chatUser, idRaw 
 func (t *Tgbot) handleExtrasCallback(chatID int64, actor chatUser, callbackQuery *telego.CallbackQuery, isAdmin bool) bool {
 	data := callbackQuery.Data
 	switch {
-	case data == cbAcceptTerms:
-		t.handleTermsAccept(chatID, actor.userID, callbackQuery.ID)
-		return true
-	case data == cbAddExisting:
-		t.answerSilent(callbackQuery.ID)
-		t.screenAddExisting(chatID, actor)
-		return true
 	case data == cbSupport:
 		t.answerSilent(callbackQuery.ID)
 		if isAdmin {
@@ -798,3 +494,8 @@ func (t *Tgbot) handleExtrasCallback(chatID int64, actor chatUser, callbackQuery
 	}
 	return t.handleUsagePaygCallback(chatID, actor, callbackQuery, isAdmin)
 }
+
+
+
+
+

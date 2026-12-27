@@ -73,24 +73,7 @@ func (t *Tgbot) screenClientHome(chatID, userID int64, delivery ...screenDeliver
 		}
 		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.setupGuide", cbClientGuide)))
 	}
-	// The shop is the only way a client grows its own account, so it sits on
-	// the top level rather than behind another menu. The profile button shows
-	// the ChatID an admin needs to bind a second chat.
-	if t.shopEnabled() {
-		rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.shop", cbShop)))
-	}
-	cfg, _ := t.shopService.GetConfig()
-	if row := t.addExistingRowFor(cfg); row != nil {
-		rows = append(rows, row)
-	}
-	rows = append(rows, t.walletButtonRow()...)
-	if row := t.paygUsageRow(cfg); row != nil {
-		rows = append(rows, row)
-	}
-	if row := t.adButtonRow(cfg); row != nil {
-		rows = append(rows, row)
-	}
-	rows = append(rows, t.supportBotRow())
+	// The profile button shows the ChatID an admin needs to bind a second chat.
 	rows = append(rows, tu.InlineKeyboardRow(t.btn("tgbot.buttons.profile", cbProfile)))
 	t.renderScreen(chatID, t.rootScreen("main", body.String(), rows...), delivery...)
 }

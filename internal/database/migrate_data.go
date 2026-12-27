@@ -67,14 +67,6 @@ func migrationModels() []any {
 		&model.OutboundSubscription{},
 		&model.SubBalancer{},
 		&model.TuicTrafficReceipt{},
-		&model.ShopConfig{},
-		&model.ShopOrder{},
-		&model.ShopDiscount{},
-		&model.ShopWallet{},
-		&model.ShopWalletEntry{},
-		&model.ShopTopup{},
-		&model.ShopReferral{},
-		&model.ShopReminder{},
 		&model.XrayTrafficReceipt{},
 		&model.ClientTrafficWindow{},
 		&model.ClientChangeLog{},
@@ -86,9 +78,6 @@ func migrationModels() []any {
 		&model.AuditLog{},
 		&model.SupportTicket{},
 		&model.SupportTicketMessage{},
-		&model.TermsAcceptance{},
-		&model.PaygSubscription{},
-		&model.PaygUsageInvoice{},
 	}
 }
 

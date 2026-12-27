@@ -266,8 +266,6 @@ func panelSectionForPath(rel string) string {
 		return model.PermInbounds
 	case strings.HasPrefix(rel, "/clients"):
 		return model.PermClients
-	case strings.HasPrefix(rel, "/shop"):
-		return model.PermShop
 	case strings.HasPrefix(rel, "/nodes"):
 		return model.PermNodes
 	case strings.HasPrefix(rel, "/hosts"):
@@ -382,9 +380,6 @@ func (a *APIController) initRouter(g *gin.RouterGroup, router http.Handler) {
 	// Hosts API — per-inbound override endpoints for subscription links
 	hosts := api.Group("/hosts")
 	a.hostController = NewHostController(hosts)
-
-	// Shop API — the Telegram shop's settings, plans and pending orders.
-	NewShopController(api.Group("/shop"))
 
 	// Settings + Xray config management live under the API surface too, so the
 	// same API token drives them. Paths are /panel/api/setting/* and

@@ -245,7 +245,6 @@ type Tgbot struct {
 	settingService service.SettingService
 	serverService  service.ServerService
 	xrayService    service.XrayService
-	shopService    service.ShopService
 	lastStatus     *service.Status
 }
 
