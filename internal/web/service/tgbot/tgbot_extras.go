@@ -14,9 +14,8 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 )
 
-// Callback data for the extra bot flows: terms, add-existing, tickets.
+// Callback data for the extra bot flows: tickets and support.
 const (
-	cbAcceptTerms  = "terms_accept"
 	cbSupport      = "support"
 	cbSupportNew   = "support_new"
 	cbSupportMy    = "support_my"
